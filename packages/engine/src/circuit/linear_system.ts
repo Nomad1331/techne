@@ -45,8 +45,8 @@ export class DenseMatrixSystem {
   }
 
   /**
-   * Stamps an independent DC current source I flowing externally from a -> b
-   * (leaves node a, enters node b; so KCL outgoing at a is +I, at b is -I).
+   * Stamps a current source pushing currentA internally from fromIdx -> toIdx
+   * (so +currentA enters the external circuit at toIdx and returns at fromIdx).
    */
   stampCurrentSource(fromIdx: number, toIdx: number, currentA: number): void {
     if (fromIdx >= 0) this.addRhs(fromIdx, -currentA);

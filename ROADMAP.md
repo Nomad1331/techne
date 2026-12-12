@@ -49,14 +49,13 @@
   * Galvanic island auto-referencing (`0 V` per isolated island) + ideal voltage-loop guard (`IDEAL_VOLTAGE_LOOP`) + `PHY 8240D` Constant-Current (`CC`) foldback + `FUSE_BLOWN` trips.
 * **Verification Gate:** `npm run typecheck` (`0` errors) and `npm test` (`14/14` tests across `breadboard.test.ts` & `mna_dc.test.ts`): `<1e-9` KCL & Tellegen conservation on 3-mesh Wheatstone bridge, BEEE-02 Superposition, BEEE-03/04 Thevenin & MPT peak proof, dual floating islands, `µA`/Ohmmeter readings, and `KNOWN-BAD-RED` open-wire `0 A`, dead-short `CC` foldback, `10A` DMM fuse blow, conflicting parallel sources, and conservation sabotage check.
 
-### [ ] Brick 04: Damped Newton-Raphson Nonlinear + Transient Solver (`Zener`, `Photodiode`, `BJT`, `FET`) 🔴
-* **Target Files:** `packages/engine/src/circuit/nonlinear.ts`, `packages/engine/src/circuit/transient.ts`, `packages/engine/tests/nonlinear.test.ts`
-* **Interfaces Required:**
-  * Real Shockley diode + smooth Zener reverse breakdown model ($V_Z, R_Z, I_{ZK}$).
-  * **Photodiode Model:** $I(\lambda, \Phi, V) = I_S(e^{V / nV_T} - 1) - R(\lambda) \cdot \Phi$ driven by spectral responsivity curve $R(\lambda)$ across optical filter wavelengths (`405 nm`–`850 nm` + Dark).
-  * Ebers-Moll BJT (`NPN` CE switch + amplifier) & JFET/MOSFET square-law model + **Backward-Euler/Trapezoidal NR time-stepping** (produces real coupled coupling-capacitor + large-signal BJT saturation/cutoff clipping for `BEEE-10` without fake `Math.clamp`).
-  * Damped NR loop with checked-in analytical/SPICE-verified JSON golden reference sweeps (`fixtures/spice_golden/*.json` generated offline once before claiming parity!).
-* **Verification Gate:** Golden parity vs checked-in analytical/SPICE fixtures (`< 0.5%` error across Zener regulation knee, Photodiode reverse quadrant photocurrent shift across wavelengths, and BJT saturation/active regions); `KNOWN-BAD-RED` inserting a Zener into the linear superposition check fails linearity assertion (`I(V1+V2) != I(V1)+I(V2)`).
+### [x] Brick 04: Damped Newton-Raphson Nonlinear + Transient Solver (`Zener`, `Photodiode`, `BJT`, `FET`) 🟢
+* **Target Files:** `packages/engine/src/circuit/solver_core.ts`, `packages/engine/src/circuit/devices.ts`, `packages/engine/src/circuit/nonlinear.ts`, `packages/engine/src/circuit/transient.ts`, `packages/engine/fixtures/spice_golden/golden_circuits.json`, `scripts/generate_golden_fixtures.py`, `packages/engine/tests/nonlinear.test.ts`
+* **Interfaces Shipped:**
+  * Smooth Shockley PN diode, Zener diode with internal $R_Z$ series breakdown node, Silicon PIN Photodiode with continuous spectral responsivity $R(\lambda)$ (`350–1120 nm` + `dark`), Ebers-Moll NPN BJT (exact KCL $I_B + I_C = I_E$), and Shichman-Hodges NMOS with exact inverted-$V_{DS}$ Jacobian (`devices.ts`).
+  * Unified `runCircuitSolver()` (`solver_core.ts`) + `solveNonlinearDC()` (`nonlinear.ts`) with SPICE `pnjlim` / `limitZenerVoltage`, MOSFET step damping, 6-step source-stepping continuation fallback, and `solveTransient()` (`transient.ts`) Backward-Euler stepping.
+  * Independent `scipy.optimize.root` reference fixtures checked in at `packages/engine/fixtures/spice_golden/golden_circuits.json`.
+* **Verification Gate:** `npm run typecheck` (`0` errors) and `npm test`: matches all `7` Zener (`< 1e-4`), `7` Photodiode spectral (`< 1e-3 µA`), and `5` BJT transfer (`< 1e-4`) SciPy golden points, matches `5` analytical RC step points (`< 0.03 V` Backward-Euler tolerance at `0.1 ms` step), reproduces transient CE BJT CRO clipping without `Math.clamp`, and passes `KNOWN-BAD-RED` Superposition nonlinearity, Zener reversal, Photodiode dark-cap drop, NMOS cutoff/triode/inverted-$V_{DS}$, and invalid parameter guards.
 
 ---
 

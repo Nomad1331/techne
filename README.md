@@ -6,20 +6,21 @@ Existing virtual labs often behave like passive *"hit Go and watch a chart"* ani
 
 ---
 
-## Current Status (`Phase 0 Complete — Brick 01`)
+## Current Status (`Phase 1 Complete — Bricks 00–04`)
 
-Currently shipped on disk:
+Shipped and tested on disk:
 * [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) — Architecture, hardware specs (`Physitech PHY 8240D`, DMM), and 34 target practicals (`11 BEEE`, `11 Applied Physics`, `12 AMRD`)
 * [`ROADMAP.md`](ROADMAP.md) — Phase-by-phase build plan (`Bricks 00–20`) with Four-Token verification gates
 * [`CHANGELOG.md`](CHANGELOG.md) — Append-only chronological progress & verification ledger
 * [`data/practicals_catalog.json`](data/practicals_catalog.json) & [`docs/LAB_VIDEOS.md`](docs/LAB_VIDEOS.md) — Script-verified YouTube apparatus demonstration index covering all **34** practicals (`35` verified links including companion Norton's demo)
+* [`packages/engine`](packages/engine) — Pure DOM-free TypeScript electrical kernel (`BreadboardGraph` 830-tie-point Union-Find netlist compiler, `TerminalRegistry`, Guided isomorphism checker, DC MNA solver with isolated-island referencing & `PHY 8240D` CC/fuse guards, damped Newton-Raphson nonlinear `Zener`/`Photodiode`/`BJT`/`NMOS` solver, and Backward-Euler transient solver) verified across **20/20 Vitest checks (3 suites)** against independent `scipy.optimize.root` golden fixtures.
 
 ---
 
-## Target Architecture (`Bricks 02–20`, Planned / Under Construction)
+## Target Architecture (`Bricks 05–20`, Planned / Under Construction)
 
 1. **No Fake Lookup Curves:**
-   - Electrical circuits will solve via headless **Modified Nodal Analysis (MNA)**, **Newton-Raphson** nonlinear diode/Zener/photodiode/BJT steps, transient stepping, and **AC Phasor** sweeps. Shorting a supply rail or wiring an ammeter in parallel triggers real current-limit foldback / `FUSE BLOWN` behavior.
+   - Electrical engine (**Phase 1 complete**; AC Phasor solver in **Brick 09**) solves via headless **Modified Nodal Analysis (MNA)**, **Newton-Raphson** nonlinear diode/Zener/photodiode/BJT steps, and transient stepping. Shorting a supply rail or wiring an ammeter in parallel triggers real current-limit foldback / `FUSE BLOWN` behavior.
    - Optics, quantum, sensor, and mechanics labs will evaluate exact domain equations (thin-film interference, Newton's rings, Hall voltage, Callendar-Van Dusen RTD, vector equilibrium, Denavit-Hartenberg transforms).
 2. **Two-Way Live Twin (`3D Bench <-> 2D Schematic`):** Placing or pulling a wire on the 3D breadboard will update the canonical `BreadboardGraph` netlist and highlight the matching branch on the 2D schematic.
 3. **Three Modes Per Experiment:**
@@ -33,6 +34,9 @@ Currently shipped on disk:
 ## Verification Scripts (Live Now)
 
 ```bash
+# Typecheck and run all Phase 1 headless physics & circuit solver tests
+npm run typecheck && npm test
+
 # Self-test the Four-Token YouTube claim verifier (PASS + 4 KNOWN-BAD-RED)
 node scripts/verify_videos.mjs --self-test
 

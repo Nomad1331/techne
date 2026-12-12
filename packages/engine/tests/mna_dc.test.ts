@@ -246,5 +246,52 @@ describe('Brick 03 — DC MNA Solver, Island Referencing & Hardware Abuse Guards
       }),
     );
     expect(liveOhm.diagnostics.some((d) => d.code === 'DMM_OVERLOAD_RISK')).toBe(true);
+
+    // Open-air OHMS probes must report Infinity (OL) with zero false live-voltage overload warning
+    const openOhm = solveDC(
+      compileBreadboardNetlist({
+        components: [{ id: 'dmm', kind: 'dmm', pins: ['A1', 'A9'], mode: 'OHMS', socket: 'VOmA' }],
+      }),
+    );
+    expect(openOhm.dmmReadings['dmm'].value).toBe(Number.POSITIVE_INFINITY);
+    expect(openOhm.dmmReadings['dmm'].overloadWarning).toBe(false);
+    expect(openOhm.diagnostics.some((d) => d.code === 'DMM_OVERLOAD_RISK')).toBe(false);
+  });
+
+  it('KNOWN-BAD-RED: rejects 0/NaN resistors, nonlinear parts in solveDC, and latches back-driven CC supplies without oscillation', () => {
+    const zeroR = solveDC(
+      compileBreadboardNetlist({
+        components: [
+          { id: 'v1', kind: 'dc_voltage_source', pins: ['NET:P', 'NET:N'], voltageV: 5 },
+          { id: 'r_bad', kind: 'resistor', pins: ['NET:P', 'NET:N'], resistanceOhms: 0 },
+        ],
+      }),
+    );
+    expect(zeroR.converged).toBe(false);
+
+    const nonlinearInLinear = solveDC(
+      compileBreadboardNetlist({
+        components: [
+          { id: 'v1', kind: 'dc_voltage_source', pins: ['NET:P', 'NET:N'], voltageV: 5 },
+          { id: 'd1', kind: 'diode', pins: ['NET:P', 'NET:N'] },
+        ],
+      }),
+    );
+    expect(nonlinearInLinear.converged).toBe(false);
+    expect(nonlinearInLinear.diagnostics.some((d) => d.code === 'NR_CONVERGENCE_WARNING')).toBe(true);
+
+    // Back-driven PHY 8240D (5V, 0.5A limit fought by stiffer 12V through 2 Ohm) must latch in CC cleanly
+    const backDriven = solveDC(
+      compileBreadboardNetlist({
+        components: [
+          { id: 'psu1', kind: 'dc_voltage_source', pins: ['NET:A', 'NET:GND'], voltageV: 5, currentLimitA: 0.5 },
+          { id: 'psu2', kind: 'dc_voltage_source', pins: ['NET:B', 'NET:GND'], voltageV: 12 },
+          { id: 'r1', kind: 'resistor', pins: ['NET:A', 'NET:B'], resistanceOhms: 2 },
+        ],
+      }),
+    );
+    expect(backDriven.converged).toBe(true);
+    expect(backDriven.supplyStates['psu1'].mode).toBe('CC');
+    expect(backDriven.kclMaxResidualA).toBeLessThan(1e-9);
   });
 });

@@ -89,7 +89,7 @@ export interface DCVoltageSourceComponent {
 export interface DCCurrentSourceComponent {
   id: string;
   kind: 'dc_current_source';
-  /** Current flows externally out of pins[0] and enters pins[1] (conventional node[0] <- node[1] internal). */
+  /** Current enters pins[0] from the external circuit and exits pins[1] into the circuit (so pins[1] receives +currentA). */
   pins: [TerminalRef, TerminalRef];
   currentA: number;
 }

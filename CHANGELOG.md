@@ -5,6 +5,29 @@
 
 ---
 
+## [0.4.0] - 2026-12-12 22:22 IST (Brick 04 & Phase 1 Complete — Unified Nonlinear NR, Transient Solver & Pro Verifier Hardening)
+### Added / Changed
+- **Semiconductor Physics & Damped NR / Transient Solver (`packages/engine/src/circuit/devices.ts`, `solver_core.ts`, `nonlinear.ts`, `transient.ts`, `index.ts`):**
+  - Implemented continuous PN diode, Zener diode with internal $R_Z$ breakdown node, Silicon PIN Photodiode (`350–1120 nm` + `dark` spectral responsivity $R(\lambda)$), Ebers-Moll NPN BJT (exact $I_B + I_C = I_E$), and Shichman-Hodges NMOS (`devices.ts`).
+  - Built `solveNonlinearDC()` (`pnjlim` / `limitZenerVoltage`, MOSFET damped step limiting, 6-step source-stepping homotopy) and Backward-Euler `solveTransient()` (`transient.ts`) reproducing authentic CE BJT CRO clipping without `Math.clamp`.
+  - Generated independent `scipy.optimize.root` reference fixtures via `scripts/generate_golden_fixtures.py` into `packages/engine/fixtures/spice_golden/golden_circuits.json`.
+- **Resolved All 6 Independent `pro` Verifier (`7955c677`) Catches:**
+  1. Fixed inverted-$V_{DS}$ NMOS chain-rule Jacobian (`signedGds = gm + gds` in `devices.ts`) + added source-follower inverted-$V_{DS}$ test (`-2.6927 mA`).
+  2. Added `CC -> CV` quadrant check + bounce latch (`ccLatched`) preventing 12-pass oscillation on externally back-driven `PHY 8240D` channels.
+  3. Eliminated `mna_dc.ts` / `nonlinear.ts` duplication by consolidating into `solver_core.ts`; strictly rejected `<= 0`/`NaN` component parameters and rejected nonlinear parts inside linear `solveDC()` with `converged: false`.
+  4. Distinguished open-probe `OHMS` (`Infinity` OL, zero false live-voltage warnings) from powered-island `DMM_OVERLOAD_RISK`.
+  5. Added finite `dtS`/`durationS` (`transient.ts`) and `shuntResistanceOhms > 0` (`solver_core.ts`) guards, and ignored `OFF` DMM / open switches in `pinCountPerNet` (`breadboard.ts`) so `DANGLING_PIN` is never masked.
+  6. Updated `types.ts` current-source polarity docstring, `ROADMAP.md` RC Backward-Euler tolerance (`< 0.03 V`), and `README.md` (`20/20 Vitest checks across 3 suites`).
+
+### Verified (Post-Final-Edit Observed Outputs)
+- `npm run typecheck` (`tsc --noEmit`) -> `exit 0` (`0` DOM/Node imports inside `packages/engine/src/`).
+- `npm test` (`vitest run`) -> `20 passed (20)` across 3 suites in `608ms` (`breadboard.test.ts` 6, `mna_dc.test.ts` 9, `nonlinear.test.ts` 5).
+- Independent `pro` Verifier (`7955c677`) scored `3/3` planted false claims `FAIL` and `3/3` clean claims `PASS`.
+### Next Brick to Execute
+- **`Brick 05` (`Phase 2`):** Core Vite + React 19 + Tailwind + typed `Three.js` 3D lab workbench shell (`apps/web`).
+
+---
+
 ## [0.3.0] - 2026-12-12 22:13 IST (Brick 03 Complete — DC MNA Solver, Island Referencing & Abuse Guards)
 ### Added / Changed
 - **Shared MNA Linear System (`packages/engine/src/circuit/linear_system.ts`):** Built reusable `DenseMatrixSystem` with partial-pivoted Gaussian elimination (`solve()`) and conductance, current-source, and voltage-source stamps.

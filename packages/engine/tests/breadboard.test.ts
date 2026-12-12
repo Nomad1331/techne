@@ -175,6 +175,17 @@ describe('Brick 02 — BreadboardGraph, TerminalRegistry & Guided Isomorphism', 
     const emptyB = compileBreadboardNetlist({ components: [] });
     expect(emptyA.diagnostics.some((d) => d.code === 'EMPTY_CIRCUIT')).toBe(true);
     expect(areTopologiesEquivalent(emptyA, emptyB).equivalent).toBe(false);
+
+    // 6. OFF DMM or open switch must NOT mask DANGLING_PIN on another component's leg
+    const maskedDangle = compileBreadboardNetlist({
+      components: [
+        { id: 'r1', kind: 'resistor', pins: ['A1', 'A5'], resistanceOhms: 1000 },
+        { id: 'dmm_off', kind: 'dmm', pins: ['B5', 'B10'], mode: 'OFF' },
+        { id: 'sw_open', kind: 'switch', pins: ['C1', 'C20'], closed: false },
+      ],
+    });
+    expect(maskedDangle.diagnostics.some((d) => d.code === 'DANGLING_PIN' && d.terminal === 'A1')).toBe(true);
+    expect(maskedDangle.diagnostics.some((d) => d.code === 'DANGLING_PIN' && d.terminal === 'A5')).toBe(true);
   });
 
   it('PASS: split power rails stay isolated until bridged with a jumper wire', () => {

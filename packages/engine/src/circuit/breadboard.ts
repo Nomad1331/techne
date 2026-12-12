@@ -309,6 +309,8 @@ export function compileBreadboardNetlist(
   const pinCountPerNet = new Map<NetId, number>();
 
   for (const comp of input.components) {
+    const isInactiveInNetCount =
+      (comp.kind === 'dmm' && comp.mode === 'OFF') || (comp.kind === 'switch' && !comp.closed);
     const nets: NetId[] = [];
     let validPins = true;
     for (const pin of comp.pins) {
@@ -317,7 +319,9 @@ export function compileBreadboardNetlist(
         validPins = false;
       } else {
         nets.push(net);
-        pinCountPerNet.set(net, (pinCountPerNet.get(net) ?? 0) + 1);
+        if (!isInactiveInNetCount) {
+          pinCountPerNet.set(net, (pinCountPerNet.get(net) ?? 0) + 1);
+        }
       }
     }
     if (validPins) {
