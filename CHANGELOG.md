@@ -5,6 +5,23 @@
 
 ---
 
+## [0.3.0] - 2026-12-12 22:13 IST (Brick 03 Complete — DC MNA Solver, Island Referencing & Abuse Guards)
+### Added / Changed
+- **Shared MNA Linear System (`packages/engine/src/circuit/linear_system.ts`):** Built reusable `DenseMatrixSystem` with partial-pivoted Gaussian elimination (`solve()`) and conductance, current-source, and voltage-source stamps.
+- **DC MNA Solver (`packages/engine/src/circuit/mna_dc.ts`, `packages/engine/src/index.ts`):**
+  - Implemented `discoverGalvanicIslands()` (floating `PHY 8240D` channels solve cleanly relative to each isolated island's reference node without requiring an artificial earth ground), `detectIdealVoltageLoops()`, and `solveDC()`.
+  - Modeled `PHY 8240D` Constant-Current (`CC`) foldback & `FUSE_BLOWN` trips, plus finite-impedance DMM probes (`10 MΩ` V, `100 Ω` `µA`, `1 Ω` `mA`, `0.05 Ω` `10A`, compensated `1 mA` `OHMS`/`DIODE`) with automatic `VOmA`/`10A` fuse protection and live-circuit warning.
+  - Conservation catch during testing: KCL + Tellegen assertion caught a passive-sign inversion on voltage-source power & `addKcl` during the first run; fixed cleanly (`p = -(dv * iOut)`, `addKcl(pos, -iOut)`).
+- **Verification Suite (`packages/engine/tests/mna_dc.test.ts`):** Added 8 `PASS` + `KNOWN-BAD-RED` tests verifying 3-mesh bridge analytical parity, KCL/Tellegen `< 1e-9`, BEEE-02 Superposition, BEEE-03/04 Thevenin & Maximum Power Transfer, dual floating islands, `µA`/Ohmmeter readings, open-jumper `0 A`, dead-short `CC` foldback, `10A` DMM fuse blow, conflicting ideal sources, and power-sign sabotage.
+
+### Verified (Post-Final-Edit Observed Outputs)
+- `npm run typecheck` (`tsc --noEmit`) -> `exit 0`.
+- `npm test` (`vitest run`) -> `14 passed (14)` in `543ms` (`6` breadboard + `8` MNA DC tests).
+### Next Brick to Execute
+- **`Brick 04` (`Phase 1`):** Damped Newton-Raphson nonlinear DC (`Zener`, `Photodiode`, `BJT`, `MOSFET`), Backward-Euler/Trapezoidal transient solver (`transient.ts`), and checked-in golden fixtures.
+
+---
+
 ## [0.2.0] - 2026-12-12 22:10 IST (Brick 02 Complete — npm Workspaces, BreadboardGraph Compiler & TerminalRegistry)
 ### Added / Changed
 - **Monorepo Workspace & Pure Headless Engine (`package.json`, `tsconfig.base.json`, `packages/engine/`):** Configured `npm workspaces` (`packages/*`, `apps/*`), TypeScript `5.8.2` strict mode (`0` DOM/Node imports inside `src/`), and Vitest `3.2.7`.

@@ -42,12 +42,12 @@
   * `compileBreadboardNetlist(...)` + `areTopologiesEquivalent(...)` with `SHORTED_COMPONENT`, `DANGLING_PIN`, `SUPPLY_RAIL_SHORT`, `DMM_SOCKET_MODE_MISMATCH`, and empty-circuit guards.
 * **Verification Gate:** `npm run typecheck` (`0` errors) and `npm test` (`6/6` tests in `tests/breadboard.test.ts` passed: shifted/mirrored Zener `PASS` + shifted column, reversed Zener polarity, shorted strip, rail short, DMM socket mismatch, invalid coordinate, and empty circuit `KNOWN-BAD-RED`).
 
-### [ ] Brick 03: DC MNA Solver + Island-Reference & Topology Guards (`mna_dc.ts`) 🔴
-* **Target Files:** `packages/engine/src/circuit/mna_dc.ts`, `packages/engine/tests/mna_dc.test.ts`
-* **Interfaces Required:**
-  * Stamps Ideal/Non-ideal DC Voltage Sources (modeling floating `PHY 8240D` channels with series $R_{int}$ / `CC` foldback), Current Sources, Resistors, and Finite-Impedance Meters (`R_volt = 10 MΩ`, `R_uA = 100 Ω`, `R_mA = 1 Ω`, `R_10A = 0.05 Ω`).
-  * Pre-solve topology sanitizer: **auto-assigns one solver reference node (`0 V`) per isolated galvanic island** (so floating `CH1+ -> R -> CH1-` loops solve naturally without forcing an artificial earth ground!), detects floating islands (`G_min` bleed), pure V-source loops, and dead shorts -> returns structured diagnostics (never `NaN` or `Infinity`).
-* **Verification Gate:** Conservation & parity suite: KCL residuals $|\sum I| < 10^{-9}\text{ A}$, Tellegen power balance $|\sum P| < 10^{-9}\text{ W}$, exact analytical match on 3-mesh Thevenin/Norton/Superposition test circuits; `KNOWN-BAD-RED` opening return wire drops current to `0 A` (not stale value), shorting ideal rail triggers `CC` foldback / `FUSE BLOWN` without `NaN`, and wiring DMM `10A` across stiff voltage rail trips fuse.
+### [x] Brick 03: DC MNA Solver + Island-Reference & Topology Guards (`mna_dc.ts`) 🟢
+* **Target Files:** `packages/engine/src/circuit/linear_system.ts`, `packages/engine/src/circuit/mna_dc.ts`, `packages/engine/tests/mna_dc.test.ts`
+* **Interfaces Shipped:**
+  * Shared partial-pivoted `DenseMatrixSystem` (`linear_system.ts`) + `solveDC()` stamping ideal/series-$R_{int}$ DC voltage sources, DC current sources, resistors, inductors, and finite-impedance DMM probes (`10 MΩ` V, `100 Ω` `µA`, `1 Ω` `mA`, `0.05 Ω` `10A`, `1 mA` `OHMS/DIODE`).
+  * Galvanic island auto-referencing (`0 V` per isolated island) + ideal voltage-loop guard (`IDEAL_VOLTAGE_LOOP`) + `PHY 8240D` Constant-Current (`CC`) foldback + `FUSE_BLOWN` trips.
+* **Verification Gate:** `npm run typecheck` (`0` errors) and `npm test` (`14/14` tests across `breadboard.test.ts` & `mna_dc.test.ts`): `<1e-9` KCL & Tellegen conservation on 3-mesh Wheatstone bridge, BEEE-02 Superposition, BEEE-03/04 Thevenin & MPT peak proof, dual floating islands, `µA`/Ohmmeter readings, and `KNOWN-BAD-RED` open-wire `0 A`, dead-short `CC` foldback, `10A` DMM fuse blow, conflicting parallel sources, and conservation sabotage check.
 
 ### [ ] Brick 04: Damped Newton-Raphson Nonlinear + Transient Solver (`Zener`, `Photodiode`, `BJT`, `FET`) 🔴
 * **Target Files:** `packages/engine/src/circuit/nonlinear.ts`, `packages/engine/src/circuit/transient.ts`, `packages/engine/tests/nonlinear.test.ts`
