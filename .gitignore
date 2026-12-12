@@ -10,6 +10,7 @@ reference_assets/
 # Dependencies & builds
 node_modules/
 dist/
+dist-offline/
 build/
 .vite/
 coverage/

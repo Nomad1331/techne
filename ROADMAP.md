@@ -59,9 +59,9 @@
 
 ---
 
-## Phase 2: Tactile 3D Hardware Workbench + Live 2D Schematic Flagship (`apps/web`) ⏸️ *(Post-ESE Freeze Window)*
+## Phase 2: Tactile 3D Hardware Workbench + Live 2D Schematic Flagship (`apps/web`) ⚡ *(Live on 127.0.0.1:5173)*
 
-### [ ] Brick 05: Core Workbench Shell, Theme & Typed Three.js Bench Scene (`apps/web`) 🔴
+### [x] Brick 05: Core Workbench Shell, Theme & Typed Three.js Bench Scene (`apps/web`) 🟢
 * **Target Files:** `apps/web/package.json`, `apps/web/vite.config.ts` (including optional `--mode offline` single-file HTML bundle for lab PCs), `apps/web/src/scene/BenchViewport.tsx`, `apps/web/src/scene/SceneController.ts`
 * **Design Rules:** Clean engineering-lab aesthetic (no generic cyberpunk gradients or walls of text), split layout (`3D Interactive Bench` | `Live 2D Schematic + Observation Table & Plotter`), crisp Orbit/Focus camera presets (`Bench Overview`, `Breadboard Close-up`, `Power Supply Panel`, `Optical Rail`).
 * **Verification Gate:** `npm run build` clean; Playwright loads app at `1440x900` & `1024x768` with `0` console/WebGL errors and responsive non-overlapping panels.

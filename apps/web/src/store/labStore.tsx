@@ -1,0 +1,467 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  areTopologiesEquivalent,
+  compileBreadboardNetlist,
+  createDefaultBenchRegistry,
+  solveNonlinearDC,
+  type CircuitComponent,
+  type CompiledNetlist,
+  type DmmMode,
+  type DmmReading,
+  type JumperWire,
+  type NonlinearDCSolution,
+  type SupplyState,
+  type TerminalRef,
+} from '@techne/engine';
+import {
+  EXPERIMENTS,
+  WAVELENGTH_FILTERS,
+  type DmmConfig,
+  type ExperimentId,
+  type ExperimentSpec,
+  type LabMode,
+  type OpticalConfig,
+  type PsuChannelConfig,
+  type PsuConfig,
+  type WavelengthFilterId,
+} from '../data/experiments.js';
+import type { CameraPresetId } from '../scene/SceneController.js';
+
+export interface ObservationRow {
+  id: number;
+  timestamp: string;
+  experimentId: ExperimentId;
+  psuCh1V: number;
+  psuCh2V: number;
+  dmmMode: DmmMode;
+  dmmValue: number;
+  dmmUnit: string;
+  wavelengthLabel: string;
+  loadOhms: number | null;
+  loadPowerMw: number | null;
+}
+
+export interface SolvedLabState {
+  netlist: CompiledNetlist;
+  solution: NonlinearDCSolution;
+  ch1State: SupplyState | null;
+  ch2State: SupplyState | null;
+  dmmReading: DmmReading | null;
+  activeComponents: CircuitComponent[];
+  solveMs: number;
+}
+
+export interface GuidedStepStatus {
+  id: string;
+  title: string;
+  detail: string;
+  completed: boolean;
+}
+
+export interface LabContextValue {
+  experimentId: ExperimentId;
+  spec: ExperimentSpec;
+  mode: LabMode;
+  activeCamera: CameraPresetId;
+  psu: PsuConfig;
+  dmm: DmmConfig;
+  optics: OpticalConfig;
+  components: CircuitComponent[];
+  wires: JumperWire[];
+  selectedHole: TerminalRef | null;
+  hoveredId: string | null;
+  observations: ObservationRow[];
+  solved: SolvedLabState;
+  guidedProgress: GuidedStepStatus[];
+  topologyMatchesTarget: boolean;
+
+  selectExperiment: (id: ExperimentId, nextMode?: LabMode) => void;
+  setMode: (mode: LabMode) => void;
+  setActiveCamera: (cam: CameraPresetId) => void;
+  resetBench: () => void;
+
+  updatePsuChannel: (ch: 'ch1' | 'ch2', patch: Partial<PsuChannelConfig>) => void;
+  resetPsuFuse: (ch: 'ch1' | 'ch2') => void;
+  updateDmm: (patch: Partial<DmmConfig>) => void;
+  resetDmmFuse: () => void;
+  updateOptics: (patch: Partial<OpticalConfig>) => void;
+  installFilterLens: (filterId: WavelengthFilterId) => void;
+  removeFilterLens: () => void;
+
+  setSelectedHole: (ref: TerminalRef | null) => void;
+  setHoveredId: (id: string | null) => void;
+  addWire: (from: TerminalRef, to: TerminalRef, color?: string) => void;
+  removeWire: (wireId: string) => void;
+  setVariableLoadOhms: (ohms: number) => void;
+  addComponent: (comp: CircuitComponent) => void;
+  removeComponent: (compId: string) => void;
+  toggleComponentPresent: (compId: string) => void;
+
+  recordObservation: () => void;
+  clearObservations: () => void;
+}
+
+const LabContext = createContext<LabContextValue | null>(null);
+const benchRegistry = createDefaultBenchRegistry();
+
+function cloneComponents(list: CircuitComponent[]): CircuitComponent[] {
+  return structuredClone(list);
+}
+
+function getEffectiveFilterWavelength(optics: OpticalConfig): number | 'dark' {
+  if (!optics.lampOn) return 'dark';
+  if (!optics.lensInstalled) return 550; // Bare unfiltered broadband lamp
+  const found = WAVELENGTH_FILTERS.find((f) => f.id === optics.filterId);
+  return found ? found.wavelengthNm : 470;
+}
+
+function getEffectiveIrradianceMwCm2(optics: OpticalConfig): number {
+  if (!optics.lampOn) return 0;
+  if (optics.lensInstalled && optics.filterId === 'dark') return 0;
+  const distScale = Math.max(0.25, Math.min(2.2, Math.pow(15 / Math.max(8, optics.distanceCm), 2)));
+  const filterPass = optics.lensInstalled ? 0.85 : 1.0;
+  return Number((optics.irradianceMwCm2 * distScale * filterPass).toFixed(3));
+}
+
+function buildEngineComponents(
+  baseComponents: CircuitComponent[],
+  psu: PsuConfig,
+  dmm: DmmConfig,
+  optics: OpticalConfig,
+  wires: JumperWire[],
+): CircuitComponent[] {
+  const result: CircuitComponent[] = baseComponents.map((c) => {
+    if (c.kind !== 'photodiode') return c;
+    return {
+      ...c,
+      wavelengthNm: getEffectiveFilterWavelength(optics),
+      irradianceMwCm2: getEffectiveIrradianceMwCm2(optics),
+    };
+  });
+
+  const wireTouches = (term: string) => wires.some((w) => w.from === term || w.to === term);
+
+  if (psu.ch1.powerOn) {
+    result.push({
+      id: 'PSU_CH1',
+      kind: 'dc_voltage_source',
+      channelId: 'CH1',
+      pins: ['PHY8240D:CH1+', 'PHY8240D:CH1-'],
+      voltageV: Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(3)),
+      currentLimitA: psu.ch1.currentLimitA,
+      fuseLimitA: Math.max(2.0, psu.ch1.currentLimitA + 0.8),
+      fuseBlown: psu.ch1.fuseBlown,
+    });
+  }
+
+  if (psu.ch2.powerOn && (wireTouches('PHY8240D:CH2+') || wireTouches('PHY8240D:CH2-'))) {
+    result.push({
+      id: 'PSU_CH2',
+      kind: 'dc_voltage_source',
+      channelId: 'CH2',
+      pins: ['PHY8240D:CH2+', 'PHY8240D:CH2-'],
+      voltageV: Number((psu.ch2.coarseV + psu.ch2.fineV).toFixed(3)),
+      currentLimitA: psu.ch2.currentLimitA,
+      fuseLimitA: Math.max(2.0, psu.ch2.currentLimitA + 0.8),
+      fuseBlown: psu.ch2.fuseBlown,
+    });
+  }
+
+  result.push({
+    id: 'DMM1',
+    kind: 'dmm',
+    pins: [dmm.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA', 'DMM:COM'],
+    mode: dmm.mode,
+    socket: dmm.socket,
+    fuseBlown: dmm.fuseBlown,
+  });
+
+  return result;
+}
+
+export function LabProvider({ children }: { children: React.ReactNode }) {
+  const initialSpec = EXPERIMENTS['AP-07'];
+
+  const [experimentId, setExperimentId] = useState<ExperimentId>('AP-07');
+  const [mode, setModeState] = useState<LabMode>('assisted');
+  const [activeCamera, setActiveCamera] = useState<CameraPresetId>(initialSpec.defaultCamera);
+  const [psu, setPsu] = useState<PsuConfig>(() => structuredClone(initialSpec.initialPsu));
+  const [dmm, setDmm] = useState<DmmConfig>(() => structuredClone(initialSpec.initialDmm));
+  const [optics, setOptics] = useState<OpticalConfig>(() => structuredClone(initialSpec.initialOptics));
+  const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
+  const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
+  const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [observations, setObservations] = useState<ObservationRow[]>([]);
+
+  const wireSeqRef = useRef(100);
+  const rowSeqRef = useRef(1);
+
+  const spec = EXPERIMENTS[experimentId];
+
+  const solved = useMemo<SolvedLabState>(() => {
+    const t0 = performance.now();
+    const activeComponents = buildEngineComponents(components, psu, dmm, optics, wires);
+    const netlist = compileBreadboardNetlist(
+      { components: activeComponents, wires },
+      benchRegistry,
+    );
+    const solution = solveNonlinearDC(netlist);
+    const solveMs = performance.now() - t0;
+
+    return {
+      netlist,
+      solution,
+      ch1State: solution.supplyStates.PSU_CH1 ?? null,
+      ch2State: solution.supplyStates.PSU_CH2 ?? null,
+      dmmReading: solution.dmmReadings.DMM1 ?? null,
+      activeComponents,
+      solveMs,
+    };
+  }, [components, psu, dmm, optics, wires]);
+
+  // Latch real blown fuse conditions back into instrument state until replaced/reset
+  useEffect(() => {
+    if (solved.dmmReading?.fuseBlown && !dmm.fuseBlown) {
+      setDmm((prev) => (prev.fuseBlown ? prev : { ...prev, fuseBlown: true }));
+    }
+    const ch1Blown = solved.ch1State?.fuseBlown ?? false;
+    const ch2Blown = solved.ch2State?.fuseBlown ?? false;
+    if ((ch1Blown && !psu.ch1.fuseBlown) || (ch2Blown && !psu.ch2.fuseBlown)) {
+      setPsu((prev) => ({
+        ch1: ch1Blown ? { ...prev.ch1, fuseBlown: true } : prev.ch1,
+        ch2: ch2Blown ? { ...prev.ch2, fuseBlown: true } : prev.ch2,
+      }));
+    }
+  }, [solved, dmm.fuseBlown, psu.ch1.fuseBlown, psu.ch2.fuseBlown]);
+
+  const guidedProgress = useMemo<GuidedStepStatus[]>(() => {
+    return spec.guidedSteps.map((step) => {
+      const reqs = step.requiredWires ?? [];
+      const completed = reqs.every(([a, b]) => {
+        const netA = solved.netlist.terminalToNet[a];
+        const netB = solved.netlist.terminalToNet[b];
+        return netA !== undefined && netB !== undefined && netA === netB;
+      });
+      return { id: step.id, title: step.title, detail: step.detail, completed };
+    });
+  }, [spec, solved.netlist.terminalToNet]);
+
+  const topologyMatchesTarget = useMemo(() => {
+    if (spec.id === 'FREESTYLE') return true;
+    const targetComps = buildEngineComponents(
+      spec.components,
+      spec.initialPsu,
+      spec.initialDmm,
+      spec.initialOptics,
+      spec.assistedWires,
+    );
+    const targetNetlist = compileBreadboardNetlist(
+      { components: targetComps, wires: spec.assistedWires },
+      benchRegistry,
+    );
+    const res = areTopologiesEquivalent(solved.netlist, targetNetlist, { checkValues: false });
+    return res.equivalent;
+  }, [spec, solved.netlist]);
+
+  const loadPreset = (targetId: ExperimentId, targetMode: LabMode) => {
+    const nextSpec = EXPERIMENTS[targetId];
+    setExperimentId(targetId);
+    setModeState(targetMode);
+    setActiveCamera(nextSpec.defaultCamera);
+    setPsu(structuredClone(nextSpec.initialPsu));
+    setDmm(structuredClone(nextSpec.initialDmm));
+    setOptics(structuredClone(nextSpec.initialOptics));
+    setComponents(cloneComponents(nextSpec.components));
+    setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
+    setSelectedHole(null);
+    setHoveredId(null);
+    setObservations([]);
+  };
+
+  const selectExperiment = (id: ExperimentId, nextMode?: LabMode) => {
+    loadPreset(id, nextMode ?? (id === 'FREESTYLE' ? 'freestyle' : mode));
+  };
+
+  const setMode = (nextMode: LabMode) => {
+    setModeState(nextMode);
+    if (nextMode === 'guided') {
+      setWires([]);
+      setSelectedHole(null);
+    } else if (nextMode === 'assisted') {
+      setWires(structuredClone(spec.assistedWires));
+      setComponents(cloneComponents(spec.components));
+      setSelectedHole(null);
+    }
+  };
+
+  const resetBench = () => {
+    loadPreset(experimentId, mode);
+  };
+
+  const updatePsuChannel = (ch: 'ch1' | 'ch2', patch: Partial<PsuChannelConfig>) => {
+    setPsu((prev) => ({
+      ...prev,
+      [ch]: { ...prev[ch], ...patch },
+    }));
+  };
+
+  const resetPsuFuse = (ch: 'ch1' | 'ch2') => {
+    setPsu((prev) => ({
+      ...prev,
+      [ch]: { ...prev[ch], fuseBlown: false },
+    }));
+  };
+
+  const updateDmm = (patch: Partial<DmmConfig>) => {
+    setDmm((prev) => ({ ...prev, ...patch }));
+  };
+
+  const resetDmmFuse = () => {
+    setDmm((prev) => ({ ...prev, fuseBlown: false }));
+  };
+
+  const updateOptics = (patch: Partial<OpticalConfig>) => {
+    setOptics((prev) => ({ ...prev, ...patch }));
+  };
+
+  const installFilterLens = (filterId: WavelengthFilterId) => {
+    setOptics((prev) => ({ ...prev, lensInstalled: true, filterId }));
+  };
+
+  const removeFilterLens = () => {
+    setOptics((prev) => ({ ...prev, lensInstalled: false }));
+  };
+
+  const addWire = (from: TerminalRef, to: TerminalRef, color = '#3fe4ff') => {
+    if (from === to) return;
+    setWires((prev) => {
+      const exists = prev.some(
+        (w) => (w.from === from && w.to === to) || (w.from === to && w.to === from),
+      );
+      if (exists) return prev;
+      wireSeqRef.current += 1;
+      return [...prev, { id: `w-u-${wireSeqRef.current}`, from, to, color }];
+    });
+  };
+
+  const removeWire = (wireId: string) => {
+    setWires((prev) => prev.filter((w) => w.id !== wireId));
+  };
+
+  const setVariableLoadOhms = (ohms: number) => {
+    const loadId = spec.variableLoadId;
+    if (!loadId) return;
+    const clamped = Math.max(50, Math.min(10000, Math.round(ohms)));
+    setComponents((prev) =>
+      prev.map((c) =>
+        c.id === loadId && c.kind === 'resistor' ? { ...c, resistanceOhms: clamped } : c,
+      ),
+    );
+  };
+
+  const addComponent = (comp: CircuitComponent) => {
+    setComponents((prev) => [...prev, comp]);
+  };
+
+  const removeComponent = (compId: string) => {
+    setComponents((prev) => prev.filter((c) => c.id !== compId));
+  };
+
+  const toggleComponentPresent = (compId: string) => {
+    setComponents((prev) => {
+      const exists = prev.some((c) => c.id === compId);
+      if (exists) {
+        return prev.filter((c) => c.id !== compId);
+      }
+      const orig = spec.components.find((c) => c.id === compId);
+      return orig ? [...prev, structuredClone(orig)] : prev;
+    });
+  };
+
+  const recordObservation = () => {
+    const reading = solved.dmmReading;
+    const val = reading?.value ?? 0;
+    const unit = reading?.unit ?? 'V';
+    const loadComp = spec.variableLoadId
+      ? components.find((c) => c.id === spec.variableLoadId)
+      : undefined;
+    const loadOhms = loadComp && loadComp.kind === 'resistor' ? loadComp.resistanceOhms : null;
+
+    let loadPowerMw: number | null = null;
+    if (loadComp && solved.solution.branchPowers[loadComp.id] !== undefined) {
+      loadPowerMw = Number((Math.abs(solved.solution.branchPowers[loadComp.id]) * 1000).toFixed(3));
+    }
+
+    const filterOpt = WAVELENGTH_FILTERS.find((f) => f.id === optics.filterId);
+    const wavelengthLabel = !optics.lampOn
+      ? 'Lamp Off'
+      : !optics.lensInstalled
+        ? 'No Filter'
+        : filterOpt?.label ?? optics.filterId;
+
+    const row: ObservationRow = {
+      id: rowSeqRef.current++,
+      timestamp: new Date().toLocaleTimeString('en-GB', { hour12: false }),
+      experimentId,
+      psuCh1V: psu.ch1.powerOn ? Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(2)) : 0,
+      psuCh2V: psu.ch2.powerOn ? Number((psu.ch2.coarseV + psu.ch2.fineV).toFixed(2)) : 0,
+      dmmMode: dmm.mode,
+      dmmValue: Number(val.toFixed(3)),
+      dmmUnit: unit,
+      wavelengthLabel,
+      loadOhms,
+      loadPowerMw,
+    };
+    setObservations((prev) => [...prev, row]);
+  };
+
+  const clearObservations = () => setObservations([]);
+
+  const value: LabContextValue = {
+    experimentId,
+    spec,
+    mode,
+    activeCamera,
+    psu,
+    dmm,
+    optics,
+    components,
+    wires,
+    selectedHole,
+    hoveredId,
+    observations,
+    solved,
+    guidedProgress,
+    topologyMatchesTarget,
+    selectExperiment,
+    setMode,
+    setActiveCamera,
+    resetBench,
+    updatePsuChannel,
+    resetPsuFuse,
+    updateDmm,
+    resetDmmFuse,
+    updateOptics,
+    installFilterLens,
+    removeFilterLens,
+    setSelectedHole,
+    setHoveredId,
+    addWire,
+    removeWire,
+    setVariableLoadOhms,
+    addComponent,
+    removeComponent,
+    toggleComponentPresent,
+    recordObservation,
+    clearObservations,
+  };
+
+  return <LabContext.Provider value={value}>{children}</LabContext.Provider>;
+}
+
+export function useLab(): LabContextValue {
+  const ctx = useContext(LabContext);
+  if (!ctx) throw new Error('useLab must be used inside LabProvider');
+  return ctx;
+}

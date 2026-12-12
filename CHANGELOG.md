@@ -5,6 +5,19 @@
 
 ---
 
+## [0.5.0] - 2026-12-12 22:46 IST (Brick 05 Complete — Workbench Shell, Typed Three.js Scene & Live Engine Binding)
+### Added / Changed
+- **Workbench Application Shell (`apps/web`):**
+  - Built `@techne/web` with React `19.1`, Vite `6.4.6` (supporting optional `--mode offline` single-file HTML bundle via `vite-plugin-singlefile`), TypeScript `5.8`, and local IBM Plex Sans/Mono fonts (`lab.css`, `index.html`, `main.tsx`).
+  - Built offline studio PMREM lighting + ESD bench mat texture (`apps/web/src/scene/env.ts`), typed Three.js `SceneController` (`overview`, `breadboard`, `psu`, `optics`, `dmm` camera presets + orbit/pan/zoom + `InteractivePickHandler` raycasting), and `BenchViewport.tsx`.
+  - Wired reactive `LabProvider` (`apps/web/src/store/labStore.tsx`) directly to `@techne/engine` (`createDefaultBenchRegistry`, `compileBreadboardNetlist`, `solveNonlinearDC`, `areTopologiesEquivalent`) and `data/practicals_catalog.json` (`apps/web/src/data/experiments.ts`) covering `AP-07`, `BEEE-02`, `BEEE-03`, `BEEE-04`, `BEEE-09`, and `FREESTYLE`.
+  - Started live Vite dev server on `http://127.0.0.1:5173/`.
+### Verification
+- `npm run typecheck` and `npm run build` (`vite build` in `2.22s`) exited `0`.
+- Playwright headless Edge (`msedge --enable-webgl`) verified `1440×900` & `1024×768` responsive layout (`scrollWidth: 1024 === clientWidth: 1024`), `0` console/page errors, WebGL `<canvas>` active (`818×818`), and real MNA updates on `AP-07` lens toggles (`159.18 uA` Blue -> `299.94 uA` Red -> `0.07 uA` Dark Cap).
+
+---
+
 ## [0.4.0] - 2026-12-12 22:22 IST (Brick 04 & Phase 1 Complete — Unified Nonlinear NR, Transient Solver & Pro Verifier Hardening)
 ### Added / Changed
 - **Semiconductor Physics & Damped NR / Transient Solver (`packages/engine/src/circuit/devices.ts`, `solver_core.ts`, `nonlinear.ts`, `transient.ts`, `index.ts`):**

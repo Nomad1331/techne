@@ -1,0 +1,379 @@
+/* ============================================================================
+   TECHNE (τέχνη) — Precision Engineering Lab Theme
+   Ground #07080A · Hairline rules · IBM Plex Sans + IBM Plex Mono
+   Zero purple gradients, zero bloated blur cards, tabular instrument readouts.
+   ========================================================================== */
+
+:root {
+  --bg-root: #07080a;
+  --bg-panel: #0b0e13;
+  --bg-elevated: #11161f;
+  --bg-inset: #080a0e;
+  --ink: #f1f5f9;
+  --ink-dim: #a9b4c4;
+  --ink-mute: #6b778a;
+  --rule: rgba(255, 255, 255, 0.11);
+  --rule-soft: rgba(255, 255, 255, 0.06);
+
+  --trace: #3fe4ff;
+  --led-green: #22e56b;
+  --amber: #f59e0b;
+  --fault: #ff385c;
+
+  --sans: 'IBM Plex Sans Variable', 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-root);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.workbench-shell {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: 52px minmax(0, 1fr) 30px;
+  background: var(--bg-root);
+}
+
+/* ── Top Chrome Bar ──────────────────────────────────────────────────────── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-size: 15px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.brand-greek {
+  font-weight: 400;
+  color: var(--trace);
+  font-size: 13px;
+}
+
+.exp-select {
+  background: var(--bg-inset);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  max-width: 310px;
+  cursor: pointer;
+}
+
+.exp-select:focus {
+  outline: 1px solid var(--trace);
+}
+
+.seg-group {
+  display: inline-flex;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--bg-inset);
+  overflow: hidden;
+}
+
+.seg-btn {
+  border: 0;
+  border-right: 1px solid var(--rule-soft);
+  background: transparent;
+  color: var(--ink-dim);
+  padding: 5px 11px;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.seg-btn:last-child {
+  border-right: 0;
+}
+
+.seg-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.seg-btn.active {
+  background: var(--bg-elevated);
+  color: var(--trace);
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  color: var(--ink-dim);
+  text-decoration: none;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.yt-link:hover {
+  color: var(--ink);
+  border-color: var(--trace);
+}
+
+/* ── Main Split Stage ────────────────────────────────────────────────────── */
+.stage-grid {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.32fr) minmax(380px, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.viewport-pane {
+  position: relative;
+  border-right: 1px solid var(--rule);
+  min-height: 0;
+  overflow: hidden;
+  background: #080a0d;
+}
+
+.viewport-canvas-host {
+  position: absolute;
+  inset: 0;
+}
+
+.viewport-hud-top {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  gap: 8px;
+}
+
+.viewport-hud-top > * {
+  pointer-events: auto;
+}
+
+.camera-bar {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(11, 14, 19, 0.88);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+}
+
+.cam-btn {
+  border: 0;
+  background: transparent;
+  color: var(--ink-dim);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cam-btn:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cam-btn.active {
+  background: rgba(63, 228, 255, 0.14);
+  color: var(--trace);
+}
+
+.viewport-hint {
+  padding: 5px 9px;
+  background: rgba(11, 14, 19, 0.88);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  font-size: 11.5px;
+  color: var(--ink-dim);
+}
+
+/* ── Right Twin Deck ─────────────────────────────────────────────────────── */
+.twin-deck {
+  display: grid;
+  grid-template-rows: minmax(220px, 1fr) minmax(260px, 1.12fr);
+  min-height: 0;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.deck-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.deck-section + .deck-section {
+  border-top: 1px solid var(--rule);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--rule-soft);
+  background: var(--bg-elevated);
+  min-height: 36px;
+}
+
+.section-title {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.section-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+/* ── Bottom Telemetry Strip ──────────────────────────────────────────────── */
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background: var(--bg-panel);
+  border-top: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-dim);
+}
+
+.status-left,
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--led-green);
+}
+
+.dot.warn {
+  background: var(--amber);
+}
+
+.dot.err {
+  background: var(--fault);
+}
+
+/* ── Instrument & Action Controls ────────────────────────────────────────── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn:hover {
+  border-color: var(--trace);
+}
+
+.btn-primary {
+  background: rgba(63, 228, 255, 0.14);
+  border-color: rgba(63, 228, 255, 0.45);
+  color: var(--trace);
+}
+
+.btn-danger {
+  background: rgba(255, 56, 92, 0.15);
+  border-color: rgba(255, 56, 92, 0.45);
+  color: #ff7a93;
+}
+
+@media (max-width: 1100px) {
+  .stage-grid {
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .exp-select {
+    max-width: 210px;
+  }
+}
