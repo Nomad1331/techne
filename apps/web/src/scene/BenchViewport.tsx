@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RotateCcw } from 'lucide-react';
 import type { TerminalRef } from '@techne/engine';
 import { BreadboardBench3D } from '../benches/BreadboardBench.js';
+import { OpticalBench3D, type OpticalPickAction } from '../benches/OpticalBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
 import {
   CAMERA_PRESETS,
@@ -19,6 +20,7 @@ export function BenchViewport() {
   const controllerRef = useRef<SceneController | null>(null);
   const instrumentsRef = useRef<HardwareInstruments3D | null>(null);
   const breadboardRef = useRef<BreadboardBench3D | null>(null);
+  const opticsRef = useRef<OpticalBench3D | null>(null);
 
   const lab = useLab();
   const labRef = useRef(lab);
@@ -37,19 +39,18 @@ export function BenchViewport() {
     instrumentsRef.current = hw3d;
     controller.benchRoot.add(hw3d.group);
 
+    const opt3d = new OpticalBench3D();
+    opticsRef.current = opt3d;
+    controller.benchRoot.add(opt3d.group);
+
     const bb3d = new BreadboardBench3D();
     breadboardRef.current = bb3d;
     controller.benchRoot.add(bb3d.group);
 
-    // Remaining optical rail block until Brick 08 populates full OpticalBench3D
-    const opticsStub = new THREE.Mesh(
-      new THREE.BoxGeometry(5.8, 0.28, 0.85),
-      new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.55, metalness: 0.15 }),
-    );
-    opticsStub.position.set(0.9, 0.14, -2.2);
-    opticsStub.castShadow = true;
-    opticsStub.receiveShadow = true;
-    controller.benchRoot.add(opticsStub);
+    const mergedAnchors = new Map<TerminalRef, THREE.Object3D>([
+      ...hw3d.terminalAnchors,
+      ...opt3d.terminalAnchors,
+    ]);
 
     controller.scene.updateMatrixWorld(true);
     hw3d.sync(
@@ -59,10 +60,11 @@ export function BenchViewport() {
       labRef.current.solved.ch2State,
       labRef.current.solved.dmmReading,
     );
+    opt3d.sync(labRef.current.optics);
     bb3d.sync(
       labRef.current.components,
       labRef.current.wires,
-      hw3d.terminalAnchors,
+      mergedAnchors,
       labRef.current.selectedHole,
       labRef.current.hoveredId,
     );
@@ -83,6 +85,11 @@ export function BenchViewport() {
         const act = hwHits[0].object.userData.instrumentAction as InstrumentControlAction | undefined;
         if (act?.kind === 'terminal') return act.terminal;
       }
+      const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
+      if (optHits.length > 0) {
+        const act = optHits[0].object.userData.opticalAction as OpticalPickAction | undefined;
+        if (act?.kind === 'terminal') return act.terminal;
+      }
       const bbHit = bb3d.pick(raycaster);
       if (bbHit?.kind === 'hole') return bbHit.id;
       return null;
@@ -100,6 +107,16 @@ export function BenchViewport() {
           }
           const act = hit.userData.instrumentAction as InstrumentControlAction | undefined;
           return act?.kind === 'psu-knob' ? 'ns-resize' : 'pointer';
+        }
+
+        const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
+        if (optHits.length > 0) {
+          const label = (optHits[0].object.userData.hoverLabel as string | undefined) ?? null;
+          if (label !== lastHoverLabel) {
+            lastHoverLabel = label;
+            labRef.current.setHoveredId(label);
+          }
+          return 'pointer';
         }
 
         const bbHit = bb3d.pick(raycaster);
@@ -171,6 +188,38 @@ export function BenchViewport() {
           }
         }
 
+        const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
+        if (optHits.length > 0) {
+          const act = optHits[0].object.userData.opticalAction as OpticalPickAction | undefined;
+          if (act) {
+            switch (act.kind) {
+              case 'lamp-toggle':
+                curr.updateOptics({ lampOn: !curr.optics.lampOn });
+                return true;
+              case 'mounted-lens-remove':
+                curr.removeFilterLens();
+                return true;
+              case 'tray-lens-install':
+                curr.installFilterLens(act.filterId);
+                return true;
+              case 'terminal': {
+                const t = act.terminal;
+                if (curr.selectedHole && curr.selectedHole !== t) {
+                  curr.addWire(curr.selectedHole, t, '#f59e0b');
+                  curr.setSelectedHole(null);
+                  wireDragStart = null;
+                } else {
+                  curr.setSelectedHole(t);
+                  wireDragStart = t;
+                }
+                return true;
+              }
+              case 'pd-carriage':
+                return true;
+            }
+          }
+        }
+
         const bbHit = bb3d.pick(raycaster);
         if (!bbHit) return false;
 
@@ -218,7 +267,6 @@ export function BenchViewport() {
         }
 
         if (wireDragStart) {
-          // Keep strip glow live during drag-to-wire
           const bbHit = bb3d.pick(raycaster);
           if (bbHit?.kind === 'hole' && bbHit.label !== lastHoverLabel) {
             lastHoverLabel = bbHit.label;
@@ -253,8 +301,10 @@ export function BenchViewport() {
     return () => {
       controller.setPickHandler(null);
       hw3d.dispose();
+      opt3d.dispose();
       bb3d.dispose();
       instrumentsRef.current = null;
+      opticsRef.current = null;
       breadboardRef.current = null;
       controller.dispose();
       controllerRef.current = null;
@@ -262,6 +312,7 @@ export function BenchViewport() {
   }, []);
 
   useEffect(() => {
+    opticsRef.current?.sync(lab.optics);
     controllerRef.current?.scene.updateMatrixWorld(true);
     instrumentsRef.current?.sync(
       lab.psu,
@@ -270,11 +321,15 @@ export function BenchViewport() {
       lab.solved.ch2State,
       lab.solved.dmmReading,
     );
-    if (instrumentsRef.current && breadboardRef.current) {
+    if (instrumentsRef.current && opticsRef.current && breadboardRef.current) {
+      const mergedAnchors = new Map<TerminalRef, THREE.Object3D>([
+        ...instrumentsRef.current.terminalAnchors,
+        ...opticsRef.current.terminalAnchors,
+      ]);
       breadboardRef.current.sync(
         lab.components,
         lab.wires,
-        instrumentsRef.current.terminalAnchors,
+        mergedAnchors,
         lab.selectedHole,
         lab.hoveredId,
       );
@@ -282,6 +337,7 @@ export function BenchViewport() {
   }, [
     lab.psu,
     lab.dmm,
+    lab.optics,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -343,7 +399,7 @@ export function BenchViewport() {
             ) : hoveredId ? (
               <span>{hoveredId}</span>
             ) : (
-              <span>Drag: Orbit · Click holes/wires · DMM: {dmmLabel}</span>
+              <span>Orbit · Click lenses/knobs · DMM: {dmmLabel}</span>
             )}
           </div>
 

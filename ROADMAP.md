@@ -59,7 +59,7 @@
 
 ---
 
-## Phase 2: Tactile 3D Hardware Workbench + Live 2D Schematic Flagship (`apps/web`) ⚡ *(Live on 127.0.0.1:5173)*
+## Phase 2: Tactile 3D Hardware Workbench + Live 2D Schematic Flagship (`apps/web`) 🟢 *(Complete & Live on 127.0.0.1:5173)*
 
 ### [x] Brick 05: Core Workbench Shell, Theme & Typed Three.js Bench Scene (`apps/web`) 🟢
 * **Target Files:** `apps/web/package.json`, `apps/web/vite.config.ts` (including optional `--mode offline` single-file HTML bundle for lab PCs), `apps/web/src/scene/BenchViewport.tsx`, `apps/web/src/scene/SceneController.ts`
@@ -81,7 +81,7 @@
   * 3 Mode Switcher (`Guided`, `Assisted Pre-Wired`, `Freestyle`) + interactive Observation Table (`Record Reading` button reads live DMM/RPS values, lets user compute/verify derived metrics & plot live I-V / load curves).
 * **Verification Gate:** Building `BEEE-02` (Superposition) or `BEEE-09` (Zener) on 3D breadboard renders matching 2D schematic; pulling one jumper drops live DMM current to `0.00 mA` (`KNOWN-BAD-RED` stale curve check); Guided validator rejects miswired parallel ammeter.
 
-### [ ] Brick 08: Flagship Demo Vertical Slice — **`AP-07` Photodiode Optical Bench (Faculty Showcase)** + **`BEEE-02/03/04/09`** 🔴
+### [x] Brick 08: Flagship Demo Vertical Slice — **`AP-07` Photodiode Optical Bench (Faculty Showcase)** + **`BEEE-02/03/04/09`** 🟢
 * **Target Files:** `apps/web/src/benches/OpticalBench.ts`, `packages/benches/src/ap/photodiode.ts`, `packages/benches/src/beee/*.ts`
 * **Scope (Exact Request From AP Faculty):**
   * Dedicated interactive 3D optical rail: light source with adjustable intensity/distance rail, **physically removable & swappable color filter lenses** (`405 nm` Violet, `470 nm` Blue, `525 nm` Green, `590 nm` Yellow, `635 nm` Red, `850 nm` IR, plus Dark cap), photodiode mount wired via `TerminalRegistry` to the **Physitech `PHY 8240D`** reverse-bias channel & `µA` DMM!

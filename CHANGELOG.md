@@ -5,6 +5,27 @@
 
 ---
 
+## [0.8.0] - 2026-12-12 22:59 IST (Brick 08 & Phase 2 Complete — AP-07 Photodiode Optical Bench Showcase, 4 BEEE Flagship Labs & Verifier Hardening)
+### Added / Changed
+- **3D Interactive Optical Bench (`apps/web/src/benches/OpticalBench.ts`, `BenchViewport.tsx`):**
+  - Built brushed aluminum millimeter optical rail with toggleable light source housing, live intensity (`2–30 mW/cm²`), slidable photodiode carriage (`8–35 cm` inverse-square falloff), and dual volumetric beam cones tinted by active wavelength filter.
+  - Added 7 physically removable & swappable color filter lenses (`405 nm` Violet, `470 nm` Blue, `525 nm` Green, `590 nm` Yellow, `635 nm` Red, `850 nm` IR, plus opaque `Dark Cap`): inserting any lens removes it from the slotted spare lens tray and seats it inside the optical path, while clicking the mounted lens removes it for broadband illumination.
+  - Wired `OPTICS:PD_ANODE` and `OPTICS:PD_CATHODE` 3D binding posts directly into `PHY 8240D` & `DMM`.
+- **Modular Practical Package (`packages/benches` & `apps/web/src/data/experiments.ts`):**
+  - Extracted `@techne/benches` (`AP_07_PHOTODIODE`, `BEEE_02_SUPERPOSITION`, `BEEE_03_THEVENIN`, `BEEE_04_NORTON_MPT`, `BEEE_09_ZENER`) linked with verified links from `data/practicals_catalog.json`.
+  - Tightened visual polish from screenshot review: non-overlapping lens rack spacing, spaced schematic coordinates on `BEEE-03`/`BEEE-04`, single-line viewport HUD hints, and balanced `optics`/`overview` camera presets.
+- **Unified Hardened E2E Test Suite (`tests/e2e_showcase.mjs`, `npm run verify:e2e`):**
+  - Integrated independent `pro` Verifier (`85277db8`) audit feedback: verified unit-checked `AP-07` `470 -> 635 -> 850 nm` & `Dark Cap` (`0.07 µA`), inverse-square `30 cm` drop (`39.84 µA`), `PHY 8240D` `1 -> 3 -> 5 V` sweep, `BEEE-02` `I_both == I_ch1 + I_ch2` (`3.86` vs `3.14 + 0.71 mA`) + pull-wire `0.00 mA`, `BEEE-03` loaded/unloaded $V_{th}$ (`2.54 -> 5.00 V`) + parallel-ammeter rejection, `BEEE-04` MPT curve peak (`[10.00, 12.86, 13.43, 12.91, 11.18] mW` peaking at `680 Ω`), `BEEE-09` sub-knee (`1.50 V` @ `2 V`) vs breakdown (`5.12 V` @ `9 V`), and `Freestyle` `ELK` + `10A` fuse trip.
+### Verification
+- `npm test`: `3` files, `20/20` Vitest tests passed (`781ms`).
+- `npm run typecheck`: `0` errors across `@techne/engine`, `@techne/benches`, `@techne/web`.
+- `npm run build` (`9.13s`) & `npm run build:offline` (`dist-offline/index.html` `2,965.66 kB` in `11.31s`): clean exit `0`.
+- `npm run verify:docs`: `DOC PARITY OK`.
+- `npm run verify:e2e`: passed across all 5 flagship labs + Freestyle with `0` console/page errors.
+- Independent `pro` Verifier (`85277db8`) caught both planted false claims (`15 A` fuse / aluminum 400-hole board) and prompted non-vacuous E2E assertions (logged in `I:\Career\IMPROVS.md` `LOG-03`).
+
+---
+
 ## [0.7.0] - 2026-12-12 22:54 IST (Brick 07 Complete — 3D 830-Hole Breadboard, Bidirectional 2D Schematic & Observation Deck)
 ### Added / Changed
 - **3D 830-Tie-Point Breadboard Twin (`apps/web/src/benches/BreadboardBench.ts`, `BenchViewport.tsx`):**

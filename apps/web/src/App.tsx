@@ -42,6 +42,7 @@ function WorkbenchInner() {
     topologyMatchesTarget,
     selectExperiment,
     setMode,
+    updateOptics,
     installFilterLens,
     removeFilterLens,
     recordObservation,
@@ -169,48 +170,102 @@ function WorkbenchInner() {
               </div>
 
               {spec.benchType === 'optics' && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                  {WAVELENGTH_FILTERS.map((f) => {
-                    const active = optics.lensInstalled && optics.filterId === f.id;
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        className="btn mono"
-                        data-testid={`filter-${f.id}`}
-                        style={{
-                          padding: '3px 7px',
-                          fontSize: 10.5,
-                          borderColor: active ? f.colorHex : 'var(--rule)',
-                          background: active ? 'rgba(255,255,255,0.08)' : 'var(--bg-elevated)',
-                        }}
-                        onClick={() => installFilterLens(f.id)}
-                      >
-                        <span
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {WAVELENGTH_FILTERS.map((f) => {
+                      const active = optics.lensInstalled && optics.filterId === f.id;
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className="btn mono"
+                          data-testid={`filter-${f.id}`}
                           style={{
-                            width: 7,
-                            height: 7,
-                            borderRadius: '50%',
-                            background: f.colorHex,
+                            padding: '3px 7px',
+                            fontSize: 10.5,
+                            borderColor: active ? f.colorHex : 'var(--rule)',
+                            background: active ? 'rgba(255,255,255,0.08)' : 'var(--bg-elevated)',
                           }}
-                        />
-                        {f.id === 'dark' ? 'Dark Cap' : `${f.id}nm`}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    className="btn mono"
-                    data-testid="filter-remove"
+                          onClick={() => installFilterLens(f.id)}
+                        >
+                          <span
+                            style={{
+                              width: 7,
+                              height: 7,
+                              borderRadius: '50%',
+                              background: f.colorHex,
+                            }}
+                          />
+                          {f.id === 'dark' ? 'Dark Cap' : `${f.id}nm`}
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      className="btn mono"
+                      data-testid="filter-remove"
+                      style={{
+                        padding: '3px 7px',
+                        fontSize: 10.5,
+                        borderColor: !optics.lensInstalled ? 'var(--trace)' : 'var(--rule)',
+                      }}
+                      onClick={removeFilterLens}
+                    >
+                      Remove Lens
+                    </button>
+                  </div>
+
+                  <div
+                    className="mono"
                     style={{
-                      padding: '3px 7px',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: 10,
                       fontSize: 10.5,
-                      borderColor: !optics.lensInstalled ? 'var(--trace)' : 'var(--rule)',
+                      color: 'var(--ink-dim)',
                     }}
-                    onClick={removeFilterLens}
                   >
-                    Remove Lens
-                  </button>
+                    <button
+                      type="button"
+                      className="btn mono"
+                      data-testid="lamp-toggle-btn"
+                      style={{
+                        padding: '2px 7px',
+                        fontSize: 10,
+                        color: optics.lampOn ? '#fde047' : 'var(--ink-mute)',
+                      }}
+                      onClick={() => updateOptics({ lampOn: !optics.lampOn })}
+                    >
+                      Lamp {optics.lampOn ? 'ON' : 'OFF'}
+                    </button>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span>Intensity {optics.irradianceMwCm2} mW/cm²</span>
+                      <input
+                        type="range"
+                        min={2}
+                        max={30}
+                        step={1}
+                        data-testid="optics-intensity-slider"
+                        value={optics.irradianceMwCm2}
+                        onChange={(e) => updateOptics({ irradianceMwCm2: Number(e.target.value) })}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <span>Dist {optics.distanceCm} cm</span>
+                      <input
+                        type="range"
+                        min={8}
+                        max={35}
+                        step={1}
+                        data-testid="optics-distance-slider"
+                        value={optics.distanceCm}
+                        onChange={(e) => updateOptics({ distanceCm: Number(e.target.value) })}
+                      />
+                    </label>
+                  </div>
                 </div>
               )}
             </div>
