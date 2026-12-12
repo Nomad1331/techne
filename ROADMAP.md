@@ -23,12 +23,12 @@
   2. Renamed project folder to `I:\Career\techne`, selected Greek name **Techne** (*τέχνη*), and created public GitHub repository `Nomad1331/techne` with initial push.
 * **Verification Gate:** `AMRD-01..09` verified against manual photo; `git remote -v` points to `Nomad1331/techne` and initial commit pushed cleanly.
 
-### [ ] Brick 01: Curated & Script-Verified YouTube Practical Video Index (`docs/LAB_VIDEOS.md`) 🟡
-* **Target Files:** `docs/LAB_VIDEOS.md`, `scripts/verify_videos.mjs`, `data/practicals_catalog.json`
+### [x] Brick 01: Curated & Script-Verified YouTube Practical Video Index (`docs/LAB_VIDEOS.md`) 🟢
+* **Target Files:** `docs/LAB_VIDEOS.md`, `scripts/verify_videos.mjs`, `scripts/render_videos_doc.mjs`, `data/practicals_catalog.json`
 * **Scope:**
-  * Source real Indian engineering / SIES-compatible lab demonstration videos (actual physical apparatus walkthroughs + circuit/reading steps, NOT clickbait theory slides) for every BEEE (`11`), AP (`11`), and AMRD (`9` manual + `3` syllabus extensions = `12`) practical (`34` total).
-  * Write a Four-Token verification script (`verify-claims` pattern with `--self-test` proving `KNOWN-BAD-RED` on a dead/fake YouTube ID and empty-input rejection) that fetches live YouTube metadata (`oEmbed`/watch HTML title, channel, playable status) for all `34` entries so **0 hallucinated or dead links** ship.
-* **Verification Gate:** `node scripts/verify_videos.mjs --self-test` passes (`PASS` + `KNOWN-BAD-RED`) AND `node scripts/verify_videos.mjs` exits `0` (`34/34` live reachable URLs verified against topic relevance).
+  * Sourced real engineering lab demonstration videos for all `34` practicals (`11 BEEE` + `11 AP` + `9 AMRD manual + 3 FEL104 syllabus extensions`, plus `BEEE-04` companion Norton's video = `35` URLs).
+  * Built Four-Token verification script (`verify_videos.mjs --self-test` + `render_videos_doc.mjs --check`) checking live YouTube `oEmbed`, Innertube player JSON (`lengthSeconds`, `shortDescription`, non-`ERROR`), thumbnail `HEAD`, and byte-for-byte doc parity.
+* **Verification Gate:** `verify_videos.mjs --self-test` (`1 PASS, 4 KNOWN-BAD-RED, 0 KNOWN-BAD-GREEN`), `render_videos_doc.mjs --check` (`DOC PARITY OK`), and `verify_videos.mjs` (`34/34` primary + `BEEE-04` secondary live verified) all exited `0`, audited by an independent Verifier (`3/3` planted false claims caught).
 
 ---
 

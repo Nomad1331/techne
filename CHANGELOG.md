@@ -5,6 +5,25 @@
 
 ---
 
+## [0.1.0] - 2026-12-12 22:06 IST (Brick 01 Complete — 34-Practical Live-Verified Video Index & Four-Token Verifier)
+### Added / Changed
+- **Canonical Practicals Catalog (`data/practicals_catalog.json`) & Auto-Rendered Doc (`docs/LAB_VIDEOS.md`):** Cataloged all `34` practicals (`11` BEEE `FEL102`, `11` Applied Physics `FEL1011`, `9` AMRD `FEL104` manual + `3` syllabus extensions) with verbatim manual titles, target bench mapping (`breadboard`, `ac_machines`, `optics`, `sensors`, `mechanics`), apparatus specs, and apparatus-focused YouTube demonstration links (including `BEEE-04` companion Norton's Theorem demo `jym3HnLEN1U` -> `35` verified URLs total).
+- **Four-Token Verification & Parity Tooling (`scripts/verify_videos.mjs`, `scripts/render_videos_doc.mjs`, `scripts/search_yt.mjs`):**
+  - `verify_videos.mjs` checks live YouTube `oEmbed`, Innertube player JSON (`lengthSeconds`, `shortDescription`, non-`ERROR`), `i.ytimg.com` thumbnail `HEAD`, exact title/channel parity, duration parity, and live topic keyword hits (`--self-test` proves `1 PASS, 4 KNOWN-BAD-RED, 0 KNOWN-BAD-GREEN` across dead IDs, title/topic mismatch, duration drift, and empty catalog).
+  - `render_videos_doc.mjs` builds `docs/LAB_VIDEOS.md` directly from `data/practicals_catalog.json` (`--check` fails non-zero on drift; `--self-test` verifies tampered diff detection).
+- **Updated Docs (`README.md`, `ROADMAP.md`):** Separated shipped `Phase 0` deliverables from planned `Bricks 02–20` target architecture after independent Verifier review (`README.md`), updated secondary duration rendering (`docs/LAB_VIDEOS.md`), and marked `Brick 01` `🟢`.
+
+### Verified (Post-Final-Edit Observed Outputs)
+- `node scripts/render_videos_doc.mjs --self-test` -> `DOC RENDER SELF-TEST OK: PASS on match, KNOWN-BAD-RED on tampered diff` (`exit 0`).
+- `node scripts/render_videos_doc.mjs --check` -> `DOC PARITY OK: docs/LAB_VIDEOS.md matches data/practicals_catalog.json byte-for-byte` (`exit 0`).
+- `node scripts/verify_videos.mjs --self-test` -> `SELF-TEST OK: 1 PASS, 4 KNOWN-BAD-RED, 0 KNOWN-BAD-GREEN` (`exit 0`).
+- `node scripts/verify_videos.mjs --catalog data/practicals_catalog.json` -> `Summary: 34/34 verified (0 failed)` (`exit 0`, including `BEEE-04` secondary video).
+- Independent read-only Verifier (`bf7b8a82`): scored `3/3` planted false claims `FAIL` and `3/3` true claims `PASS`.
+### Next Brick to Execute
+- **`Brick 02` (`Phase 1`):** `npm workspaces` setup, Vitest harness, `BreadboardGraph` Union-Find compiler, and `TerminalRegistry`.
+
+---
+
 ## [0.0.3] - 2026-12-12 21:58 IST (Brick 00B Complete — `Techne` Naming, AMRD Manual Lock & GitHub Repo Creation)
 ### Added / Changed
 - **Selected Greek Name & Renamed Project:** Locked project name **`Techne`** (*τέχνη*) and renamed project home from `I:\Career\open-virtual-lab` to `I:\Career\techne` (`b591d79` preserved cleanly, `git fsck --full` verified).
