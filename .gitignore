@@ -1,0 +1,30 @@
+# Secrets & local-only private reference scans (NEVER commit!)
+.env
+.env.*
+!.env.example
+APIs.txt
+Repos.txt
+*secrets*
+reference_assets/
+
+# Dependencies & builds
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+playwright-report/
+test-results/
+
+# Python helper scripts / verification caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.log
+scratch/

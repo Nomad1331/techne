@@ -1,0 +1,164 @@
+# Open Virtual Lab — Master Execution Roadmap (Phases & Bricks)
+
+> **Status Legend:** 🔴 Not Started · 🟡 In Progress · 🟢 Completed & Verified · ⏸️ Scheduled / Post-ESE Freeze  
+> **Cold-Start Handoff Rule:** Before executing any Brick, read [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) + the latest [`CHANGELOG.md`](CHANGELOG.md) entry, implement ONLY the next 🔴 Brick + its Four-Token Verification Gate, update its status to 🟢, append to [`CHANGELOG.md`](CHANGELOG.md), and commit cleanly.
+>
+> **ESE Academic Guardrail:** Semester 1 ESE runs **Dec 28, 2026 – Jan 6, 2027**. Phase 0 (`Bricks 00–01`: verified YouTube index + AMRD confirmation) and optional headless core (`Phase 1: Bricks 02–04`) reinforce BEEE/AP understanding; **Phase 2+ 3D workbench & full 32-lab expansion are gated `⏸️` to post-Jan 6** unless Talha explicitly overrides after checking ESE study velocity.
+
+---
+
+## Phase 0: Practicals Audit, Verified Video Index & Repo Bootstrap
+
+### [x] Brick 00: Project Bible, Roadmap, Changelog & Local Standalone Repo Scaffold 🟢
+* **Target Files:** `PROJECT_CONTEXT.md`, `ROADMAP.md`, `CHANGELOG.md`, `.gitignore`, `LICENSE`, `reference_assets/` (gitignored)
+* **Scope:**
+  * Document verified hardware specs (`Physitech PHY 8240D`), all 11 BEEE + 11 AP + 10 AMRD syllabus practicals, and the 5-bench solver-first architecture.
+  * Run blind `pro` architecture critique (`operating-rules` §4) and resolve architectural risks before writing runtime code.
+  * Initialize standalone local `git` repository (`main` branch).
+* **Verification Gate:** All 3 planning docs present, `reference_assets/` ignored by `git status`, zero secrets tracked, blind critic objections logged and resolved.
+
+### [ ] Brick 00B: Confirm AMRD Index & Finalize Greek Project/GitHub Name 🔴
+* **Human Step (Talha):**
+  1. Upload the actual **AMRD (`FEL104`)** manual index photo (since BEEE was uploaded twice) to verify if any titles differ from the 10 official R-2024 syllabus experiments.
+  2. Pick final Greek project/repo name (`Tekhne`, `Pharos`, `Organon`, `Daedalus`, or keep `open-virtual-lab`) and approve creating public GitHub repo under `Nomad1331`.
+* **Verification Gate:** `AMRD-01..10` tagged `VERIFIED` against manual photo; GitHub remote created & initial docs pushed cleanly.
+
+### [ ] Brick 01: Curated & Script-Verified YouTube Practical Video Index (`docs/LAB_VIDEOS.md`) 🔴
+* **Target Files:** `docs/LAB_VIDEOS.md`, `scripts/verify_videos.mjs` (or `.py`), `data/practicals_catalog.json`
+* **Scope:**
+  * Source real Indian engineering / SIES-compatible lab demonstration videos (actual physical apparatus walkthroughs + circuit/reading steps, NOT clickbait theory slides) for every BEEE (`11`), AP (`11`), and AMRD (`10`) practical.
+  * Write a claim-verification script (`verify-claims` pattern with `--self-test` `KNOWN-BAD-RED` on a dead/broken video ID) that fetches live YouTube metadata (`oEmbed`/HTML title, author, playable status) for all 32 entries so **0 hallucinated or dead links** ship.
+* **Verification Gate:** `verify_videos` exits `0` (`32/32` live reachable URLs matching practical topics) AND `--self-test` fails (`KNOWN-BAD-RED`) on a planted fake YouTube ID.
+
+---
+
+## Phase 1: Workspace Setup & Headless Electrical Physics Engine (`packages/engine`)
+
+### [ ] Brick 02: `npm workspaces` Setup, Vitest Harness, `BreadboardGraph` & `TerminalRegistry` 🔴
+* **Target Files:** `package.json` (`npm workspaces`), `tsconfig.base.json`, `packages/engine/package.json`, `packages/engine/src/circuit/breadboard.ts`, `packages/engine/tests/breadboard.test.ts`
+* **Interfaces Required:**
+  * Full standard 830-tie-point breadboard topology (`A–E | F–J` 5-pin vertical terminal strips × 63 columns + top/bottom split `+/-` horizontal power rails).
+  * Shared `TerminalRegistry`: binds external bench connectors (`PHY 8240D` CH1/CH2 `+/-`, `DMM` `COM/VΩmA/10A` leads, Optical Bench photodiode pins) directly into `BreadboardGraph` nets.
+  * `compileBreadboardNetlist(placements, wires, externalLeads)`: Union-Find net merger mapping pins & jumper endpoints to canonical `NetId`s + dangling-pin / short-rail warnings.
+  * `areTopologiesEquivalent(studentGraph, targetGraph)`: isomorphism check for **Guided Mode** (validates electrical connectivity regardless of which exact valid hole row the user chose!).
+* **Verification Gate:** Vitest passes (`PASS` equivalent circuit built on shifted breadboard columns; `KNOWN-BAD-RED` moving one resistor leg 1 column away breaks equivalence and raises open-loop detection).
+
+### [ ] Brick 03: DC MNA Solver + Island-Reference & Topology Guards (`mna_dc.ts`) 🔴
+* **Target Files:** `packages/engine/src/circuit/mna_dc.ts`, `packages/engine/tests/mna_dc.test.ts`
+* **Interfaces Required:**
+  * Stamps Ideal/Non-ideal DC Voltage Sources (modeling floating `PHY 8240D` channels with series $R_{int}$ / `CC` foldback), Current Sources, Resistors, and Finite-Impedance Meters (`R_volt = 10 MΩ`, `R_uA = 100 Ω`, `R_mA = 1 Ω`, `R_10A = 0.05 Ω`).
+  * Pre-solve topology sanitizer: **auto-assigns one solver reference node (`0 V`) per isolated galvanic island** (so floating `CH1+ -> R -> CH1-` loops solve naturally without forcing an artificial earth ground!), detects floating islands (`G_min` bleed), pure V-source loops, and dead shorts -> returns structured diagnostics (never `NaN` or `Infinity`).
+* **Verification Gate:** Conservation & parity suite: KCL residuals $|\sum I| < 10^{-9}\text{ A}$, Tellegen power balance $|\sum P| < 10^{-9}\text{ W}$, exact analytical match on 3-mesh Thevenin/Norton/Superposition test circuits; `KNOWN-BAD-RED` opening return wire drops current to `0 A` (not stale value), shorting ideal rail triggers `CC` foldback / `FUSE BLOWN` without `NaN`, and wiring DMM `10A` across stiff voltage rail trips fuse.
+
+### [ ] Brick 04: Damped Newton-Raphson Nonlinear + Transient Solver (`Zener`, `Photodiode`, `BJT`, `FET`) 🔴
+* **Target Files:** `packages/engine/src/circuit/nonlinear.ts`, `packages/engine/src/circuit/transient.ts`, `packages/engine/tests/nonlinear.test.ts`
+* **Interfaces Required:**
+  * Real Shockley diode + smooth Zener reverse breakdown model ($V_Z, R_Z, I_{ZK}$).
+  * **Photodiode Model:** $I(\lambda, \Phi, V) = I_S(e^{V / nV_T} - 1) - R(\lambda) \cdot \Phi$ driven by spectral responsivity curve $R(\lambda)$ across optical filter wavelengths (`405 nm`–`850 nm` + Dark).
+  * Ebers-Moll BJT (`NPN` CE switch + amplifier) & JFET/MOSFET square-law model + **Backward-Euler/Trapezoidal NR time-stepping** (produces real coupled coupling-capacitor + large-signal BJT saturation/cutoff clipping for `BEEE-10` without fake `Math.clamp`).
+  * Damped NR loop with checked-in analytical/SPICE-verified JSON golden reference sweeps (`fixtures/spice_golden/*.json` generated offline once before claiming parity!).
+* **Verification Gate:** Golden parity vs checked-in analytical/SPICE fixtures (`< 0.5%` error across Zener regulation knee, Photodiode reverse quadrant photocurrent shift across wavelengths, and BJT saturation/active regions); `KNOWN-BAD-RED` inserting a Zener into the linear superposition check fails linearity assertion (`I(V1+V2) != I(V1)+I(V2)`).
+
+---
+
+## Phase 2: Tactile 3D Hardware Workbench + Live 2D Schematic Flagship (`apps/web`) ⏸️ *(Post-ESE Freeze Window)*
+
+### [ ] Brick 05: Core Workbench Shell, Theme & Typed Three.js Bench Scene (`apps/web`) 🔴
+* **Target Files:** `apps/web/package.json`, `apps/web/vite.config.ts` (including optional `--mode offline` single-file HTML bundle for lab PCs), `apps/web/src/scene/BenchViewport.tsx`, `apps/web/src/scene/SceneController.ts`
+* **Design Rules:** Clean engineering-lab aesthetic (no generic cyberpunk gradients or walls of text), split layout (`3D Interactive Bench` | `Live 2D Schematic + Observation Table & Plotter`), crisp Orbit/Focus camera presets (`Bench Overview`, `Breadboard Close-up`, `Power Supply Panel`, `Optical Rail`).
+* **Verification Gate:** `npm run build` clean; Playwright loads app at `1440x900` & `1024x768` with `0` console/WebGL errors and responsive non-overlapping panels.
+
+### [ ] Brick 06: Interactive **Physitech `PHY 8240D`** Dual RPS & **DMM** Instrument Twins 🔴
+* **Target Files:** `apps/web/src/instruments/PhysitechPHY8240D.tsx`, `apps/web/src/instruments/DigitalMultimeter.tsx`, `apps/web/src/instruments/RotaryKnob.tsx`
+* **Exact Hardware Controls (Matched to `reference_assets/physitech_phy8240d_rps.jpg`):**
+  * Left & Right independent channels registered in `TerminalRegistry`, `POWER` toggle, `VOLTS / AMPS` display toggle switch, `INT / EXT` toggle, draggable rotary **`COARSE`** (`1 V`) + **`FINE`** (`0.05 V`) voltage knobs, **`CURRENT LIMIT`** knob with live `CC` foldback & **`FUSE BLOWN`** red lamp + resettable fuse cap, and `-`/`+` banana posts.
+  * DMM rotary range dial (`OFF`, `V⎓`, `V~`, `µA`, `mA`, `10A`, `Ω`, `Continuity`), `COM`/`VΩmA`/`10A` socket validation, real probe placement on any `BreadboardGraph` node.
+* **Verification Gate:** Playwright interacts with rotary knobs & `VOLTS/AMPS` switch -> 7-segment display & MNA solver output update live; shorting `+` to `-` lights `FUSE BLOWN` / drops `CC` voltage; `KNOWN-BAD-RED` putting DMM in `10A` across voltage source trips fuse instead of returning fake voltage.
+
+### [ ] Brick 07: 3D Breadboard Drag-Wire Interaction + Bidirectional 2D SVG Schematic Sync 🔴
+* **Target Files:** `apps/web/src/benches/BreadboardBench.ts`, `apps/web/src/schematic/SchematicSync.tsx`, `apps/web/src/lab/ObservationDeck.tsx`
+* **Scope:**
+  * Hole snap raycasting (highlights 5-pin connected row strips & rails on hover so beginners *visually see* internal breadboard strips!), curved raised 3D Bézier jumper wires, pluggable components (`R`, `L`, `C`, `Zener`, `Photodiode`, `BJT`).
+  * **Hybrid 2D Schematic Sync:** Clean declarative schematic coordinates for **Guided / Assisted** practicals + deterministic `elkjs` orthogonal auto-layout fallback for arbitrary **Freestyle** netlists, with bidirectional component highlight + node voltage labels.
+  * 3 Mode Switcher (`Guided`, `Assisted Pre-Wired`, `Freestyle`) + interactive Observation Table (`Record Reading` button reads live DMM/RPS values, lets user compute/verify derived metrics & plot live I-V / load curves).
+* **Verification Gate:** Building `BEEE-02` (Superposition) or `BEEE-09` (Zener) on 3D breadboard renders matching 2D schematic; pulling one jumper drops live DMM current to `0.00 mA` (`KNOWN-BAD-RED` stale curve check); Guided validator rejects miswired parallel ammeter.
+
+### [ ] Brick 08: Flagship Demo Vertical Slice — **`AP-07` Photodiode Optical Bench (Faculty Showcase)** + **`BEEE-02/03/04/09`** 🔴
+* **Target Files:** `apps/web/src/benches/OpticalBench.ts`, `packages/benches/src/ap/photodiode.ts`, `packages/benches/src/beee/*.ts`
+* **Scope (Exact Request From AP Faculty):**
+  * Dedicated interactive 3D optical rail: light source with adjustable intensity/distance rail, **physically removable & swappable color filter lenses** (`405 nm` Violet, `470 nm` Blue, `525 nm` Green, `590 nm` Yellow, `635 nm` Red, `850 nm` IR, plus Dark cap), photodiode mount wired via `TerminalRegistry` to the **Physitech `PHY 8240D`** reverse-bias channel & `µA` DMM!
+  * Ship first 4 high-ROI BEEE breadboard labs (`BEEE-02` Superposition, `BEEE-03` Thevenin, `BEEE-04` Norton & MPT, `BEEE-09` Zener Regulation) using the shared Breadboard + MNA + DMM + Observation Deck stack.
+* **Verification Gate:** Swapping Blue (`470 nm`) -> Red (`635 nm`) -> Dark cap shifts live reverse photocurrent (`µA` range) and I-V curve strictly per $R(\lambda)$; turning `PHY 8240D` knob sweeps `0 -> -5 V` smoothly; Playwright e2e passes across all 5 flagship labs.
+
+---
+
+## Phase 3: AC Solver & Remaining BEEE Labs (`BEEE-01, 05–08, 10–11*`) ⏸️ *(Post-ESE Sprint)*
+
+### [ ] Brick 09: Complex AC Phasor MNA Solver (`RLC Resonance`, `3-Phase Star/Delta`, `Transformer`) 🔴
+* **Target Files:** `packages/engine/src/circuit/ac_phasor.ts`, `packages/engine/tests/ac_phasor.test.ts`
+* **Interfaces Required:**
+  * Complex nodal admittance matrix $Y(\omega)\mathbf{V} = \mathbf{I}$ solving magnitude & phase angle for `R`, `L` ($j\omega L$), `C` ($1 / j\omega C$), transformer T-equivalent **including explicit shunt core-loss branch $R_c \parallel jX_m$** (so Open-Circuit `OC` test accurately predicts real core loss $W_0$ alongside `SC` copper loss $W_{sc}$!), and balanced/unbalanced 3-Phase Star & Delta loads ($V_L = \sqrt{3}V_{ph}$ vs $I_L = \sqrt{3}I_{ph}$).
+* **Verification Gate:** Frequency sweep reproduces $f_r = \frac{1}{2\pi\sqrt{LC}}$ resonance peak & $Q$-factor cleanly; transformer OC/SC predicts $W_0 > 0, W_{sc} > 0$; 3-phase Star/Delta ratio checks (`1.732 ± 0.001`); `KNOWN-BAD-RED` opening one 3-phase wire breaks 3-phase current symmetry (checks all 3 phase currents $I_R, I_Y, I_B$ + neutral $I_N$, never a single-phase vacuous check).
+
+### [ ] Brick 10: `BEEE-01` Safety/Instruments Lab + `BEEE-10` BJT/FET Amplifier & Switch Bench 🔴
+* **Scope:** Interactive component color-code reader, multimeter continuity/diode tester, CRO + Function Generator feeding CE BJT / FET amplifier breadboard driven by `Brick 04`'s **transient NR solver** (authentic capacitor coupling + $V_{CE(sat)}$ / cutoff clipping!).
+* **Verification Gate:** Overdriving input amplitude triggers authentic transient waveform clipping on virtual CRO (`KNOWN-BAD-RED` clamping-free check); resistor color-band mismatch fails Guided check.
+
+### [ ] Brick 11: `BEEE-05` Series RLC Resonance + `BEEE-06` 3-Phase Star/Delta Bench 🔴
+* **Scope:** Heavy AC lab rack with Autotransformer/Function Gen, physical `R/L/C` decade boxes, Star vs Delta patch-cord board, dual Wattmeter/Ammeter/Voltmeter banks showing live $V_L = \sqrt{3}V_{ph}$ (Star) and $I_L = \sqrt{3}I_{ph}$ (Delta).
+* **Verification Gate:** Sweeping frequency hits resonance phase $\phi = 0^\circ$ at $f_r$; disconnecting a line/neutral updates all 3 phase meters accurately.
+
+### [ ] Brick 12: `BEEE-07` Single-Phase Transformer OC/SC + `BEEE-08` DC Motor/Generator & Cut-Out Bench + `BEEE-11*` Cross-Check Bench 🔴
+* **Scope:** Interactive Variac knob + resistive/inductive loading switches for Transformer OC/SC efficiency test; explodable 3D DC machine cut-out (commutator, split rings, brushes, field/armature windings) with live field/armature rheostat speed & back-EMF control; side-by-side analytical vs MNA simulation cross-checker for `BEEE-11*`.
+* **Verification Gate:** OC test predicts core loss $W_0$, SC test predicts copper loss $W_{sc}$; lowering shunt field current raises DC motor speed accurately (`KNOWN-BAD-RED` zero-field runaway warning).
+
+---
+
+## Phase 4: Applied Physics Optics, Sensors & Electron Microscopy (`AP-01..06, 08..11`) ⏸️
+
+### [ ] Brick 13: Optics Physics Kernel + Interference & Diffraction Bench (`AP-01, 03, 04, 09, 10`) 🔴
+* **Target Files:** `packages/engine/src/optics/*.ts`, `apps/web/src/benches/OpticsBench2.ts`
+* **Scope:**
+  * `AP-01` Wedge-Shaped Film & `AP-10` Newton's Rings: interactive sodium lamp (`5893 Å`), 45° glass plate, liquid drop pipette (`air` vs `water`/`oil`), and **turnable traveling microscope micrometer drum + vernier scale** where students align crosshairs on dark rings/fringes and read MSR + VSR themselves!
+  * `AP-03` Laser Diffraction Grating ($d\sin\theta = n\lambda$), `AP-04` Optical Fibre NA (movable screen distance $L$, vernier spot diameter), `AP-09` Planck's Constant Photocell (swappable color filters + reverse stopping-potential null detector).
+* **Verification Gate:** Newton's rings regression slope matches $4\lambda R$ within `0.1%`; switching air -> liquid shrinks ring diameters by $1/\sqrt{\mu}$; `KNOWN-BAD-RED` misreading MSR/VSR fails trial verification.
+
+### [ ] Brick 14: Sensors & Solid-State Bench (`AP-02` Pt100, `AP-05` Hall Effect, `AP-06` Ultrasonic Meter) 🔴
+* **Target Files:** `packages/engine/src/sensors/*.ts`, `apps/web/src/benches/SensorBench.ts`
+* **Scope:** Pt100 oil bath + stirrer/heater knob + Wheatstone/DMM calibration; Hall probe sliding between electromagnet pole pieces (`Gaussmeter` + `Ge p-type/n-type` polarity flip); Ultrasonic transducer aimed at draggable reflector trolley along millimeter track with live echo scope.
+* **Verification Gate:** Callendar-Van Dusen curve accuracy `< 0.05 Ω`; flipping electromagnet current reverses $V_H$ sign (`KNOWN-BAD-RED` sign assertion).
+
+### [ ] Brick 15: Electron Microscopy Simulator (`AP-08` SEM & `AP-11` TEM) 🔴
+* **Target Files:** `packages/engine/src/sensors/electron_microscopy.ts`, `apps/web/src/benches/ElectronScopeBench.ts`
+* **Scope:** Authentic column-control instrument simulator: High-Voltage kV dial (`5–30 kV` SEM / `80–200 kV` TEM), condenser & objective lens focus knobs (procedural PSF defocus + astigmatism correction!), aperture selector, SE vs BSE detector mode, specimen stage X/Y + zoom (`100×–50,000×`), and TEM Imaging vs SAED Diffraction Ring mode toggle.
+* **Verification Gate:** Defocus knob crosses crisp focus minimum cleanly; switching TEM Imaging -> SAED updates camera-length $L\lambda = R d$ rings deterministically.
+
+---
+
+## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..10`) ⏸️
+
+> *Note: Exact experiment order/titles will be cross-checked against Talha's AMRD manual index photo in Brick 00B.*
+
+### [ ] Brick 16: Mechanics Statics & Dynamics Kernel (`packages/engine/src/mechanics/*.ts`) 🔴
+* **Scope:** Coplanar force vector solver, moment equilibrium, beam support reactions (`UDL`, `UVL`, `Trapezoidal`, `Point`, `Roller/Hinge/Fixed`), static/kinetic dry friction hysteresis ($\tan\theta > \mu_s$), elastic restitution $e$, and 2-DOF/6-DOF Denavit-Hartenberg homogeneous matrix engine ($T_0^n = \prod A_i$) + IK solver.
+* **Verification Gate:** Unit + `KNOWN-BAD-RED` suite checking $\sum F_x = 0, \sum F_y = 0, \sum M = 0$, $\mu_s$ slip threshold, and D-H forward/inverse round-trip error $< 10^{-6}$.
+
+### [ ] Brick 17: Interactive 3D Mechanics Rigs (`AMRD-01..07`) 🔴
+* **Scope:** Force table / Polygon law (`AMRD-01, 06`), Bell crank lever (`AMRD-02`), Load-cell Beam rig (`AMRD-03`), Crankable Inclined Plane (`AMRD-04`), Jib crane Lami rig (`AMRD-05`), Sphere/pendulum collision rig (`AMRD-07`).
+* **Verification Gate:** Removing a weight unbalances center pin / tilts bell crank; cranking incline past $\tan^{-1}(\mu_s)$ initiates real-time acceleration down ramp.
+
+### [ ] Brick 18: 3D D-H Robot Arm Workspace & Code-Driven Vector Sandbox (`AMRD-08..10`) 🔴
+* **Scope:** RobAnalyzer-inspired interactive 3D articulated manipulator displaying live local coordinate frames $(X_i, Y_i, Z_i)$, editable D-H table ($a, \alpha, d, \theta$), FK/IK animation, AND an interactive C/JS expression panel visualizing force/reaction algorithms (`AMRD-09, 10`) live on the 3D beam/vector bench!
+* **Verification Gate:** Modifying any D-H row updates 3D link geometry & end-effector coordinates immediately; invalid joint reach triggers IK workspace boundary warning.
+
+---
+
+## Phase 6: Open-Source Polish, Documentation, Packaging & Public Release ⏸️
+
+### [ ] Brick 19: Community Experiment Schema, Export/Share & Faculty Presenter Pack 🔴
+* **Scope:** Declarative JSON experiment schema + docs (`CONTRIBUTING_EXPERIMENTS.md`) so other colleges/students can add new practicals via PR without touching 3D engine code; downloadable CSV/PDF lab observation sheet; offline single-bundle option (`vite-plugin-singlefile` mode or PWA cache) for unreliable college lab Wi-Fi!
+* **Verification Gate:** Stranger test on clean clone (`npm install && npm test && npm run build && npx playwright test`); community experiment fixture loads cleanly (`KNOWN-BAD-RED` rejects malformed schema).
+
+### [ ] Brick 20: Independent Verification Sweep, CI Pipeline & Public Launch 🔴
+* **Scope:** GitHub Actions CI (`typecheck`, `vitest`, `playwright`, `build`), GitHub Pages live demo deployment, real screenshots & demo clip in `README.md`, and final blind verification pass (`verify-claims`).
+* **Verification Gate:** Full CI green on `ubuntu-latest` + local Windows clean run; zero broken links, zero unverified claims.

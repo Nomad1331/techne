@@ -1,0 +1,42 @@
+# Changelog — Open Virtual Lab *(Working Title)*
+
+> Append-only chronological record of every Brick, design review, verification run, and decision.  
+> **Rule:** Never omit failures or invent results. Record ONLY directly observed commands, file paths, and verification tokens after each step.
+
+---
+
+## [0.0.2] - 2026-12-12 21:48 IST (Blind Critic Turn 2 Resolution & Initial Local Git Commit)
+### Added / Changed
+- **Resolved all 8 Blind `pro` Critic Objections (`PROJECT_CONTEXT.md`, `ROADMAP.md`):**
+  1. Aligned Pre-ESE Freeze (`Dec 16 – Jan 6`) strictly around `Phase 0` + optional headless `Phase 1 (Bricks 02–04)`; moved Complex AC Phasor MNA (`Brick 09`) into post-ESE `Phase 3` right before RLC/3-Phase/Transformer labs.
+  2. Added **Backward-Euler/Trapezoidal + NR transient stepping** (`Brick 04`) so `BEEE-10` CRO waveform clipping emerges physically without `Math.clamp`.
+  3. Added DMM **`µA` range (`100 Ω` shunt)** (`PROJECT_CONTEXT.md`, `Brick 03`, `Brick 06`, `Brick 08`) for `AP-07` Photodiode and `AP-09` Photocell micro-currents.
+  4. Updated `mna_dc.ts` (`Brick 03`) to auto-assign one reference node per isolated galvanic island (modeling floating `PHY 8240D` channels accurately) and test `KNOWN-BAD-RED` on open return paths instead of missing earth ground.
+  5. Added shared `TerminalRegistry` (`Brick 02`) binding `PHY 8240D`, `DMM`, and `OpticalBench` leads into `BreadboardGraph`.
+  6. Specified hybrid schematic sync (`Brick 07`): declarative node coordinates for Guided/Assisted modes + deterministic `elkjs` orthogonal fallback for Freestyle netlists.
+  7. Added explicit shunt core-loss branch ($R_c \parallel jX_m$) for `BEEE-07` Transformer OC test + 3-phase multi-wire + $I_N=0$ assertions (`Brick 09`).
+  8. Specified `npm workspaces` (`Brick 02`), checked-in golden fixture wording (`Brick 04`), and `BEEE-11*` cross-check bench clarity.
+
+### Verified
+- Local standalone git repository initialized (`main`) with `.gitignore` isolating `reference_assets/`.
+
+---
+
+## [0.0.1] - 2026-12-12 21:46 IST (Project Bootstrap, Hardware/Manual Capture & Blind Critic Audit)
+### Added / Changed
+- **Standalone Project Scaffold (`I:\Career\open-virtual-lab\`):** Created `LICENSE` (MIT), `.gitignore` (explicitly ignoring `reference_assets/`, `.env`, `node_modules/`, `dist/`), `PROJECT_CONTEXT.md`, `ROADMAP.md`, and `CHANGELOG.md`.
+- **Reference Photos Archived Locally (`reference_assets/` — gitignored):**
+  - `physitech_phy8240d_rps.jpg`: Captured exact `Physitech PHY 8240D` Dual DC Regulated Power Supply hardware controls (`0–30V` dual channels, green 7-segment LEDs, `VOLTS/AMPS` and `INT/EXT` toggles, `VOLTAGE COARSE`/`FINE` and `CURRENT LIMIT` knobs, `FUSE BLOWN` indicator, `-`/`+` binding posts).
+  - `beee_manual_index.jpg`: Captured all 11 BEEE (`FEL102`) practicals verbatim.
+  - `ap_manual_index.jpg`: Captured all 11 Applied Physics (`FEL1011`) practicals verbatim (including the priority `AP-07` Photodiode I-V experiment).
+- **Syllabus Cross-Reference:** Verified `FEL1011`, `FEL102`, and `FEL104` (10 AMRD practicals) against `I:\Career\fe_syllabus_2024_25.pdf` and `I:\Career\syllabus\EXTC_FE_SE_Autonomous_R2024.pdf` via read-only subagent while keeping `I:\Career\notes\` untouched.
+- **Blind Architecture Critic (`3e57c6db`, `pro`):** Audited the raw brief independently before plan drafting; incorporated the **5 Declarative Benches** pattern, headless MNA/AC/NR solver isolation, `BreadboardGraph` Union-Find netlist sync, `PHY 8240D` CC/fuse modeling, and strict ESE schedule framing (`Dec 28 – Jan 6`).
+
+### Open Gaps / Pending Human Input (`Brick 00B`)
+- **Missing AMRD Manual Index Photo:** `beee_manual_index` was uploaded twice in place of AMRD; `AMRD-01..10` currently reflect `EXTC_FE_SE_Autonomous_R2024.pdf` (`FEL104`) and await confirmation against Talha's AMRD manual photo.
+- **Final Greek Repo Name & Public GitHub Repo Creation:** Holding `gh repo create` until Talha selects the Greek name (`Tekhne`, `Pharos`, `Organon`, `Daedalus`, or `open-virtual-lab`) and approves public creation.
+
+### Verified
+- `I:\Career\open-virtual-lab\reference_assets\` contains 3 unique JPEGs (`87,834` / `93,373` / `113,790` bytes).
+- GitHub repo availability checked for candidate names (`open-virtual-lab`, `tekhne`, `tekhne-lab`, `pharos-lab`, `organon-lab`, `daedalus-lab` all `AVAILABLE` under `Nomad1331`).
+- Pending: Second-pass critic inspection of `PROJECT_CONTEXT.md` + `ROADMAP.md` (`Brick 00` gate) and `git init`.
