@@ -73,7 +73,7 @@
   * DMM rotary range dial (`OFF`, `V⎓`, `V~`, `µA`, `mA`, `10A`, `Ω`, `Continuity`), `COM`/`VΩmA`/`10A` socket validation, real probe placement on any `BreadboardGraph` node.
 * **Verification Gate:** Playwright interacts with rotary knobs & `VOLTS/AMPS` switch -> 7-segment display & MNA solver output update live; shorting `+` to `-` lights `FUSE BLOWN` / drops `CC` voltage; `KNOWN-BAD-RED` putting DMM in `10A` across voltage source trips fuse instead of returning fake voltage.
 
-### [ ] Brick 07: 3D Breadboard Drag-Wire Interaction + Bidirectional 2D SVG Schematic Sync 🔴
+### [x] Brick 07: 3D Breadboard Drag-Wire Interaction + Bidirectional 2D SVG Schematic Sync 🟢
 * **Target Files:** `apps/web/src/benches/BreadboardBench.ts`, `apps/web/src/schematic/SchematicSync.tsx`, `apps/web/src/lab/ObservationDeck.tsx`
 * **Scope:**
   * Hole snap raycasting (highlights 5-pin connected row strips & rails on hover so beginners *visually see* internal breadboard strips!), curved raised 3D Bézier jumper wires, pluggable components (`R`, `L`, `C`, `Zener`, `Photodiode`, `BJT`).

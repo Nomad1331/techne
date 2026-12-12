@@ -1,0 +1,554 @@
+import * as THREE from 'three';
+import {
+  resolveBreadboardStrip,
+  type CircuitComponent,
+  type JumperWire,
+  type TerminalRef,
+} from '@techne/engine';
+
+export interface BreadboardPickResult {
+  kind: 'hole' | 'wire' | 'component';
+  id: string;
+  label: string;
+}
+
+const COLS = 63;
+const PITCH = 0.092; // 2.54mm scaled cleanly to 3D bench units
+const BOARD_W = (COLS + 3) * PITCH; // ~6.07
+const BOARD_H = 0.22;
+const BOARD_D = 2.15;
+
+// Breadboard positioned center-front on bench
+export const BREADBOARD_CENTER = new THREE.Vector3(0.3, 0, 1.35);
+
+// 10 matrix rows (E..A upper, F..J lower) + 4 rails (TOP+, TOP-, BOT+, BOT-)
+const MATRIX_ROWS = ['E', 'D', 'C', 'B', 'A'] as const;
+const MATRIX_ROWS_BOT = ['F', 'G', 'H', 'I', 'J'] as const;
+
+// Note: z increases toward front (+Z = camera side). Put TOP- / TOP+ near back (-Z), J..F mid-front, BOT+ / BOT- front (+Z)
+const ROW_Z: Record<string, number> = {
+  'TOP-': -0.86,
+  'TOP+': -0.74,
+  A: -0.56,
+  B: -0.468,
+  C: -0.376,
+  D: -0.284,
+  E: -0.192,
+  // Center DIP trench at z = 0
+  F: 0.192,
+  G: 0.284,
+  H: 0.376,
+  I: 0.468,
+  J: 0.56,
+  'BOT+': 0.74,
+  'BOT-': 0.86,
+};
+
+const EIA_COLORS = [
+  0x111827, // 0 black
+  0x78350f, // 1 brown
+  0xdc2626, // 2 red
+  0xf97316, // 3 orange
+  0xeab308, // 4 yellow
+  0x16a34a, // 5 green
+  0x2563eb, // 6 blue
+  0x9333ea, // 7 violet
+  0x6b7280, // 8 grey
+  0xf8fafc, // 9 white
+];
+
+function resistorBands(ohms: number): [number, number, number, number] {
+  const safe = Math.max(1, Math.round(ohms));
+  const str = String(safe);
+  if (str.length === 1) {
+    return [EIA_COLORS[safe], EIA_COLORS[0], EIA_COLORS[0], 0xd4af37];
+  }
+  const d1 = Number(str[0]);
+  const d2 = Number(str[1]);
+  const mul = Math.max(0, Math.min(7, str.length - 2));
+  return [EIA_COLORS[d1] ?? 0x78350f, EIA_COLORS[d2] ?? 0x111827, EIA_COLORS[mul] ?? 0xdc2626, 0xd4af37];
+}
+
+function holeLocalPos(ref: TerminalRef): THREE.Vector3 | null {
+  const up = ref.trim().toUpperCase();
+  const m = up.match(/^([A-J])(\d{1,3})$/);
+  if (m) {
+    const row = m[1];
+    const col = Number(m[2]);
+    if (col < 1 || col > COLS) return null;
+    const x = (col - (COLS + 1) / 2) * PITCH;
+    const z = ROW_Z[row];
+    return new THREE.Vector3(x, BOARD_H + 0.005, z);
+  }
+
+  const r = up.match(/^(TOP\+|TOP-|BOT\+|BOT-)(?::(\d{1,2}))?$/);
+  if (r) {
+    const rail = r[1];
+    const idx = r[2] ? Number(r[2]) : 1;
+    if (idx < 1 || idx > 50) return null;
+    // Map rail index 1..50 evenly across 5-pin groups with small gaps (cols 2..60)
+    const groupIdx = Math.floor((idx - 1) / 5);
+    const inGroup = (idx - 1) % 5;
+    const colFloat = 2.5 + groupIdx * 6 + inGroup;
+    const x = (colFloat - (COLS + 1) / 2) * PITCH;
+    const z = ROW_Z[rail];
+    return new THREE.Vector3(x, BOARD_H + 0.005, z);
+  }
+  return null;
+}
+
+function makeBoardSilkscreenTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 2048;
+  c.height = 768;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#e6e9ef';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  const toPxX = (xLocal: number) => ((xLocal / BOARD_W) + 0.5) * c.width;
+  const toPxY = (zLocal: number) => ((zLocal / BOARD_D) + 0.5) * c.height;
+
+  // Center trench trough shadow
+  ctx.fillStyle = '#cfd5df';
+  ctx.fillRect(28, toPxY(-0.085), c.width - 56, toPxY(0.085) - toPxY(-0.085));
+
+  // Red (+) & Blue (-) power rail stripes
+  const drawStripe = (zOffset: number, color: string, sign: string) => {
+    const py = toPxY(zOffset);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, py);
+    ctx.lineTo(c.width - 64, py);
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.font = 'bold 22px "IBM Plex Mono", monospace';
+    ctx.fillText(sign, 26, py + 7);
+    ctx.fillText(sign, c.width - 48, py + 7);
+  };
+  drawStripe(-0.96, '#2563eb', '-');
+  drawStripe(-0.65, '#dc2626', '+');
+  drawStripe(0.65, '#dc2626', '+');
+  drawStripe(0.96, '#2563eb', '-');
+
+  // Column markings every 5 columns & row letters
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 18px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  for (let col = 1; col <= COLS; col++) {
+    if (col === 1 || col % 5 === 0) {
+      const x = toPxX((col - (COLS + 1) / 2) * PITCH);
+      ctx.fillText(String(col), x, toPxY(-0.11));
+      ctx.fillText(String(col), x, toPxY(0.145));
+    }
+  }
+
+  ctx.textAlign = 'right';
+  for (const row of [...MATRIX_ROWS, ...MATRIX_ROWS_BOT]) {
+    const y = toPxY(ROW_Z[row]);
+    ctx.fillText(row, 48, y + 6);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export class BreadboardBench3D {
+  readonly group = new THREE.Group();
+  private readonly silkTex: THREE.CanvasTexture;
+  private readonly topPickPlane: THREE.Mesh;
+  private readonly holeMap: Array<{ ref: TerminalRef; strip: string; pos: THREE.Vector3 }> = [];
+  private readonly holeInstances: THREE.InstancedMesh;
+  private readonly hoverGlowInstances: THREE.InstancedMesh;
+  private readonly originBeacon: THREE.Mesh;
+
+  private readonly componentsGroup = new THREE.Group();
+  private readonly wiresGroup = new THREE.Group();
+  private readonly holeGlowColor = new THREE.Color(0x3fe4ff);
+  private readonly originGlowColor = new THREE.Color(0x22e56b);
+
+  private wireMeshes: THREE.Object3D[] = [];
+  private componentMeshes: THREE.Object3D[] = [];
+
+  private lastHoveredStrip: string | null = null;
+  private lastSelectedHole: TerminalRef | null = null;
+  private lastCompSig = '';
+  private lastWireSig = '';
+  private lastHoverId: string | null = null;
+
+  constructor() {
+    this.group.name = 'Breadboard830';
+    this.group.position.copy(BREADBOARD_CENTER);
+
+    this.silkTex = makeBoardSilkscreenTexture();
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(BOARD_W, BOARD_H, BOARD_D),
+      new THREE.MeshStandardMaterial({ map: this.silkTex, roughness: 0.45, metalness: 0.05 }),
+    );
+    body.position.y = BOARD_H * 0.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    this.group.add(body);
+
+    const rubberFeetMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(BOARD_W + 0.08, 0.04, BOARD_D + 0.08),
+      rubberFeetMat,
+    );
+    trim.position.y = 0.02;
+    this.group.add(trim);
+
+    // Build all 830 logical hole positions
+    const allRefs: TerminalRef[] = [];
+    for (let c = 1; c <= COLS; c++) {
+      for (const r of [...MATRIX_ROWS, ...MATRIX_ROWS_BOT]) {
+        allRefs.push(`${r}${c}`);
+      }
+    }
+    for (const rail of ['TOP+', 'TOP-', 'BOT+', 'BOT-'] as const) {
+      for (let i = 1; i <= 50; i++) {
+        allRefs.push(`${rail}:${i}`);
+      }
+    }
+
+    const dummy = new THREE.Object3D();
+    this.holeInstances = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.038, 0.008, 0.038),
+      new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.6, metalness: 0.4 }),
+      allRefs.length,
+    );
+    this.holeInstances.position.y = 0.001;
+
+    allRefs.forEach((ref, i) => {
+      const pos = holeLocalPos(ref);
+      const strip = resolveBreadboardStrip(ref) ?? '';
+      if (!pos) return;
+      this.holeMap.push({ ref, strip, pos });
+      dummy.position.copy(pos);
+      dummy.updateMatrix();
+      this.holeInstances.setMatrixAt(i, dummy.matrix);
+    });
+    this.holeInstances.instanceMatrix.needsUpdate = true;
+    this.group.add(this.holeInstances);
+
+    // Strip hover glow rings (up to 50 for full power bus or 5 for strip)
+    this.hoverGlowInstances = new THREE.InstancedMesh(
+      new THREE.RingGeometry(0.026, 0.042, 16),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide }),
+      64,
+    );
+    this.hoverGlowInstances.rotation.x = -Math.PI / 2;
+    this.hoverGlowInstances.position.y = BOARD_H + 0.009;
+    this.hoverGlowInstances.count = 0;
+    this.group.add(this.hoverGlowInstances);
+
+    this.originBeacon = new THREE.Mesh(
+      new THREE.RingGeometry(0.03, 0.052, 20),
+      new THREE.MeshBasicMaterial({ color: this.originGlowColor, side: THREE.DoubleSide }),
+    );
+    this.originBeacon.rotation.x = -Math.PI / 2;
+    this.originBeacon.visible = false;
+    this.group.add(this.originBeacon);
+
+    // Fast invisible top surface plane for O(1) breadboard grid picking
+    this.topPickPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(BOARD_W, BOARD_D),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    this.topPickPlane.rotation.x = -Math.PI / 2;
+    this.topPickPlane.position.y = BOARD_H + 0.01;
+    this.group.add(this.topPickPlane);
+
+    this.group.add(this.componentsGroup);
+    this.group.add(this.wiresGroup);
+  }
+
+  private holeToWorld(ref: TerminalRef, externalAnchors: Map<TerminalRef, THREE.Object3D>): THREE.Vector3 | null {
+    const ext = externalAnchors.get(ref);
+    if (ext) {
+      ext.updateWorldMatrix(true, false);
+      return ext.getWorldPosition(new THREE.Vector3());
+    }
+    const local = holeLocalPos(ref);
+    if (!local) return null;
+    return local.clone().add(BREADBOARD_CENTER);
+  }
+
+  pick(raycaster: THREE.Raycaster): BreadboardPickResult | null {
+    // Priority 1: hovered component body
+    const compHits = raycaster.intersectObjects(this.componentMeshes, true);
+    if (compHits.length > 0) {
+      const d = compHits[0].object.userData;
+      if (d.pickComponentId) {
+        return { kind: 'component', id: d.pickComponentId, label: d.pickLabel ?? d.pickComponentId };
+      }
+    }
+
+    // Priority 2: existing wire click (remove/inspect)
+    const wireHits = raycaster.intersectObjects(this.wireMeshes, true);
+    if (wireHits.length > 0) {
+      const d = wireHits[0].object.userData;
+      if (d.pickWireId) {
+        return { kind: 'wire', id: d.pickWireId, label: d.pickLabel ?? d.pickWireId };
+      }
+    }
+
+    // Priority 3: snap to closest breadboard hole in O(1)
+    const planeHits = raycaster.intersectObject(this.topPickPlane, false);
+    if (planeHits.length > 0) {
+      const localPt = planeHits[0].point.clone().sub(BREADBOARD_CENTER);
+      let best: { ref: TerminalRef; distSq: number } | null = null;
+      for (const h of this.holeMap) {
+        const dx = h.pos.x - localPt.x;
+        const dz = h.pos.z - localPt.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 0.055 * 0.055 && (!best || d2 < best.distSq)) {
+          best = { ref: h.ref, distSq: d2 };
+        }
+      }
+      if (best) {
+        const strip = resolveBreadboardStrip(best.ref) ?? '';
+        return { kind: 'hole', id: best.ref, label: `${best.ref} (${strip})` };
+      }
+    }
+
+    return null;
+  }
+
+  sync(
+    components: CircuitComponent[],
+    wires: JumperWire[],
+    externalAnchors: Map<TerminalRef, THREE.Object3D>,
+    selectedHole: TerminalRef | null,
+    hoveredId: string | null,
+  ) {
+    // 1. Update selected hole beacon
+    if (selectedHole !== this.lastSelectedHole) {
+      this.lastSelectedHole = selectedHole;
+      const local = selectedHole ? holeLocalPos(selectedHole) : null;
+      if (local) {
+        this.originBeacon.position.set(local.x, BOARD_H + 0.012, local.z);
+        this.originBeacon.visible = true;
+      } else {
+        this.originBeacon.visible = false;
+      }
+    }
+
+    // 2. Update internal conductive strip glow when hovering a breadboard hole
+    const hoveredStrip = hoveredId ? resolveBreadboardStrip(hoveredId.split(' ')[0]) : null;
+    if (hoveredStrip !== this.lastHoveredStrip) {
+      this.lastHoveredStrip = hoveredStrip;
+      if (!hoveredStrip) {
+        this.hoverGlowInstances.count = 0;
+      } else {
+        let count = 0;
+        const m = new THREE.Matrix4();
+        for (const h of this.holeMap) {
+          if (h.strip === hoveredStrip && count < 64) {
+            // Note hoverGlowInstances has rotation.x = -PI/2 so instance X -> local X, instance Y -> -local Z!
+            m.makeTranslation(h.pos.x, -h.pos.z, 0);
+            this.hoverGlowInstances.setMatrixAt(count, m);
+            this.hoverGlowInstances.setColorAt(count, this.holeGlowColor);
+            count++;
+          }
+        }
+        this.hoverGlowInstances.count = count;
+        this.hoverGlowInstances.instanceMatrix.needsUpdate = true;
+        if (this.hoverGlowInstances.instanceColor) {
+          this.hoverGlowInstances.instanceColor.needsUpdate = true;
+        }
+      }
+    }
+
+    // 3. Rebuild 3D pluggable breadboard components when changed or hover highlights switch
+    const compSig = JSON.stringify(
+      components.map((c) => [c.id, c.kind, c.pins, 'resistanceOhms' in c ? c.resistanceOhms : 0]),
+    );
+    if (compSig !== this.lastCompSig || hoveredId !== this.lastHoverId) {
+      this.lastCompSig = compSig;
+      this.lastHoverId = hoveredId;
+      this.rebuildComponents(components, hoveredId);
+    }
+
+    // 4. Rebuild 3D curved jumper wires & instrument test leads when changed
+    const wireSig = JSON.stringify(wires.map((w) => [w.id, w.from, w.to, w.color])) + `|${hoveredId ?? ''}`;
+    if (wireSig !== this.lastWireSig) {
+      this.lastWireSig = wireSig;
+      this.rebuildWires(wires, externalAnchors, hoveredId);
+    }
+  }
+
+  private rebuildComponents(components: CircuitComponent[], hoveredId: string | null) {
+    this.componentsGroup.clear();
+    this.componentMeshes = [];
+
+    const leadMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.9 });
+
+    for (const comp of components) {
+      const p0 = holeLocalPos(comp.pins[0]);
+      const p1 = holeLocalPos(comp.pins[1]);
+      if (!p0 || !p1) continue; // External components (e.g. PD1) handled by OpticalBench
+
+      const isHovered = hoveredId === comp.id;
+      const compGroup = new THREE.Group();
+      const label =
+        comp.kind === 'resistor'
+          ? `${comp.id} (${comp.resistanceOhms} Ω)`
+          : comp.kind === 'zener'
+            ? `${comp.id} (Zener ${comp.zenerVoltageV}V)`
+            : `${comp.id} (${comp.kind})`;
+
+      const dir = p1.clone().sub(p0);
+      const len = dir.length();
+      const mid = p0.clone().add(p1).multiplyScalar(0.5);
+      const yaw = Math.atan2(dir.x, dir.z);
+      const bodyY = BOARD_H + 0.13;
+
+      // Vertical pins down into breadboard
+      const addPinLead = (p: THREE.Vector3) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.13, 8), leadMat);
+        leg.position.set(p.x, BOARD_H + 0.065, p.z);
+        compGroup.add(leg);
+      };
+      addPinLead(p0);
+      addPinLead(p1);
+
+      const bridgeLead = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.011, 0.011, Math.max(0.05, len), 8),
+        leadMat,
+      );
+      bridgeLead.position.set(mid.x, bodyY, mid.z);
+      bridgeLead.rotation.x = Math.PI / 2;
+      bridgeLead.rotation.z = -yaw;
+      compGroup.add(bridgeLead);
+
+      const bodyHolder = new THREE.Group();
+      bodyHolder.position.set(mid.x, bodyY, mid.z);
+      bodyHolder.rotation.y = yaw;
+
+      if (comp.kind === 'resistor') {
+        const resMat = new THREE.MeshStandardMaterial({
+          color: comp.id === 'RL' ? 0x60a5fa : 0xd6b585,
+          roughness: 0.42,
+          emissive: isHovered ? 0x3fe4ff : 0x000000,
+          emissiveIntensity: isHovered ? 0.35 : 0,
+        });
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.24, 14), resMat);
+        cyl.rotation.x = Math.PI / 2;
+        cyl.castShadow = true;
+        bodyHolder.add(cyl);
+
+        // 4 EIA Color Bands
+        const bands = resistorBands(comp.resistanceOhms);
+        const offsets = [-0.08, -0.03, 0.02, 0.075];
+        bands.forEach((col, idx) => {
+          const band = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.0465, 0.0465, 0.022, 14),
+            new THREE.MeshStandardMaterial({ color: col, roughness: 0.35 }),
+          );
+          band.rotation.x = Math.PI / 2;
+          band.position.z = offsets[idx];
+          bodyHolder.add(band);
+        });
+      } else if (comp.kind === 'zener' || comp.kind === 'diode') {
+        const diodeBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.042, 0.042, 0.22, 14),
+          new THREE.MeshStandardMaterial({
+            color: comp.kind === 'zener' ? 0xea580c : 0x1e293b,
+            roughness: 0.35,
+            emissive: isHovered ? 0x3fe4ff : 0x000000,
+            emissiveIntensity: isHovered ? 0.4 : 0,
+          }),
+        );
+        diodeBody.rotation.x = Math.PI / 2;
+        diodeBody.castShadow = true;
+        bodyHolder.add(diodeBody);
+
+        // Cathode polarity ring towards pins[1] (+z in local rotation)
+        const cathodeRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.045, 0.045, 0.04, 14),
+          new THREE.MeshStandardMaterial({ color: comp.kind === 'zener' ? 0x0f172a : 0xe2e8f0, roughness: 0.3 }),
+        );
+        cathodeRing.rotation.x = Math.PI / 2;
+        cathodeRing.position.z = 0.072;
+        bodyHolder.add(cathodeRing);
+      } else if (comp.kind === 'bjt_npn' && comp.pins[2]) {
+        const p2 = holeLocalPos(comp.pins[2]);
+        if (p2) addPinLead(p2);
+        const to92 = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.068, 0.068, 0.14, 12, 1, false, 0, Math.PI),
+          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 }),
+        );
+        to92.position.y = 0.06;
+        bodyHolder.add(to92);
+      } else {
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(0.11, 0.11, 0.18),
+          new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.4 }),
+        );
+        bodyHolder.add(box);
+      }
+
+      compGroup.add(bodyHolder);
+      compGroup.traverse((child) => {
+        child.userData.pickComponentId = comp.id;
+        child.userData.pickLabel = label;
+      });
+
+      this.componentsGroup.add(compGroup);
+      this.componentMeshes.push(compGroup);
+    }
+  }
+
+  private rebuildWires(
+    wires: JumperWire[],
+    externalAnchors: Map<TerminalRef, THREE.Object3D>,
+    hoveredId: string | null,
+  ) {
+    this.wiresGroup.clear();
+    this.wireMeshes = [];
+
+    wires.forEach((w, idx) => {
+      const wp0 = this.holeToWorld(w.from, externalAnchors);
+      const wp1 = this.holeToWorld(w.to, externalAnchors);
+      if (!wp0 || !wp1) return;
+
+      // Express curves in Breadboard local space because wiresGroup is child of group!
+      const lp0 = wp0.clone().sub(BREADBOARD_CENTER);
+      const lp1 = wp1.clone().sub(BREADBOARD_CENTER);
+      const dist = lp0.distanceTo(lp1);
+      const archH = Math.min(1.65, 0.24 + dist * 0.16 + (idx % 4) * 0.045);
+
+      const c1 = new THREE.Vector3(lp0.x, Math.max(lp0.y, BOARD_H) + archH, lp0.z);
+      const c2 = new THREE.Vector3(lp1.x, Math.max(lp1.y, BOARD_H) + archH, lp1.z);
+      const curve = new THREE.CubicBezierCurve3(lp0, c1, c2, lp1);
+
+      const isHovered = hoveredId === w.id;
+      const baseColor = new THREE.Color(w.color ?? '#3fe4ff');
+      const mat = new THREE.MeshStandardMaterial({
+        color: isHovered ? 0x3fe4ff : baseColor,
+        roughness: 0.42,
+        metalness: 0.08,
+        emissive: isHovered ? 0x3fe4ff : 0x000000,
+        emissiveIntensity: isHovered ? 0.5 : 0,
+      });
+
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.022, 8, false), mat);
+      tube.castShadow = true;
+      tube.userData.pickWireId = w.id;
+      tube.userData.pickLabel = `Wire ${w.from} → ${w.to} (Click to disconnect)`;
+
+      this.wiresGroup.add(tube);
+      this.wireMeshes.push(tube);
+    });
+  }
+
+  dispose() {
+    this.silkTex.dispose();
+  }
+}

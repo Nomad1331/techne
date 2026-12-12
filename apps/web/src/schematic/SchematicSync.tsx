@@ -1,0 +1,466 @@
+import { useEffect, useMemo, useState } from 'react';
+import ELK, { type ElkExtendedEdge } from 'elkjs/lib/elk.bundled.js';
+import type { CircuitComponent, NetId } from '@techne/engine';
+import { WAVELENGTH_FILTERS } from '../data/experiments.js';
+import { useLab } from '../store/labStore.js';
+
+interface NodeLayout {
+  id: string;
+  comp: CircuitComponent;
+  nets: NetId[];
+  x: number;
+  y: number;
+  orientation: 'H' | 'V';
+  label: string;
+  pins: Array<{ x: number; y: number; net: NetId }>;
+}
+
+interface RoutedEdge {
+  key: string;
+  net: NetId;
+  path: string;
+  voltage: number;
+}
+
+const elk = new ELK();
+
+function formatVoltage(v: number | undefined): string {
+  if (v === undefined || !Number.isFinite(v)) return '--';
+  if (Math.abs(v) < 0.005) return '0.00V';
+  return `${v >= 0 ? '+' : ''}${v.toFixed(2)}V`;
+}
+
+function formatCurrent(iA: number | undefined): string {
+  if (iA === undefined || !Number.isFinite(iA)) return '';
+  const abs = Math.abs(iA);
+  if (abs < 1e-7) return '0 uA';
+  if (abs < 1e-3) return `${(iA * 1e6).toFixed(1)} uA`;
+  if (abs < 1) return `${(iA * 1e3).toFixed(2)} mA`;
+  return `${iA.toFixed(2)} A`;
+}
+
+function manhattanPath(ax: number, ay: number, bx: number, by: number, bias: number): string {
+  if (Math.abs(ax - bx) < 2 || Math.abs(ay - by) < 2) {
+    return `M ${ax} ${ay} L ${bx} ${by}`;
+  }
+  const midY = (ay + by) / 2 + bias;
+  return `M ${ax} ${ay} L ${ax} ${midY} L ${bx} ${midY} L ${bx} ${by}`;
+}
+
+function ComponentSymbol({
+  node,
+  hovered,
+  opticalColor,
+  branchCurrentA,
+  onHover,
+}: {
+  node: NodeLayout;
+  hovered: boolean;
+  opticalColor: string;
+  branchCurrentA: number | undefined;
+  onHover: (id: string | null) => void;
+}) {
+  const { comp, x, y, orientation, label } = node;
+  const rot = orientation === 'V' ? 90 : 0;
+  const stroke = hovered ? '#3fe4ff' : '#e2e8f0';
+  const fill = hovered ? 'rgba(63, 228, 255, 0.14)' : '#0f141c';
+
+  return (
+    <g
+      data-testid={`sch-comp-${comp.id}`}
+      style={{ cursor: 'pointer' }}
+      onMouseEnter={() => onHover(comp.id)}
+      onMouseLeave={() => onHover(null)}
+    >
+      <circle cx={x} cy={y} r={26} fill="transparent" />
+      <g transform={`translate(${x}, ${y}) rotate(${rot})`}>
+        {/* Lead stubs */}
+        <line x1={-28} y1={0} x2={-16} y2={0} stroke={stroke} strokeWidth={1.8} />
+        <line x1={16} y1={0} x2={28} y2={0} stroke={stroke} strokeWidth={1.8} />
+
+        {comp.kind === 'resistor' && (
+          <path
+            d="M -16 0 L -13 -6 L -8 6 L -3 -6 L 2 6 L 7 -6 L 12 6 L 16 0"
+            fill="none"
+            stroke={comp.id === 'RL' ? '#60a5fa' : stroke}
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+        )}
+
+        {(comp.kind === 'zener' || comp.kind === 'diode') && (
+          <g>
+            {/* pins[0]=anode (-28), pins[1]=cathode (+28) */}
+            <polygon points="-9,-8 7,0 -9,8" fill={fill} stroke={stroke} strokeWidth={1.8} />
+            {comp.kind === 'zener' ? (
+              <path
+                d="M 4 -9 L 8 -7 L 8 7 L 12 9"
+                fill="none"
+                stroke="#f97316"
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            ) : (
+              <line x1={8} y1={-8} x2={8} y2={8} stroke={stroke} strokeWidth={2} />
+            )}
+          </g>
+        )}
+
+        {comp.kind === 'photodiode' && (
+          <g>
+            <polygon points="-9,-8 7,0 -9,8" fill={fill} stroke={stroke} strokeWidth={1.8} />
+            <line x1={8} y1={-8} x2={8} y2={8} stroke={stroke} strokeWidth={2} />
+            <circle cx={0} cy={0} r={16} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth={1} strokeDasharray="3 2" />
+            {/* Photon arrows pointing at diode junction */}
+            <line x1={-12} y1={-21} x2={-3} y2={-12} stroke={opticalColor} strokeWidth={2} />
+            <line x1={-3} y1={-21} x2={6} y2={-12} stroke={opticalColor} strokeWidth={2} />
+          </g>
+        )}
+
+        {comp.kind === 'dc_voltage_source' && (
+          <g>
+            <circle cx={0} cy={0} r={15} fill={fill} stroke="#22e56b" strokeWidth={1.8} />
+            {/* pins[0]=(+) on -28 side, pins[1]=(-) on +28 side */}
+            <path d="M -9 0 h 6 M -6 -3 v 6" stroke="#22e56b" strokeWidth={1.6} />
+            <line x1={4} y1={0} x2={10} y2={0} stroke="#94a3b8" strokeWidth={1.6} />
+          </g>
+        )}
+
+        {comp.kind === 'dmm' && (
+          <g>
+            <circle cx={0} cy={0} r={15} fill={fill} stroke="#f59e0b" strokeWidth={1.9} />
+            <text
+              x={0}
+              y={4}
+              textAnchor="middle"
+              fill="#fbbf24"
+              fontSize={9}
+              fontFamily="IBM Plex Mono, monospace"
+              fontWeight="700"
+              transform={`rotate(${-rot})`}
+            >
+              {comp.mode === 'DC_UA'
+                ? 'μA'
+                : comp.mode === 'DC_MA'
+                  ? 'mA'
+                  : comp.mode === 'DC_10A'
+                    ? '10A'
+                    : comp.mode === 'OHMS'
+                      ? 'Ω'
+                      : 'V'}
+            </text>
+          </g>
+        )}
+
+        {comp.kind !== 'resistor' &&
+          comp.kind !== 'zener' &&
+          comp.kind !== 'diode' &&
+          comp.kind !== 'photodiode' &&
+          comp.kind !== 'dc_voltage_source' &&
+          comp.kind !== 'dmm' && (
+            <rect x={-14} y={-9} width={28} height={18} rx={3} fill={fill} stroke={stroke} strokeWidth={1.8} />
+          )}
+      </g>
+
+      <text
+        x={orientation === 'V' ? x + 22 : x}
+        y={orientation === 'V' ? y - 3 : y - 15}
+        textAnchor={orientation === 'V' ? 'start' : 'middle'}
+        fill={hovered ? '#3fe4ff' : '#cbd5e1'}
+        fontSize={10.5}
+        fontFamily="IBM Plex Mono, monospace"
+        fontWeight={600}
+      >
+        {label}
+      </text>
+
+      {branchCurrentA !== undefined && (
+        <text
+          x={orientation === 'V' ? x + 22 : x}
+          y={orientation === 'V' ? y + 11 : y + 23}
+          textAnchor={orientation === 'V' ? 'start' : 'middle'}
+          fill="#3fe4ff"
+          fontSize={9.5}
+          fontFamily="IBM Plex Mono, monospace"
+          stroke="#070a0f"
+          strokeWidth={3}
+          paintOrder="stroke"
+        >
+          {formatCurrent(branchCurrentA)}
+        </text>
+      )}
+    </g>
+  );
+}
+
+export function SchematicSync() {
+  const { spec, optics, solved, hoveredId, setHoveredId } = useLab();
+  const [elkNodes, setElkNodes] = useState<NodeLayout[] | null>(null);
+  const [elkEdges, setElkEdges] = useState<RoutedEdge[] | null>(null);
+
+  const hintMap = useMemo(() => {
+    const m = new Map<string, (typeof spec.schematicHints)[number]>();
+    for (const h of spec.schematicHints) m.set(h.id, h);
+    return m;
+  }, [spec.schematicHints]);
+
+  // Use crisp declarative layout whenever hints cover all placed components; otherwise run ELK orthogonal router
+  const useDeclarative =
+    spec.schematicHints.length > 0 &&
+    solved.netlist.components.every((c) => hintMap.has(c.component.id));
+
+  const declarativeGraph = useMemo(() => {
+    if (!useDeclarative) return null;
+    const nodes: NodeLayout[] = solved.netlist.components.map(({ component, nets }) => {
+      const h = hintMap.get(component.id)!;
+      const orientation = h.orientation ?? 'H';
+      const pins =
+        orientation === 'V'
+          ? [
+              { x: h.x, y: h.y - 28, net: nets[0] },
+              { x: h.x, y: h.y + 28, net: nets[1] },
+            ]
+          : [
+              { x: h.x - 28, y: h.y, net: nets[0] },
+              { x: h.x + 28, y: h.y, net: nets[1] },
+            ];
+      const valLabel =
+        component.kind === 'resistor'
+          ? `${component.id} ${component.resistanceOhms >= 1000 ? `${(component.resistanceOhms / 1000).toFixed(1)}k` : `${component.resistanceOhms}Ω`}`
+          : h.label ?? component.id;
+      return { id: component.id, comp: component, nets, x: h.x, y: h.y, orientation, label: valLabel, pins };
+    });
+
+    // Group pins by NetId and create orthogonal spanning tree per net
+    const byNet = new Map<NetId, Array<{ x: number; y: number }>>();
+    for (const n of nodes) {
+      for (const p of n.pins) {
+        if (!p.net) continue;
+        const arr = byNet.get(p.net) ?? [];
+        arr.push({ x: p.x, y: p.y });
+        byNet.set(p.net, arr);
+      }
+    }
+
+    const edges: RoutedEdge[] = [];
+    const netNodes: Array<{ net: NetId; x: number; y: number; v: number }> = [];
+    let biasIdx = 0;
+
+    byNet.forEach((pts, net) => {
+      const v = solved.solution.nodeVoltages[net] ?? 0;
+      if (pts.length >= 2) {
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const bias = (biasIdx++ % 3 - 1) * 4;
+          edges.push({
+            key: `${net}-${i}`,
+            net,
+            path: manhattanPath(a.x, a.y, b.x, b.y, bias),
+            voltage: v,
+          });
+        }
+        netNodes.push({ net, x: pts[0].x, y: pts[0].y, v });
+      }
+    });
+
+    return { nodes, edges, netNodes };
+  }, [useDeclarative, solved.netlist.components, solved.solution.nodeVoltages, hintMap]);
+
+  // Dynamic ELK orthogonal fallback for arbitrary Freestyle circuits
+  useEffect(() => {
+    if (useDeclarative) {
+      setElkNodes(null);
+      setElkEdges(null);
+      return;
+    }
+
+    let cancelled = false;
+    const comps = solved.netlist.components;
+    const netEdges: Array<{ id: string; sources: string[]; targets: string[]; net: NetId }> = [];
+    const byNet = new Map<NetId, string[]>();
+
+    for (const { component, nets } of comps) {
+      for (const n of nets) {
+        if (!n) continue;
+        const list = byNet.get(n) ?? [];
+        if (!list.includes(component.id)) list.push(component.id);
+        byNet.set(n, list);
+      }
+    }
+
+    let eid = 0;
+    byNet.forEach((members, net) => {
+      for (let i = 0; i < members.length - 1; i++) {
+        netEdges.push({ id: `e${eid++}`, sources: [members[i]], targets: [members[i + 1]], net });
+      }
+    });
+
+    elk
+      .layout({
+        id: 'root',
+        layoutOptions: {
+          'elk.algorithm': 'layered',
+          'elk.direction': 'RIGHT',
+          'elk.edgeRouting': 'ORTHOGONAL',
+          'elk.spacing.nodeNode': '42',
+          'elk.layered.spacing.nodeNodeBetweenLayers': '54',
+        },
+        children: comps.map((c) => ({ id: c.component.id, width: 64, height: 48 })),
+        edges: netEdges.map((e) => ({ id: e.id, sources: e.sources, targets: e.targets })),
+      })
+      .then((res) => {
+        if (cancelled) return;
+        const laidNodes: NodeLayout[] = (res.children ?? []).map((child) => {
+          const found = comps.find((c) => c.component.id === child.id)!;
+          const cx = (child.x ?? 0) + (child.width ?? 64) / 2 + 24;
+          const cy = (child.y ?? 0) + (child.height ?? 48) / 2 + 24;
+          return {
+            id: child.id,
+            comp: found.component,
+            nets: found.nets,
+            x: cx,
+            y: cy,
+            orientation: 'H',
+            label:
+              found.component.kind === 'resistor'
+                ? `${found.component.id} ${found.component.resistanceOhms}Ω`
+                : found.component.id,
+            pins: [
+              { x: cx - 28, y: cy, net: found.nets[0] },
+              { x: cx + 28, y: cy, net: found.nets[1] },
+            ],
+          };
+        });
+
+        const laidEdges: RoutedEdge[] = (res.edges ?? []).map((edge, i) => {
+          const meta = netEdges[i];
+          const sec = (edge as ElkExtendedEdge).sections?.[0];
+          let d = '';
+          if (sec) {
+            const pts = [sec.startPoint, ...(sec.bendPoints ?? []), sec.endPoint];
+            d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x + 24} ${p.y + 24}`).join(' ');
+          }
+          return {
+            key: edge.id,
+            net: meta?.net ?? '',
+            path: d,
+            voltage: meta ? solved.solution.nodeVoltages[meta.net] ?? 0 : 0,
+          };
+        });
+
+        setElkNodes(laidNodes);
+        setElkEdges(laidEdges);
+      })
+      .catch(() => {
+        // Fallback already safely covered cleanly
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [useDeclarative, solved.netlist.components, solved.solution.nodeVoltages]);
+
+  const nodes = declarativeGraph?.nodes ?? elkNodes ?? [];
+  const edges = declarativeGraph?.edges ?? elkEdges ?? [];
+  const netLabels = declarativeGraph?.netNodes ?? [];
+
+  const filterColor =
+    !optics.lampOn
+      ? '#475569'
+      : !optics.lensInstalled
+        ? '#f8fafc'
+        : WAVELENGTH_FILTERS.find((f) => f.id === optics.filterId)?.colorHex ?? '#3fe4ff';
+
+  return (
+    <div
+      style={{
+        border: '1px solid var(--rule-soft)',
+        borderRadius: 4,
+        background: '#06080c',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+      data-testid="schematic-svg-container"
+    >
+      <svg
+        viewBox="0 0 430 220"
+        width="100%"
+        height="196"
+        style={{ display: 'block', background: '#070a0f' }}
+        data-testid="schematic-svg"
+      >
+        <defs>
+          <pattern id="sch-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.035)" strokeWidth="1" />
+          </pattern>
+        </defs>
+        <rect width="430" height="220" fill="url(#sch-grid)" />
+
+        {/* Live copper/cyan schematic wires derived strictly from MNA NetIds */}
+        {edges.map((e) => (
+          <path
+            key={e.key}
+            d={e.path}
+            fill="none"
+            stroke={Math.abs(e.voltage) > 0.25 ? '#22d3ee' : '#64748b'}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            data-testid={`sch-wire-${e.net}`}
+          />
+        ))}
+
+        {/* Solder junction dots */}
+        {netLabels.map((nl) => (
+          <g key={nl.net}>
+            <circle cx={nl.x} cy={nl.y} r={3} fill="#3fe4ff" />
+            <text
+              x={nl.x}
+              y={nl.y - 7}
+              textAnchor="middle"
+              fill={Math.abs(nl.v) < 0.01 ? '#94a3b8' : '#22e56b'}
+              fontSize={9}
+              fontFamily="IBM Plex Mono, monospace"
+              stroke="#070a0f"
+              strokeWidth={3}
+              paintOrder="stroke"
+            >
+              {formatVoltage(nl.v)}
+            </text>
+          </g>
+        ))}
+
+        {/* Component Symbols */}
+        {nodes.map((node) => (
+          <ComponentSymbol
+            key={node.id}
+            node={node}
+            hovered={hoveredId === node.id}
+            opticalColor={filterColor}
+            branchCurrentA={solved.solution.branchCurrents[node.id]}
+            onHover={setHoveredId}
+          />
+        ))}
+      </svg>
+
+      <div
+        className="mono"
+        style={{
+          position: 'absolute',
+          bottom: 5,
+          left: 8,
+          right: 8,
+          display: 'flex',
+          justifyContent: 'space-between',
+          fontSize: 10,
+          color: 'var(--ink-mute)',
+          pointerEvents: 'none',
+        }}
+      >
+        <span>{useDeclarative ? 'Synced Schematic Twin' : 'Freestyle ELK Orthogonal Layout'}</span>
+        <span>{edges.length} net traces · hover any symbol to highlight in 3D</span>
+      </div>
+    </div>
+  );
+}

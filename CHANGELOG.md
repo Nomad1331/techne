@@ -5,6 +5,27 @@
 
 ---
 
+## [0.7.0] - 2026-12-12 22:54 IST (Brick 07 Complete — 3D 830-Hole Breadboard, Bidirectional 2D Schematic & Observation Deck)
+### Added / Changed
+- **3D 830-Tie-Point Breadboard Twin (`apps/web/src/benches/BreadboardBench.ts`, `BenchViewport.tsx`):**
+  - Rendered 63×10 matrix holes (`A1..J63`) + 4 power buses (`TOP+/TOP-/BOT+/BOT-:1..50`) aligned 1:1 with `@techne/engine`'s `resolveBreadboardStrip()`.
+  - Built $O(1)$ board-plane snap raycasting highlighting full 5-hole conductive strips / 50-pin power buses (`hoverGlowInstances`) on hover.
+  - Added raised 3D Cubic-Bézier insulated jumper cables (`TubeGeometry`) wired directly from breadboard holes to `PHY 8240D` and `DMM` sockets (supporting click-to-wire, drag-to-wire, and 1-click cable pull/removal), plus 3D EIA 4-band resistors, cathode-banded Zeners/diodes, and TO-92 BJTs.
+- **Bidirectional Hybrid 2D SVG Schematic (`apps/web/src/schematic/SchematicSync.tsx`):**
+  - Live copper traces derived strictly from solved `NetId` connectivity so pulling any wire breaks the 2D schematic trace immediately.
+  - Combines declarative coordinates for flagship Guided/Assisted labs (`AP-07`, `BEEE-02/03/04/09`) with dynamic `elkjs/lib/elk.bundled.js` layered orthogonal auto-routing for Freestyle circuits, synchronized 2D ↔ 3D hover highlight, live node voltages, and branch currents.
+- **Observation Deck, Modes & Guardrails (`apps/web/src/lab/ObservationDeck.tsx`):**
+  - Added Guided step checklist validator, explicit Parallel-Ammeter rejection guard (`DC_UA`/`DC_MA`/`DC_10A` across live supply rail), Freestyle part placer, variable load `R_L` slider + `Pull R_L (Voc/Isc)` toggle, live auto-scaled SVG curve plotter, and tabular Observation Table.
+### Verification
+- `npm run typecheck` and `npm run build` (`vite build` in `9.26s`) exited `0`.
+- Playwright interactive browser suite (`verify_brick07.mjs`) passed with `0` console/page errors:
+  - `BEEE-02` Superposition read `3.86 mA`; hovering `sch-comp-R1` synced 3D `R1` hover; pulling wire `w-b02-5` dropped DMM to `0.00 mA` and reduced schematic traces `7 -> 6` (`KNOWN-BAD-RED` stale curve check).
+  - `BEEE-09` Zener regulated to `5.12 V` (and `5.17 V` unloaded after `Pull RL`), plotting 2 points cleanly.
+  - Guided mode rejected parallel `DC_MA` ammeter across `CH1` via explicit `parallel-ammeter-warning`.
+  - Freestyle placed new `R3 1000Ω` (`B30 -> B38`) on 3D breadboard and generated clean `ELK Orthogonal Layout`.
+
+---
+
 ## [0.6.0] - 2026-12-12 22:50 IST (Brick 06 Complete — Interactive Physitech PHY 8240D Dual RPS & DMM Hardware Twins)
 ### Added / Changed
 - **Tactile Instrument Panel & Rotary Knob Twins (`apps/web/src/instruments/`):**

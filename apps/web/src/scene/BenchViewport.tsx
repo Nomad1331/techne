@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RotateCcw } from 'lucide-react';
 import type { TerminalRef } from '@techne/engine';
+import { BreadboardBench3D } from '../benches/BreadboardBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
 import {
   CAMERA_PRESETS,
@@ -17,6 +18,7 @@ export function BenchViewport() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<SceneController | null>(null);
   const instrumentsRef = useRef<HardwareInstruments3D | null>(null);
+  const breadboardRef = useRef<BreadboardBench3D | null>(null);
 
   const lab = useLab();
   const labRef = useRef(lab);
@@ -35,30 +37,34 @@ export function BenchViewport() {
     instrumentsRef.current = hw3d;
     controller.benchRoot.add(hw3d.group);
 
-    // Remaining structural silhouettes until Bricks 07-08 populate 3D Breadboard & Optical Rail
-    const stageStubs = new THREE.Group();
-    stageStubs.name = 'BenchStageStubs';
-    const mkStub = (w: number, h: number, d: number, x: number, y: number, z: number, color: number) => {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.15 }),
-      );
-      m.position.set(x, y, z);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      return m;
-    };
-    stageStubs.add(mkStub(5.8, 0.28, 0.85, 0.9, 0.14, -2.2, 0x1e2530));
-    stageStubs.add(mkStub(5.4, 0.24, 2.2, 0.3, 0.12, 1.3, 0xd8dee9));
-    controller.benchRoot.add(stageStubs);
+    const bb3d = new BreadboardBench3D();
+    breadboardRef.current = bb3d;
+    controller.benchRoot.add(bb3d.group);
 
-    // Initial hardware sync
+    // Remaining optical rail block until Brick 08 populates full OpticalBench3D
+    const opticsStub = new THREE.Mesh(
+      new THREE.BoxGeometry(5.8, 0.28, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.55, metalness: 0.15 }),
+    );
+    opticsStub.position.set(0.9, 0.14, -2.2);
+    opticsStub.castShadow = true;
+    opticsStub.receiveShadow = true;
+    controller.benchRoot.add(opticsStub);
+
+    controller.scene.updateMatrixWorld(true);
     hw3d.sync(
       labRef.current.psu,
       labRef.current.dmm,
       labRef.current.solved.ch1State,
       labRef.current.solved.ch2State,
       labRef.current.solved.dmmReading,
+    );
+    bb3d.sync(
+      labRef.current.components,
+      labRef.current.wires,
+      hw3d.terminalAnchors,
+      labRef.current.selectedHole,
+      labRef.current.hoveredId,
     );
 
     let knobDrag: {
@@ -68,107 +74,195 @@ export function BenchViewport() {
       startVal: number;
     } | null = null;
 
+    let wireDragStart: TerminalRef | null = null;
+    let lastHoverLabel: string | null = null;
+
+    const resolveTerminalAtRay = (raycaster: THREE.Raycaster): TerminalRef | null => {
+      const hwHits = raycaster.intersectObjects(hw3d.interactiveObjects, true);
+      if (hwHits.length > 0) {
+        const act = hwHits[0].object.userData.instrumentAction as InstrumentControlAction | undefined;
+        if (act?.kind === 'terminal') return act.terminal;
+      }
+      const bbHit = bb3d.pick(raycaster);
+      if (bbHit?.kind === 'hole') return bbHit.id;
+      return null;
+    };
+
     controller.setPickHandler({
       onPointerMove: (raycaster) => {
-        const hits = raycaster.intersectObjects(hw3d.interactiveObjects, true);
-        if (!hits.length) {
-          if (labRef.current.hoveredId !== null) labRef.current.setHoveredId(null);
-          return null;
+        const hwHits = raycaster.intersectObjects(hw3d.interactiveObjects, true);
+        if (hwHits.length > 0) {
+          const hit = hwHits[0].object;
+          const label = (hit.userData.hoverLabel as string | undefined) ?? null;
+          if (label !== lastHoverLabel) {
+            lastHoverLabel = label;
+            labRef.current.setHoveredId(label);
+          }
+          const act = hit.userData.instrumentAction as InstrumentControlAction | undefined;
+          return act?.kind === 'psu-knob' ? 'ns-resize' : 'pointer';
         }
-        const hit = hits[0].object;
-        const label = (hit.userData.hoverLabel as string | undefined) ?? null;
-        if (labRef.current.hoveredId !== label) labRef.current.setHoveredId(label);
-        const act = hit.userData.instrumentAction as InstrumentControlAction | undefined;
-        return act?.kind === 'psu-knob' ? 'ns-resize' : 'pointer';
+
+        const bbHit = bb3d.pick(raycaster);
+        if (bbHit) {
+          const nextHover = bbHit.kind === 'component' ? bbHit.id : bbHit.kind === 'wire' ? bbHit.id : bbHit.label;
+          if (nextHover !== lastHoverLabel) {
+            lastHoverLabel = nextHover;
+            labRef.current.setHoveredId(nextHover);
+          }
+          return 'pointer';
+        }
+
+        if (lastHoverLabel !== null) {
+          lastHoverLabel = null;
+          labRef.current.setHoveredId(null);
+        }
+        return null;
       },
 
       onPointerDown: (raycaster, _ndc, event) => {
-        const hits = raycaster.intersectObjects(hw3d.interactiveObjects, true);
-        if (!hits.length) return false;
-        const act = hits[0].object.userData.instrumentAction as InstrumentControlAction | undefined;
-        if (!act) return false;
-
         const curr = labRef.current;
-        switch (act.kind) {
-          case 'psu-power':
-            curr.updatePsuChannel(act.ch, { powerOn: !curr.psu[act.ch].powerOn });
-            return true;
-          case 'psu-display':
-            curr.updatePsuChannel(act.ch, {
-              displayMode: curr.psu[act.ch].displayMode === 'VOLTS' ? 'AMPS' : 'VOLTS',
-            });
-            return true;
-          case 'psu-ref':
-            curr.updatePsuChannel(act.ch, {
-              refMode: curr.psu[act.ch].refMode === 'INT' ? 'EXT' : 'INT',
-            });
-            return true;
-          case 'psu-fuse':
-            curr.resetPsuFuse('ch1');
-            curr.resetPsuFuse('ch2');
-            return true;
-          case 'dmm-dial':
-            curr.updateDmm({ mode: cycleDmmMode(curr.dmm.mode) });
-            return true;
-          case 'terminal': {
-            const t: TerminalRef = act.terminal;
-            if (!curr.selectedHole) {
-              curr.setSelectedHole(t);
-            } else if (curr.selectedHole === t) {
-              curr.setSelectedHole(null);
-            } else {
-              curr.addWire(curr.selectedHole, t, t.includes('+') ? '#ef4444' : '#3fe4ff');
-              curr.setSelectedHole(null);
+
+        const hwHits = raycaster.intersectObjects(hw3d.interactiveObjects, true);
+        if (hwHits.length > 0) {
+          const act = hwHits[0].object.userData.instrumentAction as InstrumentControlAction | undefined;
+          if (act) {
+            switch (act.kind) {
+              case 'psu-power':
+                curr.updatePsuChannel(act.ch, { powerOn: !curr.psu[act.ch].powerOn });
+                return true;
+              case 'psu-display':
+                curr.updatePsuChannel(act.ch, {
+                  displayMode: curr.psu[act.ch].displayMode === 'VOLTS' ? 'AMPS' : 'VOLTS',
+                });
+                return true;
+              case 'psu-ref':
+                curr.updatePsuChannel(act.ch, {
+                  refMode: curr.psu[act.ch].refMode === 'INT' ? 'EXT' : 'INT',
+                });
+                return true;
+              case 'psu-fuse':
+                curr.resetPsuFuse('ch1');
+                curr.resetPsuFuse('ch2');
+                return true;
+              case 'dmm-dial':
+                curr.updateDmm({ mode: cycleDmmMode(curr.dmm.mode) });
+                return true;
+              case 'terminal': {
+                const t = act.terminal;
+                if (curr.selectedHole && curr.selectedHole !== t) {
+                  curr.addWire(curr.selectedHole, t, t.includes('+') ? '#ef4444' : '#3fe4ff');
+                  curr.setSelectedHole(null);
+                  wireDragStart = null;
+                } else {
+                  curr.setSelectedHole(t);
+                  wireDragStart = t;
+                }
+                return true;
+              }
+              case 'psu-knob':
+                knobDrag = {
+                  ch: act.ch,
+                  param: act.param,
+                  startY: event.clientY,
+                  startVal: curr.psu[act.ch][act.param],
+                };
+                return true;
             }
-            return true;
-          }
-          case 'psu-knob': {
-            knobDrag = {
-              ch: act.ch,
-              param: act.param,
-              startY: event.clientY,
-              startVal: curr.psu[act.ch][act.param],
-            };
-            return true;
           }
         }
+
+        const bbHit = bb3d.pick(raycaster);
+        if (!bbHit) return false;
+
+        if (bbHit.kind === 'wire') {
+          curr.removeWire(bbHit.id);
+          curr.setHoveredId(null);
+          return true;
+        }
+        if (bbHit.kind === 'hole') {
+          const t = bbHit.id;
+          if (curr.selectedHole && curr.selectedHole !== t) {
+            curr.addWire(curr.selectedHole, t, t.includes('-') ? '#1e293b' : '#3fe4ff');
+            curr.setSelectedHole(null);
+            wireDragStart = null;
+          } else {
+            curr.setSelectedHole(t);
+            wireDragStart = t;
+          }
+          return true;
+        }
+        if (bbHit.kind === 'component') {
+          curr.setHoveredId(bbHit.id);
+          return true;
+        }
+
+        return false;
       },
 
-      onPointerDrag: (_raycaster, _ndc, event) => {
-        if (!knobDrag) return false;
-        const dy = knobDrag.startY - event.clientY;
-        const { ch, param, startVal } = knobDrag;
-        let next = startVal;
-        if (param === 'coarseV') {
-          next = Math.round(clamp(startVal + (dy / 140) * 30, 0, 30));
-        } else if (param === 'fineV') {
-          const step = 0.05;
-          next = Number((Math.round(clamp(startVal + (dy / 120), 0, 1) / step) * step).toFixed(2));
-        } else {
-          const step = 0.05;
-          next = Number(
-            (Math.round(clamp(startVal + (dy / 120) * 1.45, 0.05, 1.5) / step) * step).toFixed(2),
+      onPointerDrag: (raycaster, _ndc, event) => {
+        if (knobDrag) {
+          const dy = knobDrag.startY - event.clientY;
+          const { ch, param, startVal } = knobDrag;
+          let next = startVal;
+          if (param === 'coarseV') {
+            next = Math.round(clamp(startVal + (dy / 140) * 30, 0, 30));
+          } else if (param === 'fineV') {
+            next = Number((Math.round(clamp(startVal + dy / 120, 0, 1) / 0.05) * 0.05).toFixed(2));
+          } else {
+            next = Number(
+              (Math.round(clamp(startVal + (dy / 120) * 1.45, 0.05, 1.5) / 0.05) * 0.05).toFixed(2),
+            );
+          }
+          labRef.current.updatePsuChannel(ch, { [param]: next });
+          return true;
+        }
+
+        if (wireDragStart) {
+          // Keep strip glow live during drag-to-wire
+          const bbHit = bb3d.pick(raycaster);
+          if (bbHit?.kind === 'hole' && bbHit.label !== lastHoverLabel) {
+            lastHoverLabel = bbHit.label;
+            labRef.current.setHoveredId(bbHit.label);
+          }
+          return true;
+        }
+
+        return false;
+      },
+
+      onPointerUp: (event) => {
+        if (wireDragStart && controllerRef.current) {
+          const rect = controllerRef.current.renderer.domElement.getBoundingClientRect();
+          const ndc = new THREE.Vector2(
+            ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
+            -((event.clientY - rect.top) / Math.max(rect.height, 1)) * 2 + 1,
           );
+          const rc = new THREE.Raycaster();
+          rc.setFromCamera(ndc, controllerRef.current.camera);
+          const endTerm = resolveTerminalAtRay(rc);
+          if (endTerm && endTerm !== wireDragStart) {
+            labRef.current.addWire(wireDragStart, endTerm, '#3fe4ff');
+            labRef.current.setSelectedHole(null);
+          }
         }
-        labRef.current.updatePsuChannel(ch, { [param]: next });
-        return true;
-      },
-
-      onPointerUp: () => {
         knobDrag = null;
+        wireDragStart = null;
       },
     });
 
     return () => {
       controller.setPickHandler(null);
       hw3d.dispose();
+      bb3d.dispose();
       instrumentsRef.current = null;
+      breadboardRef.current = null;
       controller.dispose();
       controllerRef.current = null;
     };
   }, []);
 
   useEffect(() => {
+    controllerRef.current?.scene.updateMatrixWorld(true);
     instrumentsRef.current?.sync(
       lab.psu,
       lab.dmm,
@@ -176,7 +270,26 @@ export function BenchViewport() {
       lab.solved.ch2State,
       lab.solved.dmmReading,
     );
-  }, [lab.psu, lab.dmm, lab.solved.ch1State, lab.solved.ch2State, lab.solved.dmmReading]);
+    if (instrumentsRef.current && breadboardRef.current) {
+      breadboardRef.current.sync(
+        lab.components,
+        lab.wires,
+        instrumentsRef.current.terminalAnchors,
+        lab.selectedHole,
+        lab.hoveredId,
+      );
+    }
+  }, [
+    lab.psu,
+    lab.dmm,
+    lab.components,
+    lab.wires,
+    lab.selectedHole,
+    lab.hoveredId,
+    lab.solved.ch1State,
+    lab.solved.ch2State,
+    lab.solved.dmmReading,
+  ]);
 
   useEffect(() => {
     controllerRef.current?.focusPreset(activeCamera);
@@ -230,7 +343,7 @@ export function BenchViewport() {
             ) : hoveredId ? (
               <span>{hoveredId}</span>
             ) : (
-              <span>Drag: Orbit · R-Drag: Pan · DMM: {dmmLabel}</span>
+              <span>Drag: Orbit · Click holes/wires · DMM: {dmmLabel}</span>
             )}
           </div>
 
