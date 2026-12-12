@@ -1,7 +1,19 @@
-# Changelog — Open Virtual Lab *(Working Title)*
+# Changelog — Techne (`τέχνη`)
 
 > Append-only chronological record of every Brick, design review, verification run, and decision.  
 > **Rule:** Never omit failures or invent results. Record ONLY directly observed commands, file paths, and verification tokens after each step.
+
+---
+
+## [0.0.3] - 2026-12-12 21:58 IST (Brick 00B Complete — `Techne` Naming, AMRD Manual Lock & GitHub Repo Creation)
+### Added / Changed
+- **Selected Greek Name & Renamed Project:** Locked project name **`Techne`** (*τέχνη*) and renamed project home from `I:\Career\open-virtual-lab` to `I:\Career\techne` (`b591d79` preserved cleanly, `git fsck --full` verified).
+- **AMRD Manual Index Reconciled (`reference_assets/amrd_manual_index.jpg`):** Replaced tentative syllabus-only AMRD list with the exact 9 manual experiments (`AMRD-01..09`: Resolved Parts, Polygon Law, Non-Concurrent Equilibrium, Lami's Theorem, Bell Crank Lever, Jib Crane Member Forces, Beam Support Reactions, Coefficient of Friction, Coefficient of Restitution) plus 3 `FEL104` syllabus extensions (`AMRD-10..12`: D-H Kinematics + Resultant/Support Reaction visualizers), totaling **34 practicals (`11 BEEE + 11 AP + 12 AMRD`)**.
+- **Started `Brick 01` (`Phase 0`):** Prepared verified YouTube practical catalog + Four-Token verification script harness.
+
+### Verified
+- `I:\Career\techne\reference_assets\` holds 4 verified unique images (`amrd_manual_index.jpg`, `ap_manual_index.jpg`, `beee_manual_index.jpg`, `physitech_phy8240d_rps.jpg`), all strictly gitignored.
+- Public GitHub repository `Nomad1331/techne` created and initial commits pushed.
 
 ---
 

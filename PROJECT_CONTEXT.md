@@ -1,10 +1,10 @@
-# Project Context & Architecture Bible — Open Virtual Lab *(Working Title)*
+# Project Context & Architecture Bible — Techne (`τέχνη`)
 
-> **Project Home:** `I:\Career\open-virtual-lab` (Standalone open-source repository, **MIT License**)  
+> **Project Home:** `I:\Career\techne` (Standalone open-source repository, **MIT License** · [github.com/Nomad1331/techne](https://github.com/Nomad1331/techne))  
 > **Owner:** Talha Shaikh (`Nomad` / `@nomad1331`) · **Institution Context:** SIES GST (Nerul), B.Tech EXTC (Scheme `R-2024`, Sem I)  
 > **Cold-Start Handoff Mandate:** Any new chat or model resuming this project MUST read [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md), [`ROADMAP.md`](ROADMAP.md), and the latest entries in [`CHANGELOG.md`](CHANGELOG.md) before touching code, and MUST append a timestamped verification entry to [`CHANGELOG.md`](CHANGELOG.md) after every Brick or change.
 >
-> **Naming Note (Pending Talha Pick):** Currently scaffolded as `open-virtual-lab`. Candidate Greek repo names for Talha's final pick before public GitHub creation: **`Tekhne`** (*τέχνη* — embodied craft vs passive theory), **`Pharos`** (*Φάρος* — Lighthouse of Alexandria: optics + guiding ships safely), **`Organon`** (*Ὄργανον* — instrument of real inquiry), **`Daedalus`** (*Δαίδαλος* — mortal master builder of precision mechanisms).
+> **Why `Techne` (`τέχνη`):** Classical Greek distinction between passive book-theory (*episteme*) and **embodied, hands-on craft and practical know-how (*tekhne*)** — learning by wiring, turning knobs, swapping optical lenses, and seeing the physics react live.
 
 ---
 
@@ -28,9 +28,9 @@ Existing university virtual labs (e.g., standard VLab / OLabs click-through appl
 
 ---
 
-## 2. Verified Practicals Inventory (32 Total Across 3 Sem-1 Lab Courses)
+## 2. Verified Practicals Inventory (31 Manual + 3 Syllabus Extensions = 34 Total)
 
-> **Verification Status Key:** `VERIFIED` = read directly from uploaded manual index photo or official SIES R-2024 PDF (`I:\Career\fe_syllabus_2024_25.pdf` / `I:\Career\syllabus\EXTC_FE_SE_Autonomous_R2024.pdf`).
+> **Verification Status Key:** `VERIFIED` = read directly from uploaded manual index photo (`reference_assets/*.jpg`) or official SIES R-2024 PDF (`I:\Career\fe_syllabus_2024_25.pdf` / `I:\Career\syllabus\EXTC_FE_SE_Autonomous_R2024.pdf`).
 
 ### A. BEEE Lab (`FEL102`) — 11 Experiments (`VERIFIED` from `reference_assets/beee_manual_index.jpg`)
 1. `BEEE-01` — Understand basic safety precautions in electrical lab and use of electronic components and measuring instruments. *(23/9/26)*
@@ -58,18 +58,22 @@ Existing university virtual labs (e.g., standard VLab / OLabs click-through appl
 10. `AP-10` — Determination of radius of curvature of a lens using Newton's Ring Experiment *(LO3, 22/10)*.
 11. `AP-11` — Study of Basic Operations of Transmission Electron Microscope (TEM): Imaging and Diffraction for High-Resolution Materials Characterization *(LO6)*.
 
-### C. AMRD Lab (`FEL104`) — 10 Syllabus Experiments (`VERIFIED` from `EXTC_FE_SE_Autonomous_R2024.pdf` pp. 40–41; **Pending Manual Index Photo Check**)
-> **Gap Flag:** Duplicate BEEE photo was uploaded instead of the AMRD manual index page. List below matches official `FEL104` R-2024 syllabus; verify against Talha's actual AMRD lab manual index once uploaded.
-1. `AMRD-01` — Verification of Polygon law of coplanar forces.
-2. `AMRD-02` — Verification of law of Moment using Bell crank lever.
-3. `AMRD-03` — Determination of Support reaction for beam.
-4. `AMRD-04` — Determination of coefficient of friction using Inclined plane.
-5. `AMRD-05` — Verification of Lami's theorem using Jib crane.
-6. `AMRD-06` — Resultant of non-concurrent non-parallel coplanar force system.
-7. `AMRD-07` — Determination of coefficient of restitution for Collision of elastic bodies (Law of conservation of momentum).
-8. `AMRD-08` — Forward and Inverse kinematics Visualization of DH (Denavit-Hartenberg) parameters in RobAnalyzer-style 3D workspace.
-9. `AMRD-09` — Programming / interactive solver exercises on determination of Resultant of Coplanar Force System.
-10. `AMRD-10` — Programming / interactive solver exercises on Support Reactions (Fixed, Hinged, Roller supports).
+### C. AMRD Lab (`FEL104`) — 9 Manual Experiments + 3 Syllabus Extensions (`VERIFIED`)
+*Manual Experiments `AMRD-01..09` read verbatim from `reference_assets/amrd_manual_index.jpg`:*
+1. `AMRD-01` — Verification of the Principle of Resolved Parts of Forces / Verification of conditions of equilibrium of coplanar concurrent force systems.
+2. `AMRD-02` — Verification of law of polygon of concurrent coplanar force system.
+3. `AMRD-03` — Verification of conditions of equilibrium for coplanar non-concurrent non-parallel force system.
+4. `AMRD-04` — Verification of Lami's theorem.
+5. `AMRD-05` — Verification of law of moments with bell crank lever.
+6. `AMRD-06` — Determination of forces in Jib Crane members.
+7. `AMRD-07` — Parallel force system: Finding support reactions of beam.
+8. `AMRD-08` — Determination of coefficient of friction between different surfaces.
+9. `AMRD-09` — *Determination of coefficient of restitution of colliding bodies.
+
+*Official `FEL104` Syllabus Extensions (`EXTC_FE_SE_Autonomous_R2024.pdf` pp. 40–41; included as Phase 5 capstone rigs):*
+10. `AMRD-10` — Forward and Inverse kinematics Visualization of DH (Denavit-Hartenberg) parameters in RobAnalyzer-style 3D workspace.
+11. `AMRD-11` — Interactive solver / programming exercise on determination of Resultant of Coplanar Force System.
+12. `AMRD-12` — Interactive solver / programming exercise on Support Reactions (Fixed, Hinged, Roller supports).
 
 ---
 
@@ -105,7 +109,7 @@ Every electrical/semiconductor bench replicates this exact dual-channel front pa
 
 ### Modular "5 Declarative Benches" Architecture (Not 32 One-Off Apps)
 ```text
-open-virtual-lab/
+techne/
 ├── LICENSE                       # MIT License
 ├── PROJECT_CONTEXT.md            # This architecture & hardware bible
 ├── ROADMAP.md                    # Phase-by-phase, Brick-by-Brick execution plan
@@ -132,9 +136,9 @@ open-virtual-lab/
 
 ## 5. Non-Negotiable Engineering & Schedule Guardrails
 
-1. **Academic Priority Gate (`Dec 12 – Jan 6` ESE Protection):**
-   - Today is **Dec 12, 2026**; Semester 1 ESE runs **Dec 28, 2026 – Jan 6, 2027**.
-   - **Pre-ESE Slice (`Phase 0` + optional `Phase 1` Headless Core `Bricks 02–04`):** Focus on the verified YouTube reference index (directly reinforces practical recall) and optionally the pure headless DC/NR engine (`Bricks 02–04`). **Hard UI/feature build freeze Dec 16 – Jan 6** to protect CGPA (`>= 8.0–9.0+`). Phase 2+ 3D benches and full 32-experiment coverage execute cleanly **post-Jan 6**.
+1. **Execution Cadence & Academic Discipline (`Dec 12 – Jan 6`):**
+   - `Phase 0` (verified YouTube practical index) + `Phase 1` (headless MNA/NR solver) proceed cleanly right now per Talha's explicit quota/sprint authorization (`Dec 12, 2026`), while keeping `I:\Career\notes\` and all ESE study docs untouched.
+   - Maintain atomic brick-by-brick commits and update `CHANGELOG.md` after every verified change so work can pause/resume seamlessly around ESE (`Dec 28 – Jan 6`).
 2. **Four-Token Verification Contract (`PASS`, `FAIL`, `KNOWN-BAD-RED`, `KNOWN-BAD-GREEN`):**
    - Every solver kernel must enforce conservation/domain laws and pass a known-bad sabotage test (e.g., removing a breadboard wire must drop current to `0 A`; shorting PSU terminals must trip CC/fuse without `NaN`; inserting a diode must fail the linear superposition test).
 3. **Zero AI Slop & Honest Claims:**

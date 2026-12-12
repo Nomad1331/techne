@@ -1,9 +1,9 @@
-# Open Virtual Lab — Master Execution Roadmap (Phases & Bricks)
+# Techne (`τέχνη`) — Master Execution Roadmap (Phases & Bricks)
 
-> **Status Legend:** 🔴 Not Started · 🟡 In Progress · 🟢 Completed & Verified · ⏸️ Scheduled / Post-ESE Freeze  
-> **Cold-Start Handoff Rule:** Before executing any Brick, read [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) + the latest [`CHANGELOG.md`](CHANGELOG.md) entry, implement ONLY the next 🔴 Brick + its Four-Token Verification Gate, update its status to 🟢, append to [`CHANGELOG.md`](CHANGELOG.md), and commit cleanly.
+> **Status Legend:** 🔴 Not Started · 🟡 In Progress · 🟢 Completed & Verified · ⏸️ Queued / Post-Core Sprint  
+> **Cold-Start Handoff Rule:** Before executing any Brick, read [`PROJECT_CONTEXT.md`](PROJECT_CONTEXT.md) + the latest [`CHANGELOG.md`](CHANGELOG.md) entry, implement ONLY the next 🔴 Brick + its Four-Token Verification Gate, update its status to 🟢, append to [`CHANGELOG.md`](CHANGELOG.md), and commit/push cleanly.
 >
-> **ESE Academic Guardrail:** Semester 1 ESE runs **Dec 28, 2026 – Jan 6, 2027**. Phase 0 (`Bricks 00–01`: verified YouTube index + AMRD confirmation) and optional headless core (`Phase 1: Bricks 02–04`) reinforce BEEE/AP understanding; **Phase 2+ 3D workbench & full 32-lab expansion are gated `⏸️` to post-Jan 6** unless Talha explicitly overrides after checking ESE study velocity.
+> **Sprint Note (Dec 12, 2026):** `Brick 00B` (repo naming & AMRD manual lock) and `Brick 01` (verified YouTube index for all 34 practicals) execute immediately, followed by `Phase 1` headless physics core. Keep `I:\Career\notes\` untouched.
 
 ---
 
@@ -17,18 +17,18 @@
   * Initialize standalone local `git` repository (`main` branch).
 * **Verification Gate:** All 3 planning docs present, `reference_assets/` ignored by `git status`, zero secrets tracked, blind critic objections logged and resolved.
 
-### [ ] Brick 00B: Confirm AMRD Index & Finalize Greek Project/GitHub Name 🔴
-* **Human Step (Talha):**
-  1. Upload the actual **AMRD (`FEL104`)** manual index photo (since BEEE was uploaded twice) to verify if any titles differ from the 10 official R-2024 syllabus experiments.
-  2. Pick final Greek project/repo name (`Tekhne`, `Pharos`, `Organon`, `Daedalus`, or keep `open-virtual-lab`) and approve creating public GitHub repo under `Nomad1331`.
-* **Verification Gate:** `AMRD-01..10` tagged `VERIFIED` against manual photo; GitHub remote created & initial docs pushed cleanly.
+### [x] Brick 00B: Confirm AMRD Manual Index & Create Public GitHub Repo (`Nomad1331/techne`) 🟢
+* **Completed:**
+  1. Captured `reference_assets/amrd_manual_index.jpg` and reconciled all `9` manual experiments (`AMRD-01..09`) + `3` syllabus extensions (`AMRD-10..12`).
+  2. Renamed project folder to `I:\Career\techne`, selected Greek name **Techne** (*τέχνη*), and created public GitHub repository `Nomad1331/techne` with initial push.
+* **Verification Gate:** `AMRD-01..09` verified against manual photo; `git remote -v` points to `Nomad1331/techne` and initial commit pushed cleanly.
 
-### [ ] Brick 01: Curated & Script-Verified YouTube Practical Video Index (`docs/LAB_VIDEOS.md`) 🔴
-* **Target Files:** `docs/LAB_VIDEOS.md`, `scripts/verify_videos.mjs` (or `.py`), `data/practicals_catalog.json`
+### [ ] Brick 01: Curated & Script-Verified YouTube Practical Video Index (`docs/LAB_VIDEOS.md`) 🟡
+* **Target Files:** `docs/LAB_VIDEOS.md`, `scripts/verify_videos.mjs`, `data/practicals_catalog.json`
 * **Scope:**
-  * Source real Indian engineering / SIES-compatible lab demonstration videos (actual physical apparatus walkthroughs + circuit/reading steps, NOT clickbait theory slides) for every BEEE (`11`), AP (`11`), and AMRD (`10`) practical.
-  * Write a claim-verification script (`verify-claims` pattern with `--self-test` `KNOWN-BAD-RED` on a dead/broken video ID) that fetches live YouTube metadata (`oEmbed`/HTML title, author, playable status) for all 32 entries so **0 hallucinated or dead links** ship.
-* **Verification Gate:** `verify_videos` exits `0` (`32/32` live reachable URLs matching practical topics) AND `--self-test` fails (`KNOWN-BAD-RED`) on a planted fake YouTube ID.
+  * Source real Indian engineering / SIES-compatible lab demonstration videos (actual physical apparatus walkthroughs + circuit/reading steps, NOT clickbait theory slides) for every BEEE (`11`), AP (`11`), and AMRD (`9` manual + `3` syllabus extensions = `12`) practical (`34` total).
+  * Write a Four-Token verification script (`verify-claims` pattern with `--self-test` proving `KNOWN-BAD-RED` on a dead/fake YouTube ID and empty-input rejection) that fetches live YouTube metadata (`oEmbed`/watch HTML title, channel, playable status) for all `34` entries so **0 hallucinated or dead links** ship.
+* **Verification Gate:** `node scripts/verify_videos.mjs --self-test` passes (`PASS` + `KNOWN-BAD-RED`) AND `node scripts/verify_videos.mjs` exits `0` (`34/34` live reachable URLs verified against topic relevance).
 
 ---
 
@@ -135,20 +135,18 @@
 
 ---
 
-## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..10`) ⏸️
-
-> *Note: Exact experiment order/titles will be cross-checked against Talha's AMRD manual index photo in Brick 00B.*
+## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..12`)
 
 ### [ ] Brick 16: Mechanics Statics & Dynamics Kernel (`packages/engine/src/mechanics/*.ts`) 🔴
-* **Scope:** Coplanar force vector solver, moment equilibrium, beam support reactions (`UDL`, `UVL`, `Trapezoidal`, `Point`, `Roller/Hinge/Fixed`), static/kinetic dry friction hysteresis ($\tan\theta > \mu_s$), elastic restitution $e$, and 2-DOF/6-DOF Denavit-Hartenberg homogeneous matrix engine ($T_0^n = \prod A_i$) + IK solver.
-* **Verification Gate:** Unit + `KNOWN-BAD-RED` suite checking $\sum F_x = 0, \sum F_y = 0, \sum M = 0$, $\mu_s$ slip threshold, and D-H forward/inverse round-trip error $< 10^{-6}$.
+* **Scope:** Resolved parts & concurrent equilibrium (`AMRD-01`), polygon closure (`AMRD-02`), non-concurrent resultant & moments (`AMRD-03, 05`), Lami & Jib crane boom/tie forces (`AMRD-04, 06`), beam support reactions (`UDL`, `UVL`, `Trapezoidal`, `Point`, `Roller/Hinge/Fixed`, `AMRD-07`), static/kinetic dry friction hysteresis ($\tan\theta > \mu_s$, `AMRD-08`), elastic restitution $e$ (`AMRD-09`), and 2-DOF/6-DOF D-H homogeneous matrices ($T_0^n = \prod A_i$) + IK (`AMRD-10`).
+* **Verification Gate:** Unit + `KNOWN-BAD-RED` suite checking $\sum F_x = 0, \sum F_y = 0, \sum M = 0$, Jib crane boom compression vs tie tension signs, $\mu_s$ slip threshold, and D-H forward/inverse round-trip error $< 10^{-6}$.
 
-### [ ] Brick 17: Interactive 3D Mechanics Rigs (`AMRD-01..07`) 🔴
-* **Scope:** Force table / Polygon law (`AMRD-01, 06`), Bell crank lever (`AMRD-02`), Load-cell Beam rig (`AMRD-03`), Crankable Inclined Plane (`AMRD-04`), Jib crane Lami rig (`AMRD-05`), Sphere/pendulum collision rig (`AMRD-07`).
-* **Verification Gate:** Removing a weight unbalances center pin / tilts bell crank; cranking incline past $\tan^{-1}(\mu_s)$ initiates real-time acceleration down ramp.
+### [ ] Brick 17: Interactive 3D Mechanics Rigs (`AMRD-01..09`) 🔴
+* **Scope:** Circular force table / resolved parts (`AMRD-01`), polygon force board (`AMRD-02`), non-concurrent moment table (`AMRD-03`), Lami ring rig (`AMRD-04`), Bell crank lever (`AMRD-05`), Jib crane boom+tie spring-balance rig (`AMRD-06`), Load-cell Beam rig (`AMRD-07`), Crankable Inclined Plane (`AMRD-08`), Sphere/pendulum collision rig (`AMRD-09`).
+* **Verification Gate:** Removing a weight unbalances center pin / tilts bell crank; changing Jib crane tie angle alters boom/tie balance readings accurately; cranking incline past $\tan^{-1}(\mu_s)$ initiates real-time acceleration down ramp.
 
-### [ ] Brick 18: 3D D-H Robot Arm Workspace & Code-Driven Vector Sandbox (`AMRD-08..10`) 🔴
-* **Scope:** RobAnalyzer-inspired interactive 3D articulated manipulator displaying live local coordinate frames $(X_i, Y_i, Z_i)$, editable D-H table ($a, \alpha, d, \theta$), FK/IK animation, AND an interactive C/JS expression panel visualizing force/reaction algorithms (`AMRD-09, 10`) live on the 3D beam/vector bench!
+### [ ] Brick 18: 3D D-H Robot Arm Workspace & Code-Driven Vector Sandbox (`AMRD-10..12`) 🔴
+* **Scope:** RobAnalyzer-inspired interactive 3D articulated manipulator displaying live local coordinate frames $(X_i, Y_i, Z_i)$, editable D-H table ($a, \alpha, d, \theta$), FK/IK animation (`AMRD-10`), AND an interactive C/JS expression panel visualizing resultant & beam-reaction algorithms (`AMRD-11, 12`) live on the 3D bench!
 * **Verification Gate:** Modifying any D-H row updates 3D link geometry & end-effector coordinates immediately; invalid joint reach triggers IK workspace boundary warning.
 
 ---
