@@ -34,14 +34,13 @@
 
 ## Phase 1: Workspace Setup & Headless Electrical Physics Engine (`packages/engine`)
 
-### [ ] Brick 02: `npm workspaces` Setup, Vitest Harness, `BreadboardGraph` & `TerminalRegistry` 🔴
-* **Target Files:** `package.json` (`npm workspaces`), `tsconfig.base.json`, `packages/engine/package.json`, `packages/engine/src/circuit/breadboard.ts`, `packages/engine/tests/breadboard.test.ts`
-* **Interfaces Required:**
-  * Full standard 830-tie-point breadboard topology (`A–E | F–J` 5-pin vertical terminal strips × 63 columns + top/bottom split `+/-` horizontal power rails).
-  * Shared `TerminalRegistry`: binds external bench connectors (`PHY 8240D` CH1/CH2 `+/-`, `DMM` `COM/VΩmA/10A` leads, Optical Bench photodiode pins) directly into `BreadboardGraph` nets.
-  * `compileBreadboardNetlist(placements, wires, externalLeads)`: Union-Find net merger mapping pins & jumper endpoints to canonical `NetId`s + dangling-pin / short-rail warnings.
-  * `areTopologiesEquivalent(studentGraph, targetGraph)`: isomorphism check for **Guided Mode** (validates electrical connectivity regardless of which exact valid hole row the user chose!).
-* **Verification Gate:** Vitest passes (`PASS` equivalent circuit built on shifted breadboard columns; `KNOWN-BAD-RED` moving one resistor leg 1 column away breaks equivalence and raises open-loop detection).
+### [x] Brick 02: `npm workspaces` Setup, Vitest Harness, `BreadboardGraph` & `TerminalRegistry` 🟢
+* **Target Files:** `package.json` (`npm workspaces`), `tsconfig.base.json`, `packages/engine/package.json`, `packages/engine/tsconfig.json`, `packages/engine/vitest.config.ts`, `packages/engine/src/circuit/types.ts`, `packages/engine/src/circuit/breadboard.ts`, `packages/engine/tests/breadboard.test.ts`
+* **Interfaces Shipped:**
+  * Full standard 830-tie-point breadboard topology (`A–E | F–J` 5-pin vertical terminal strips × 63 columns + top/bottom continuous or split `+/-` horizontal power rails).
+  * Shared `TerminalRegistry`: binds `PHY8240D:CH1+/CH1-/CH2+/CH2-`, `DMM:COM/VOmA/10A`, and `OPTICS:PD_ANODE/PD_CATHODE` directly into `BreadboardGraph` nets.
+  * `compileBreadboardNetlist(...)` + `areTopologiesEquivalent(...)` with `SHORTED_COMPONENT`, `DANGLING_PIN`, `SUPPLY_RAIL_SHORT`, `DMM_SOCKET_MODE_MISMATCH`, and empty-circuit guards.
+* **Verification Gate:** `npm run typecheck` (`0` errors) and `npm test` (`6/6` tests in `tests/breadboard.test.ts` passed: shifted/mirrored Zener `PASS` + shifted column, reversed Zener polarity, shorted strip, rail short, DMM socket mismatch, invalid coordinate, and empty circuit `KNOWN-BAD-RED`).
 
 ### [ ] Brick 03: DC MNA Solver + Island-Reference & Topology Guards (`mna_dc.ts`) 🔴
 * **Target Files:** `packages/engine/src/circuit/mna_dc.ts`, `packages/engine/tests/mna_dc.test.ts`

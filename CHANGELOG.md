@@ -5,6 +5,22 @@
 
 ---
 
+## [0.2.0] - 2026-12-12 22:10 IST (Brick 02 Complete — npm Workspaces, BreadboardGraph Compiler & TerminalRegistry)
+### Added / Changed
+- **Monorepo Workspace & Pure Headless Engine (`package.json`, `tsconfig.base.json`, `packages/engine/`):** Configured `npm workspaces` (`packages/*`, `apps/*`), TypeScript `5.8.2` strict mode (`0` DOM/Node imports inside `src/`), and Vitest `3.2.7`.
+- **Canonical Circuit Types & Breadboard Compiler (`packages/engine/src/circuit/types.ts`, `packages/engine/src/circuit/breadboard.ts`, `packages/engine/src/index.ts`):**
+  - Implemented `TerminalRegistry` + `createDefaultBenchRegistry()` registering `PHY8240D` CH1/CH2, `DMM` (`COM/VOmA/10A`), and `OPTICS` photodiode terminals.
+  - Implemented 830-tie-point `resolveBreadboardStrip()` (`A–E | F–J` × `63` cols + optional `splitRails`), Union-Find `compileBreadboardNetlist()` with `SHORTED_COMPONENT`, `SUPPLY_RAIL_SHORT`, `DANGLING_PIN`, `DMM_SOCKET_MODE_MISMATCH`, and `EMPTY_CIRCUIT` diagnostics, plus `areTopologiesEquivalent()` polarity-aware graph isomorphism matcher.
+- **Test Suite (`packages/engine/tests/breadboard.test.ts`):** Added 6 unit/known-bad tests covering shifted/mirrored circuit matching, 1-column open-loop breakage, reversed Zener polarity rejection, vertical-strip shorts, supply rail shorts, DMM socket mismatches, split rail bridging, and empty-circuit guards.
+
+### Verified (Post-Final-Edit Observed Outputs)
+- `npm run typecheck` (`tsc --noEmit` in `@techne/engine`) -> `exit 0`.
+- `npm test` (`vitest run`) -> `6 passed (6)` in `470ms` (`tests/breadboard.test.ts`).
+### Next Brick to Execute
+- **`Brick 03` (`Phase 1`):** DC MNA solver (`mna_dc.ts`) with galvanic island auto-referencing, finite DMM shunts, and `PHY 8240D` `CC` foldback / `FUSE_BLOWN` abuse handling.
+
+---
+
 ## [0.1.0] - 2026-12-12 22:06 IST (Brick 01 Complete — 34-Practical Live-Verified Video Index & Four-Token Verifier)
 ### Added / Changed
 - **Canonical Practicals Catalog (`data/practicals_catalog.json`) & Auto-Rendered Doc (`docs/LAB_VIDEOS.md`):** Cataloged all `34` practicals (`11` BEEE `FEL102`, `11` Applied Physics `FEL1011`, `9` AMRD `FEL104` manual + `3` syllabus extensions) with verbatim manual titles, target bench mapping (`breadboard`, `ac_machines`, `optics`, `sensors`, `mechanics`), apparatus specs, and apparatus-focused YouTube demonstration links (including `BEEE-04` companion Norton's Theorem demo `jym3HnLEN1U` -> `35` verified URLs total).
