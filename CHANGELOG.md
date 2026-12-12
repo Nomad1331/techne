@@ -5,6 +5,23 @@
 
 ---
 
+## [0.6.0] - 2026-12-12 22:50 IST (Brick 06 Complete — Interactive Physitech PHY 8240D Dual RPS & DMM Hardware Twins)
+### Added / Changed
+- **Tactile Instrument Panel & Rotary Knob Twins (`apps/web/src/instruments/`):**
+  - Built `RotaryKnob.tsx` (vertical-drag, mouse-wheel, and keyboard arrow-stepped knurled rotary dials) matching dark grey `COARSE` (`1 V`), cream `FINE` (`0.05 V`), and `CURRENT LIMIT` (`0.05–1.50 A`) knobs.
+  - Built `PhysitechPHY8240D.tsx`: dual independent `CH1`/`CH2` channels with green 7-segment LED screens, `VOLTS / AMPS` and `INT / EXT` switches, `POWER` toggle, `CC LIMIT` foldback badge, latched `FUSE BLOWN` + `Reset Fuse` cap, and clickable `-` / `+` binding posts.
+  - Built `DigitalMultimeter.tsx`: LCD readout, rotary range buttons (`OFF`, `V⎓`, `V~`, `μA`, `mA`, `10A`, `Ω`, `->|`), `VΩmA` / `10A` socket switcher with wire-migration & mismatch warning, and latched `Reset Fuse` cap.
+- **3D Hardware Mesh Twins (`apps/web/src/scene/instruments3d.ts`, `BenchViewport.tsx`):**
+  - Built full 3D `PHY 8240D` enclosure with pixel-aligned silkscreen faceplate, dynamic 7-segment `CanvasTexture` displays, glowing `FUSE BLOWN` jewel lamp, rotatable 3D knobs, metallic toggle switches, and banana post terminal anchors.
+  - Built 3D yellow-holstered `DigitalMultimeter` with live LCD `CanvasTexture`, rotating mode dial, and `10A`/`VΩmA`/`COM` sockets.
+  - Added full 3D raycast interaction (`BenchViewport.tsx`): drag 3D knobs directly, flip switches/DMM dial on the bench, or click binding posts to wire circuits.
+### Verification
+- `npm run typecheck` and `npm run build` (`vite build` in `2.23s`) exited `0`.
+- Playwright interactive browser suite (`verify_brick06.mjs`) passed with `0` console/page errors: knob drag (`03.0V` -> `09.3V`), `VOLTS/AMPS` toggle (`0.00A`), shorting `CH1+` to `CH1-` (`CC LIMIT` + `00.0V`), `KNOWN-BAD-RED` DMM `10A` across live `CH1` tripping `FUSE BLOWN`/`FUSE` (never returning fake `5.00 V`), and `Reset Fuse` recovery.
+- Visually inspected `brick06_psu.png` & `brick06_bench.png`: confirmed faceplate silkscreen alignment across `CH1`/`CH2` and adjusted `overview` camera framing (`[-0.05, 10.6, 15.2]`) so left/right instruments fit without cropping.
+
+---
+
 ## [0.5.0] - 2026-12-12 22:46 IST (Brick 05 Complete — Workbench Shell, Typed Three.js Scene & Live Engine Binding)
 ### Added / Changed
 - **Workbench Application Shell (`apps/web`):**

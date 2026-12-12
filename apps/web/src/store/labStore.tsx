@@ -314,7 +314,20 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateDmm = (patch: Partial<DmmConfig>) => {
-    setDmm((prev) => ({ ...prev, ...patch }));
+    setDmm((prev) => {
+      if (patch.socket && patch.socket !== prev.socket) {
+        const oldTerm = prev.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA';
+        const newTerm = patch.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA';
+        setWires((curr) =>
+          curr.map((w) => ({
+            ...w,
+            from: w.from === oldTerm ? newTerm : w.from,
+            to: w.to === oldTerm ? newTerm : w.to,
+          })),
+        );
+      }
+      return { ...prev, ...patch };
+    });
   };
 
   const resetDmmFuse = () => {

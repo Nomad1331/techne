@@ -66,7 +66,7 @@
 * **Design Rules:** Clean engineering-lab aesthetic (no generic cyberpunk gradients or walls of text), split layout (`3D Interactive Bench` | `Live 2D Schematic + Observation Table & Plotter`), crisp Orbit/Focus camera presets (`Bench Overview`, `Breadboard Close-up`, `Power Supply Panel`, `Optical Rail`).
 * **Verification Gate:** `npm run build` clean; Playwright loads app at `1440x900` & `1024x768` with `0` console/WebGL errors and responsive non-overlapping panels.
 
-### [ ] Brick 06: Interactive **Physitech `PHY 8240D`** Dual RPS & **DMM** Instrument Twins 🔴
+### [x] Brick 06: Interactive **Physitech `PHY 8240D`** Dual RPS & **DMM** Instrument Twins 🟢
 * **Target Files:** `apps/web/src/instruments/PhysitechPHY8240D.tsx`, `apps/web/src/instruments/DigitalMultimeter.tsx`, `apps/web/src/instruments/RotaryKnob.tsx`
 * **Exact Hardware Controls (Matched to `reference_assets/physitech_phy8240d_rps.jpg`):**
   * Left & Right independent channels registered in `TerminalRegistry`, `POWER` toggle, `VOLTS / AMPS` display toggle switch, `INT / EXT` toggle, draggable rotary **`COARSE`** (`1 V`) + **`FINE`** (`0.05 V`) voltage knobs, **`CURRENT LIMIT`** knob with live `CC` foldback & **`FUSE BLOWN`** red lamp + resettable fuse cap, and `-`/`+` banana posts.
