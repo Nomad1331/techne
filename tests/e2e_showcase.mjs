@@ -604,6 +604,114 @@ async function run() {
       await page.screenshot({ path: `${SHOT_DIR}/v7_ap09_planck.png` });
     }
 
+    // ── 16. AP-02 Pt100 Oil Bath, Wheatstone Bridge & Lead-Resistance Fault ──
+    await page.getByTestId('experiment-select').selectOption('AP-02');
+    await page.waitForSelector('[data-testid="panel-sensor-pt100"]');
+    await page.waitForTimeout(200);
+    if ((await page.locator('[data-testid="panel-psu"]').count()) !== 0) {
+      throw new Error('DC PSU panel must stay hidden on AP-02 sensor bench');
+    }
+
+    await page.getByTestId('pt100-temp-slider').fill('50');
+    await page.getByTestId('pt100-record-trial').click();
+    await page.getByTestId('pt100-temp-slider').fill('100');
+    await page.getByTestId('pt100-auto-null-btn').click();
+    await page.waitForTimeout(100);
+    const ptRead = await page.getByTestId('pt100-r-readout').innerText();
+    const ptNull = await page.getByTestId('pt100-bridge-badge').innerText();
+    if (!ptRead.includes('138.50') && !ptRead.includes('138.51')) {
+      throw new Error(`Expected AP-02 100C resistance ~138.506 ohm, got "${ptRead}"`);
+    }
+    if (!ptNull.includes('NULL BALANCED')) {
+      throw new Error(`Expected Wheatstone null balance at 100C, got "${ptNull}"`);
+    }
+    await page.getByTestId('pt100-record-trial').click();
+    const ptRegText = await page.getByTestId('pt100-regression').innerText();
+    if (!ptRegText.includes('α = 0.0038') || !ptRegText.includes('R² = 1.000')) {
+      throw new Error(`Expected Pt100 OLS alpha ~0.0038x, got "${ptRegText}"`);
+    }
+
+    // Trigger KNOWN-BAD-RED 2-wire uncompensated lead fault (+1.5 ohm) -> unbalanced + error temp > 103.5 C
+    await page.getByTestId('pt100-wire-toggle').click();
+    await page.waitForTimeout(100);
+    const ptFaultBadge = await page.getByTestId('pt100-bridge-badge').innerText();
+    const ptFaultT = parseMeasurement(await page.getByTestId('pt100-recovered-t').innerText()).val;
+    if (ptFaultBadge.includes('NULL') || !(ptFaultT > 103.5)) {
+      throw new Error(`Expected 2-wire lead fault to unbalance bridge & read >103.5C, got "${ptFaultBadge}", T=${ptFaultT}`);
+    }
+    await page.getByTestId('pt100-wire-toggle').click();
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v8_ap02_pt100.png` });
+    }
+
+    // ── 17. AP-05 Hall Effect Crystal Polarity & Magnetic Field Reversal ──
+    await page.getByTestId('experiment-select').selectOption('AP-05');
+    await page.waitForSelector('[data-testid="panel-sensor-hall"]');
+    await page.waitForTimeout(200);
+
+    const vhPosMatch = (await page.getByTestId('hall-vh-readout').innerText()).match(/([+-][\d.]+)\s*mV/);
+    const vhPos = vhPosMatch ? Number(vhPosMatch[1]) : 0;
+    await page.getByTestId('hall-polarity-btn').click();
+    await page.waitForTimeout(100);
+    const vhRevMatch = (await page.getByTestId('hall-vh-readout').innerText()).match(/([+-][\d.]+)\s*mV/);
+    const vhRev = vhRevMatch ? Number(vhRevMatch[1]) : 0;
+    if (!(vhPos > 5) || Math.abs(vhRev + vhPos) > 0.05) {
+      throw new Error(`Expected Hall magnet polarity flip to negate V_H (${vhPos} -> ${vhRev} mV)`);
+    }
+    await page.getByTestId('hall-polarity-btn').click();
+    await page.getByTestId('hall-sample-ge_n').click();
+    await page.getByTestId('hall-icoil-slider').fill('2.0');
+    await page.getByTestId('hall-record-trial').click();
+    await page.getByTestId('hall-icoil-slider').fill('4.0');
+    await page.getByTestId('hall-record-trial').click();
+    const hallRegText = await page.getByTestId('hall-regression').innerText();
+    if (!hallRegText.includes('(n-type)')) {
+      throw new Error(`Expected Hall regression to infer n-type on Ge n-type sample, got "${hallRegText}"`);
+    }
+    // Switching to InAs wafer must isolate its own empty trial set rather than reusing Ge n-type trials
+    await page.getByTestId('hall-sample-inas_n').click();
+    await page.waitForTimeout(100);
+    if ((await page.locator('[data-testid="hall-regression"]').count()) !== 0) {
+      throw new Error('Hall regression must isolate per crystal sample and stay empty on newly selected InAs wafer');
+    }
+    await page.getByTestId('hall-sample-ge_n').click();
+    await page.waitForTimeout(100);
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v8_ap05_hall.png` });
+    }
+
+    // ── 18. AP-06 Ultrasonic TOF Distance Meter & Specular Echo Loss ─────
+    await page.getByTestId('experiment-select').selectOption('AP-06');
+    await page.waitForSelector('[data-testid="panel-sensor-ultrasonic"]');
+    await page.waitForTimeout(200);
+
+    await page.getByTestId('ultra-record-trial').click();
+    // Clicking capture twice at the same distance must deduplicate instead of producing c=0.00 m/s
+    await page.getByTestId('ultra-record-trial').click();
+    if ((await page.locator('[data-testid="ultra-regression"]').count()) !== 0) {
+      throw new Error('Ultrasonic regression must deduplicate identical distance captures');
+    }
+    await page.getByTestId('ultra-dist-slider').fill('90');
+    await page.waitForTimeout(120);
+    await page.getByTestId('ultra-record-trial').click();
+    const ultraRegText = await page.getByTestId('ultra-regression').innerText();
+    const cMatch = ultraRegText.match(/c = ([\d.]+) m\/s/);
+    const recoveredC = cMatch ? Number(cMatch[1]) : 0;
+    if (!(recoveredC > 342 && recoveredC < 345)) {
+      throw new Error(`Expected Ultrasonic OLS c ~343.2 m/s, got "${ultraRegText}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v8_ap06_ultrasonic.png` });
+    }
+    // KNOWN-BAD-RED: tilt reflector plate 40 deg -> lose specular echo & disable trial capture
+    await page.getByTestId('ultra-angle-slider').fill('40');
+    await page.waitForTimeout(100);
+    const echoLostBadge = await page.getByTestId('ultra-echo-badge').innerText();
+    const echoBtnDisabled = await page.getByTestId('ultra-record-trial').isDisabled();
+    if (!echoLostBadge.includes('LOST') || !echoBtnDisabled) {
+      throw new Error(`Expected 40 deg tilt to lose echo & disable capture, got "${echoLostBadge}" disabled=${echoBtnDisabled}`);
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -627,6 +735,9 @@ async function run() {
           ap10: { newtonRMm, shrinkRatio, vernierMisreadRejected: true },
           ap03_04: { diffText, silicaNaText },
           ap09: { planckErr },
+          ap02_pt100: { ptNull, ptFaultT },
+          ap05_hall: { vhPos, vhRev, hallRegText },
+          ap06_ultrasonic: { recoveredC, echoLostBadge },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

@@ -5,6 +5,25 @@
 
 ---
 
+## [0.14.0] - 2026-12-13 12:08 IST (Brick 14 Complete — AP-02 Pt100 RTD, AP-05 Hall Effect & AP-06 Ultrasonic Distance Meter)
+### Added / Changed
+- **Sensors & Solid-State Physics Kernel (`packages/engine/src/sensors/solid_state.ts`, `index.ts`, `tests/sensors.test.ts`):**
+  - Built `AP-02` IEC 60751 Callendar-Van Dusen Pt100 solver (`pt100ResistanceOhms`, sub-zero Newton-Raphson & inverse quadratic `recoverPt100TempC` matching `< 0.05 Ω`, Wheatstone bridge null differential `solvePt100` with 2-wire uncompensated lead fault `+1.5 Ω`, and OLS `regressPt100Alpha`).
+  - Built `AP-05` Hall Effect solver (`HALL_SAMPLES` for `ge_p`, `ge_n`, `inas_n`; `solveHallEffect` with odd-symmetric electromagnet saturation $f(-I) = -f(I)$, Lorentzian Gaussmeter fringe rolloff, sign flip under coil reversal or crystal swap; OLS `regressHallCoefficient`).
+  - Built `AP-06` Ultrasonic Time-of-Flight solver (`airSpeedOfSoundMs`, `solveUltrasonic` with specular reflector tilt & near-field blind-zone models, Nyquist-safe `generateUltrasonicScope` `1400`-sample TX/RX envelope generator, and `regressUltrasonicSpeed`) with finite/`NaN` guards across all entrypoints.
+- **Dedicated 3D Sensor Benches & Strict Isolation (`SensorBench.ts`, `packages/benches/src/ap/sensors.ts`, `types.ts`, `index.ts`, `instruments3d.ts`, `BenchViewport.tsx`):**
+  - Built `SensorLabBench3D` rendering strictly isolated apparatus per lab: `AP-02` (glowing heated oil bath, rotating magnetic stirrer bar, rising mercury thermometer, Pt100 sheath, Wheatstone bridge OLED & clickable stirrer/3-wire toggles), `AP-05` (U-core electromagnet with polarity-flipping N/S LEDs, sliding crystal probe wand & Gaussmeter/mV OLED), and `AP-06` (stamped millimeter track, TX/RX piezo horns, sliding & tilting reflector trolley, wavefront rings & unobstructed OLED timer console).
+  - Kept unused DC, AC, and optical hardware hidden and guarded raycasts with `getInteractiveTargets()` ancestor visibility checks.
+- **Sensor Controls, Echo Oscilloscope & 2D Twins (`Pt100Panel.tsx`, `HallEffectPanel.tsx`, `UltrasonicPanel.tsx`, `SchematicSync.tsx`, `ObservationDeck.tsx`, `labStore.tsx`, `App.tsx`):**
+  - Built `<Pt100Panel />`, `<HallEffectPanel />`, and `<UltrasonicPanel />` (live 40 kHz Echo Scope + OLS regressions) plus synchronized Wheatstone diamond bridge, Lorentz Hall probe, and acoustic TOF 2D twins.
+  - Resolved every read-only `pro` Verifier finding pre-push: partitioned Hall trials per `sampleId` so crystal thickness $t$ never cross-contaminates, added zero-field & `-0.0 A` polarity guards, upgraded echo trace to `1400` Nyquist-safe samples with non-clipping `360 mV` scale & duplicate distance deduplication, gated top-deck `recordObservation()` by `u.echoDetected`, anchored `ObservationDeck` `maxY` at `0` for all-negative data, added `NaN`/sub-zero Pt100 tests, skipped empty ELK runs on sensor/optics benches, and moved `AP-06` 3D OLED out from behind the TX pedestal.
+### Verification
+- `npm test`: `@techne/engine` `8` files / `39/39` passed (`989ms`, incl. 3 expanded test suites in `sensors.test.ts`); `@techne/web` `wireRouter.test.ts` `4/4` passed (`608ms`).
+- `npm run typecheck`, `npm run build` (`10.51s`), `npm run build:offline` (`11.36s`, `3,221.34 kB` `dist-offline/index.html`), and `npm run verify:docs` (`DOC PARITY OK`): all exited `0`.
+- `npm run verify:e2e`: passed across all 20 modes (`ok: true`, `0` console/page errors; `AP-02` `138.505 Ω` null balanced & `103.96 °C` 2-wire fault; `AP-05` `±13.75 mV` polarity reversal, per-sample isolation & `n = 2.00e+21 m⁻³ (n-type)`; `AP-06` `c = 343.21 m/s`, duplicate capture dedup & `40°` `SPECULAR ECHO LOST`); inspected `v8_ap02_pt100.png`, `v8_ap05_hall.png`, and `v8_ap06_ultrasonic.png`.
+
+---
+
 ## [0.13.0] - 2026-12-13 08:40 IST (Brick 13 Complete — AP-01 Wedge Film, AP-03 Laser Diffraction, AP-04 Optical Fibre NA, AP-09 Planck Photocell & AP-10 Newton's Rings)
 ### Added / Changed
 - **Pure Optics Physics Kernel (`packages/engine/src/optics/interference.ts`, `index.ts`, `tests/optics.test.ts`):**

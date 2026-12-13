@@ -8,12 +8,15 @@ import {
   solveBridgeCrossCheck,
   solveDCMachine,
   solveDiffractionGrating,
+  solveHallEffect,
   solveNonlinearDC,
   solveOpticalFibreNA,
   solvePlanckPhotocell,
+  solvePt100,
   solveThreePhaseSystem,
   solveTransformerBench,
   solveTransient,
+  solveUltrasonic,
   sweepSeriesRLC,
   type ACPhasorSolution,
   type BridgeCrossCheckResult,
@@ -42,6 +45,7 @@ import {
   type ExperimentId,
   type ExperimentSpec,
   type FgenConfig,
+  type HallEffectConfig,
   type LabMode,
   type OpticalConfig,
   type OpticsLaserConfig,
@@ -49,8 +53,10 @@ import {
   type OpticsPlanckConfig,
   type PsuChannelConfig,
   type PsuConfig,
+  type Pt100Config,
   type ThreePhaseConfig,
   type TransformerConfig,
+  type UltrasonicConfig,
   type WavelengthFilterId,
 } from '../data/experiments.js';
 import type { CameraPresetId } from '../scene/SceneController.js';
@@ -109,6 +115,9 @@ export interface LabContextValue {
   microscope: OpticsMicroscopeConfig;
   laser: OpticsLaserConfig;
   planck: OpticsPlanckConfig;
+  pt100: Pt100Config;
+  hall: HallEffectConfig;
+  ultrasonic: UltrasonicConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -148,6 +157,9 @@ export interface LabContextValue {
   updateMicroscope: (patch: Partial<OpticsMicroscopeConfig>) => void;
   updateLaser: (patch: Partial<OpticsLaserConfig>) => void;
   updatePlanck: (patch: Partial<OpticsPlanckConfig>) => void;
+  updatePt100: (patch: Partial<Pt100Config>) => void;
+  updateHall: (patch: Partial<HallEffectConfig>) => void;
+  updateUltrasonic: (patch: Partial<UltrasonicConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -291,6 +303,15 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [planck, setPlanck] = useState<OpticsPlanckConfig>(() =>
     structuredClone(initialSpec.initialPlanck),
   );
+  const [pt100, setPt100] = useState<Pt100Config>(() =>
+    structuredClone(initialSpec.initialPt100),
+  );
+  const [hall, setHall] = useState<HallEffectConfig>(() =>
+    structuredClone(initialSpec.initialHall),
+  );
+  const [ultrasonic, setUltrasonic] = useState<UltrasonicConfig>(() =>
+    structuredClone(initialSpec.initialUltrasonic),
+  );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
@@ -315,7 +336,10 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.benchType === 'dc_machine' ||
       spec.benchType === 'optics_microscope' ||
       spec.benchType === 'optics_laser' ||
-      spec.benchType === 'optics_planck'
+      spec.benchType === 'optics_planck' ||
+      spec.benchType === 'sensor_pt100' ||
+      spec.benchType === 'sensor_hall' ||
+      spec.benchType === 'sensor_ultrasonic'
     ) {
       const emptyNetlist = compileBreadboardNetlist({ components: [], wires: [] }, benchRegistry);
       const solution: NonlinearDCSolution = {
@@ -516,7 +540,10 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     if (
       spec.benchType === 'optics_microscope' ||
       spec.benchType === 'optics_laser' ||
-      spec.benchType === 'optics_planck'
+      spec.benchType === 'optics_planck' ||
+      spec.benchType === 'sensor_pt100' ||
+      spec.benchType === 'sensor_hall' ||
+      spec.benchType === 'sensor_ultrasonic'
     ) {
       return true;
     }
@@ -552,6 +579,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setMicroscope(structuredClone(nextSpec.initialMicroscope));
     setLaser(structuredClone(nextSpec.initialLaser));
     setPlanck(structuredClone(nextSpec.initialPlanck));
+    setPt100(structuredClone(nextSpec.initialPt100));
+    setHall(structuredClone(nextSpec.initialHall));
+    setUltrasonic(structuredClone(nextSpec.initialUltrasonic));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -678,6 +708,18 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updatePlanck = (patch: Partial<OpticsPlanckConfig>) => {
     setPlanck((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updatePt100 = (patch: Partial<Pt100Config>) => {
+    setPt100((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateHall = (patch: Partial<HallEffectConfig>) => {
+    setHall((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateUltrasonic = (patch: Partial<UltrasonicConfig>) => {
+    setUltrasonic((prev) => ({ ...prev, ...patch }));
   };
 
   const installFilterLens = (filterId: WavelengthFilterId) => {
@@ -892,6 +934,51 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       });
       return;
     }
+    if (spec.benchType === 'sensor_pt100') {
+      const s = solvePt100({
+        bathTempC: pt100.bathTempC,
+        twoWireLeadOhms: pt100.twoWireFault ? 1.5 : 0,
+        bridgeBalanceOhms: pt100.bridgeBalanceOhms,
+      });
+      recordTrial({
+        psuCh1V: Number(pt100.bathTempC.toFixed(1)),
+        dmmValue: Number(s.measuredResistanceOhms.toFixed(3)),
+        dmmUnit: 'Ω',
+        wavelengthLabel: pt100.twoWireFault ? '2-Wire Lead' : '3-Wire Comp',
+      });
+      return;
+    }
+    if (spec.benchType === 'sensor_hall') {
+      const h = solveHallEffect({
+        sampleId: hall.sampleId,
+        coilCurrentA: hall.coilCurrentA,
+        sampleCurrentMa: hall.sampleCurrentMa,
+        probeOffsetMm: hall.probeOffsetMm,
+      });
+      recordTrial({
+        psuCh1V: Number(h.effectiveFieldGauss.toFixed(0)),
+        dmmValue: Number(h.hallVoltageMv.toFixed(3)),
+        dmmUnit: 'mV',
+        wavelengthLabel: `${h.sample.carrierType} (${hall.coilCurrentA.toFixed(1)}A)`,
+      });
+      return;
+    }
+    if (spec.benchType === 'sensor_ultrasonic') {
+      const u = solveUltrasonic({
+        reflectorCm: ultrasonic.reflectorCm,
+        ambientTempC: ultrasonic.ambientTempC,
+        carrierKhz: ultrasonic.carrierKhz,
+        reflectorAngleDeg: ultrasonic.reflectorAngleDeg,
+      });
+      if (!u.echoDetected) return;
+      recordTrial({
+        psuCh1V: Number(u.tofUs.toFixed(1)),
+        dmmValue: Number((2 * ultrasonic.reflectorCm).toFixed(1)),
+        dmmUnit: 'cm',
+        wavelengthLabel: `d=${ultrasonic.reflectorCm.toFixed(1)}cm · ${ultrasonic.ambientTempC}°C`,
+      });
+      return;
+    }
     const reading = solved.dmmReading;
     const val = reading?.value ?? 0;
     const unit = reading?.unit ?? 'V';
@@ -972,6 +1059,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     microscope,
     laser,
     planck,
+    pt100,
+    hall,
+    ultrasonic,
     components,
     wires,
     selectedHole,
@@ -1009,6 +1099,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updateMicroscope,
     updateLaser,
     updatePlanck,
+    updatePt100,
+    updateHall,
+    updateUltrasonic,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

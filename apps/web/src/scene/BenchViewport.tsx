@@ -6,6 +6,7 @@ import { ACPowerBench3D, type AcBenchPickAction } from '../benches/ACPowerBench.
 import { BreadboardBench3D } from '../benches/BreadboardBench.js';
 import { MachinesBench3D, type MachinesPickAction } from '../benches/MachinesBench.js';
 import { OpticsLabBench3D, type Optics2PickAction } from '../benches/OpticsBench2.js';
+import { SensorLabBench3D, type SensorPickAction } from '../benches/SensorBench.js';
 import { OpticalBench3D, type OpticalPickAction } from '../benches/OpticalBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
 import {
@@ -29,6 +30,7 @@ export function BenchViewport() {
   const acBenchRef = useRef<ACPowerBench3D | null>(null);
   const machinesRef = useRef<MachinesBench3D | null>(null);
   const optics2Ref = useRef<OpticsLabBench3D | null>(null);
+  const sensorsRef = useRef<SensorLabBench3D | null>(null);
   const harnessRef = useRef<WireHarness3D | null>(null);
 
   const lab = useLab();
@@ -55,7 +57,10 @@ export function BenchViewport() {
         ? ['overview', 'breadboard', 'psu', 'dmm']
         : spec.benchType === 'optics_microscope' ||
             spec.benchType === 'optics_laser' ||
-            spec.benchType === 'optics_planck'
+            spec.benchType === 'optics_planck' ||
+            spec.benchType === 'sensor_pt100' ||
+            spec.benchType === 'sensor_hall' ||
+            spec.benchType === 'sensor_ultrasonic'
           ? ['overview']
           : ['overview', 'ac_bench'];
 
@@ -90,6 +95,10 @@ export function BenchViewport() {
     optics2Ref.current = optics2_3d;
     controller.benchRoot.add(optics2_3d.group);
 
+    const sensors3d = new SensorLabBench3D();
+    sensorsRef.current = sensors3d;
+    controller.benchRoot.add(sensors3d.group);
+
     const harness = new WireHarness3D();
     harnessRef.current = harness;
     controller.benchRoot.add(harness.group);
@@ -104,12 +113,16 @@ export function BenchViewport() {
       ac3d.setBenchMode(bType);
       machines3d.setBenchMode(bType);
       optics2_3d.setBenchMode(bType);
+      sensors3d.setBenchMode(bType);
       hw3d.setStageLayout(bType, Boolean(curr.spec.hasFgenCro));
 
       if (isOptics) opt3d.sync(curr.optics);
       else if (bType === 'optics_microscope') optics2_3d.syncMicroscope(curr.microscope);
       else if (bType === 'optics_laser') optics2_3d.syncLaser(curr.laser);
       else if (bType === 'optics_planck') optics2_3d.syncPlanck(curr.planck);
+      else if (bType === 'sensor_pt100') sensors3d.syncPt100(curr.pt100);
+      else if (bType === 'sensor_hall') sensors3d.syncHall(curr.hall);
+      else if (bType === 'sensor_ultrasonic') sensors3d.syncUltrasonic(curr.ultrasonic);
       controller.scene.updateMatrixWorld(true);
 
       hw3d.sync(
@@ -231,6 +244,18 @@ export function BenchViewport() {
           const o2Hits = raycaster.intersectObjects(optics2_3d.getInteractiveTargets(), true);
           if (o2Hits.length > 0) {
             const label = (o2Hits[0].object.userData.hoverLabel as string | undefined) ?? null;
+            if (label !== lastHoverLabel) {
+              lastHoverLabel = label;
+              labRef.current.setHoveredId(label);
+            }
+            return 'pointer';
+          }
+        }
+
+        if (sensors3d.group.visible) {
+          const sHits = raycaster.intersectObjects(sensors3d.getInteractiveTargets(), true);
+          if (sHits.length > 0) {
+            const label = (sHits[0].object.userData.hoverLabel as string | undefined) ?? null;
             if (label !== lastHoverLabel) {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
@@ -397,6 +422,40 @@ export function BenchViewport() {
                 const order = [405, 470, 525, 590, 635, 850];
                 const idx = order.indexOf(curr.planck.wavelengthNm);
                 curr.updatePlanck({ wavelengthNm: order[(idx + 1) % order.length] });
+                return true;
+              }
+            }
+          }
+        }
+
+        if (sensors3d.group.visible) {
+          const sHits = raycaster.intersectObjects(sensors3d.getInteractiveTargets(), true);
+          if (sHits.length > 0) {
+            const act = sHits[0].object.userData.sensorAction as SensorPickAction | undefined;
+            if (act) {
+              if (act.kind === 'pt100-stirrer-toggle') {
+                curr.updatePt100({ stirrerOn: !curr.pt100.stirrerOn });
+                return true;
+              }
+              if (act.kind === 'pt100-wire-toggle') {
+                curr.updatePt100({ twoWireFault: !curr.pt100.twoWireFault });
+                return true;
+              }
+              if (act.kind === 'hall-polarity-flip') {
+                const flipped = Number((-curr.hall.coilCurrentA).toFixed(1));
+                curr.updateHall({ coilCurrentA: Object.is(flipped, -0) ? 0 : flipped });
+                return true;
+              }
+              if (act.kind === 'hall-sample-cycle') {
+                const order = ['ge_p', 'ge_n', 'inas_n'] as const;
+                const next = order[(order.indexOf(curr.hall.sampleId) + 1) % order.length];
+                curr.updateHall({ sampleId: next });
+                return true;
+              }
+              if (act.kind === 'ultra-tilt-toggle') {
+                curr.updateUltrasonic({
+                  reflectorAngleDeg: curr.ultrasonic.reflectorAngleDeg === 0 ? 35 : 0,
+                });
                 return true;
               }
             }
@@ -579,6 +638,7 @@ export function BenchViewport() {
 
       onUpdate: (dt) => {
         machines3d.update(dt);
+        sensors3d.update(dt);
       },
     });
 
@@ -590,12 +650,14 @@ export function BenchViewport() {
       ac3d.dispose();
       machines3d.dispose();
       optics2_3d.dispose();
+      sensors3d.dispose();
       instrumentsRef.current = null;
       opticsRef.current = null;
       breadboardRef.current = null;
       acBenchRef.current = null;
       machinesRef.current = null;
       optics2Ref.current = null;
+      sensorsRef.current = null;
       harnessRef.current = null;
       controller.dispose();
       controllerRef.current = null;
@@ -620,10 +682,14 @@ export function BenchViewport() {
     ac3d.setBenchMode(bType);
     machines3d.setBenchMode(bType);
     optics2Ref.current?.setBenchMode(bType);
+    sensorsRef.current?.setBenchMode(bType);
     hw3d.setStageLayout(bType, Boolean(spec.hasFgenCro));
     if (bType === 'optics_microscope') optics2Ref.current?.syncMicroscope(lab.microscope);
     else if (bType === 'optics_laser') optics2Ref.current?.syncLaser(lab.laser);
     else if (bType === 'optics_planck') optics2Ref.current?.syncPlanck(lab.planck);
+    else if (bType === 'sensor_pt100') sensorsRef.current?.syncPt100(lab.pt100);
+    else if (bType === 'sensor_hall') sensorsRef.current?.syncHall(lab.hall);
+    else if (bType === 'sensor_ultrasonic') sensorsRef.current?.syncUltrasonic(lab.ultrasonic);
 
     if (isOptics) opt3d.sync(lab.optics);
     controller.scene.updateMatrixWorld(true);
@@ -685,6 +751,9 @@ export function BenchViewport() {
     lab.microscope,
     lab.laser,
     lab.planck,
+    lab.pt100,
+    lab.hall,
+    lab.ultrasonic,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -721,7 +790,13 @@ export function BenchViewport() {
                   : `Fibre L=${lab.laser.fibreScreenMm}mm`
                 : spec.benchType === 'optics_planck'
                   ? `Photocell ${lab.planck.wavelengthNm}nm · V=${lab.planck.retardingVoltsV.toFixed(2)}V`
-                  : solved.dmmReading
+                  : spec.benchType === 'sensor_pt100'
+                    ? `Pt100 Bath ${lab.pt100.bathTempC.toFixed(1)}°C`
+                    : spec.benchType === 'sensor_hall'
+                      ? `Hall ${lab.hall.sampleId} · I_c=${lab.hall.coilCurrentA.toFixed(1)}A`
+                      : spec.benchType === 'sensor_ultrasonic'
+                        ? `Ultrasonic d=${lab.ultrasonic.reflectorCm.toFixed(1)}cm`
+                        : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'DMM: FUSE BLOWN'
                 : `DMM: ${solved.dmmReading.value.toFixed(2)} ${solved.dmmReading.unit}`

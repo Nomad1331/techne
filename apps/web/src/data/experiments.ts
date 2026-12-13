@@ -1,7 +1,10 @@
 import {
   AP_01_WEDGE_FILM,
+  AP_02_PT100,
   AP_03_LASER_DIFFRACTION,
   AP_04_OPTICAL_FIBRE,
+  AP_05_HALL,
+  AP_06_ULTRASONIC,
   AP_07_PHOTODIODE,
   AP_09_PLANCK_PHOTOCELL,
   AP_10_NEWTONS_RINGS,
@@ -18,13 +21,16 @@ import {
   BEEE_11_CROSSCHECK,
   type AcRlcPresetConfig,
   type DcMachinePresetConfig,
+  type HallEffectPresetConfig,
   type OpticsLaserPresetConfig,
   type OpticsMicroscopePresetConfig,
   type OpticsPlanckPresetConfig,
   type PracticalBenchId,
   type PracticalBenchPreset,
+  type Pt100PresetConfig,
   type ThreePhasePresetConfig,
   type TransformerPresetConfig,
+  type UltrasonicPresetConfig,
 } from '@techne/benches';
 import type {
   CircuitComponent,
@@ -98,6 +104,9 @@ export type DcMachineConfig = DcMachinePresetConfig;
 export type OpticsMicroscopeConfig = OpticsMicroscopePresetConfig;
 export type OpticsLaserConfig = OpticsLaserPresetConfig;
 export type OpticsPlanckConfig = OpticsPlanckPresetConfig;
+export type Pt100Config = Pt100PresetConfig;
+export type HallEffectConfig = HallEffectPresetConfig;
+export type UltrasonicConfig = UltrasonicPresetConfig;
 
 export function makeTransformerWires(mode: TransformerConfig['mode']): JumperWire[] {
   const wires: JumperWire[] = [
@@ -173,6 +182,9 @@ export interface ExperimentSpec {
     | 'optics_microscope'
     | 'optics_laser'
     | 'optics_planck'
+    | 'sensor_pt100'
+    | 'sensor_hall'
+    | 'sensor_ultrasonic'
     | 'breadboard'
     | 'ac_rlc'
     | 'three_phase'
@@ -193,6 +205,9 @@ export interface ExperimentSpec {
   initialMicroscope: OpticsMicroscopeConfig;
   initialLaser: OpticsLaserConfig;
   initialPlanck: OpticsPlanckConfig;
+  initialPt100: Pt100Config;
+  initialHall: HallEffectConfig;
+  initialUltrasonic: UltrasonicConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -297,6 +312,28 @@ const DEFAULT_PLANCK: OpticsPlanckConfig = {
   intensityMwCm2: 18,
 };
 
+const DEFAULT_PT100: Pt100Config = {
+  bathTempC: 25,
+  bridgeBalanceOhms: 109.73,
+  twoWireFault: false,
+  stirrerOn: true,
+  heaterPowerPct: 0,
+};
+
+const DEFAULT_HALL: HallEffectConfig = {
+  sampleId: 'ge_p',
+  coilCurrentA: 3.0,
+  sampleCurrentMa: 5.0,
+  probeOffsetMm: 0,
+};
+
+const DEFAULT_ULTRASONIC: UltrasonicConfig = {
+  reflectorCm: 45,
+  ambientTempC: 20,
+  carrierKhz: 40,
+  reflectorAngleDeg: 0,
+};
+
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
   return {
@@ -312,6 +349,9 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     initialMicroscope: preset.initialMicroscope ?? DEFAULT_MICROSCOPE,
     initialLaser: preset.initialLaser ?? DEFAULT_LASER,
     initialPlanck: preset.initialPlanck ?? DEFAULT_PLANCK,
+    initialPt100: preset.initialPt100 ?? DEFAULT_PT100,
+    initialHall: preset.initialHall ?? DEFAULT_HALL,
+    initialUltrasonic: preset.initialUltrasonic ?? DEFAULT_ULTRASONIC,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -339,8 +379,11 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
 
 export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'AP-01': fromPreset(AP_01_WEDGE_FILM),
+  'AP-02': fromPreset(AP_02_PT100),
   'AP-03': fromPreset(AP_03_LASER_DIFFRACTION),
   'AP-04': fromPreset(AP_04_OPTICAL_FIBRE),
+  'AP-05': fromPreset(AP_05_HALL),
+  'AP-06': fromPreset(AP_06_ULTRASONIC),
   'AP-07': fromPreset(AP_07_PHOTODIODE),
   'AP-09': fromPreset(AP_09_PLANCK_PHOTOCELL),
   'AP-10': fromPreset(AP_10_NEWTONS_RINGS),
@@ -373,6 +416,9 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     initialMicroscope: DEFAULT_MICROSCOPE,
     initialLaser: DEFAULT_LASER,
     initialPlanck: DEFAULT_PLANCK,
+    initialPt100: DEFAULT_PT100,
+    initialHall: DEFAULT_HALL,
+    initialUltrasonic: DEFAULT_ULTRASONIC,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -419,8 +465,11 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
 
 export const EXPERIMENT_ORDER: ExperimentId[] = [
   'AP-01',
+  'AP-02',
   'AP-03',
   'AP-04',
+  'AP-05',
+  'AP-06',
   'AP-07',
   'AP-09',
   'AP-10',

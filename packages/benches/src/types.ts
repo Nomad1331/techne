@@ -2,8 +2,11 @@ import type { CircuitComponent, DmmMode, JumperWire, TerminalRef } from '@techne
 
 export type PracticalBenchId =
   | 'AP-01'
+  | 'AP-02'
   | 'AP-03'
   | 'AP-04'
+  | 'AP-05'
+  | 'AP-06'
   | 'AP-07'
   | 'AP-09'
   | 'AP-10'
@@ -44,6 +47,28 @@ export interface OpticsPlanckPresetConfig {
   wavelengthNm: number;
   retardingVoltsV: number;
   intensityMwCm2: number;
+}
+
+export interface Pt100PresetConfig {
+  bathTempC: number;
+  bridgeBalanceOhms: number;
+  twoWireFault: boolean;
+  stirrerOn: boolean;
+  heaterPowerPct: number;
+}
+
+export interface HallEffectPresetConfig {
+  sampleId: 'ge_p' | 'ge_n' | 'inas_n';
+  coilCurrentA: number;
+  sampleCurrentMa: number;
+  probeOffsetMm: number;
+}
+
+export interface UltrasonicPresetConfig {
+  reflectorCm: number;
+  ambientTempC: number;
+  carrierKhz: number;
+  reflectorAngleDeg: number;
 }
 
 export interface TransformerPresetConfig {
@@ -95,6 +120,9 @@ export interface PracticalBenchPreset {
     | 'optics_microscope'
     | 'optics_laser'
     | 'optics_planck'
+    | 'sensor_pt100'
+    | 'sensor_hall'
+    | 'sensor_ultrasonic'
     | 'breadboard'
     | 'ac_rlc'
     | 'three_phase'
@@ -122,6 +150,9 @@ export interface PracticalBenchPreset {
   initialMicroscope?: OpticsMicroscopePresetConfig;
   initialLaser?: OpticsLaserPresetConfig;
   initialPlanck?: OpticsPlanckPresetConfig;
+  initialPt100?: Pt100PresetConfig;
+  initialHall?: HallEffectPresetConfig;
+  initialUltrasonic?: UltrasonicPresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;

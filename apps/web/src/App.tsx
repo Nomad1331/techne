@@ -13,6 +13,9 @@ import { DcMachineBenchPanel } from './instruments/DcMachineBenchPanel.js';
 import { LaserFibrePanel } from './instruments/LaserFibrePanel.js';
 import { OpticsMicroscopePanel } from './instruments/OpticsMicroscopePanel.js';
 import { PlanckPhotocellPanel } from './instruments/PlanckPhotocellPanel.js';
+import { HallEffectPanel } from './instruments/HallEffectPanel.js';
+import { Pt100Panel } from './instruments/Pt100Panel.js';
+import { UltrasonicPanel } from './instruments/UltrasonicPanel.js';
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
 import { ResistorCodeLab } from './instruments/ResistorCodeLab.js';
@@ -60,6 +63,9 @@ function WorkbenchInner() {
     microscope,
     laser,
     planck,
+    pt100,
+    hall,
+    ultrasonic,
     resetCount,
     guidedProgress,
     topologyMatchesTarget,
@@ -98,7 +104,13 @@ function WorkbenchInner() {
                   : `L=${laser.fibreScreenMm} mm`
                 : spec.benchType === 'optics_planck'
                   ? `Vs=${planck.retardingVoltsV.toFixed(2)} V`
-                  : solved.dmmReading
+                  : spec.benchType === 'sensor_pt100'
+                    ? `T=${pt100.bathTempC.toFixed(1)} °C`
+                    : spec.benchType === 'sensor_hall'
+                      ? `I_coil=${hall.coilCurrentA.toFixed(1)} A`
+                      : spec.benchType === 'sensor_ultrasonic'
+                        ? `d=${ultrasonic.reflectorCm.toFixed(1)} cm`
+                        : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'FUSE BLOWN'
                 : solved.dmmReading.mode === 'OFF'
@@ -121,7 +133,13 @@ function WorkbenchInner() {
                 ? `${laser.wavelengthNm}nm ${laser.mode}`
                 : spec.benchType === 'optics_planck'
                   ? `Photocell ${planck.wavelengthNm}nm`
-                  : !psu.ch1.powerOn
+                  : spec.benchType === 'sensor_pt100'
+                    ? `Pt100 Bath ${pt100.bathTempC.toFixed(1)}°C`
+                    : spec.benchType === 'sensor_hall'
+                      ? `Hall ${hall.sampleId} (${hall.coilCurrentA.toFixed(1)}A)`
+                      : spec.benchType === 'sensor_ultrasonic'
+                        ? `Ultrasonic ${ultrasonic.reflectorCm.toFixed(0)}cm`
+                        : !psu.ch1.powerOn
           ? 'CH1 OFF'
           : solved.ch1State?.fuseBlown
             ? 'CH1 FUSE!'
@@ -263,7 +281,13 @@ function WorkbenchInner() {
                               ? `Laser ${laser.mode} · ${laser.wavelengthNm}nm`
                               : spec.benchType === 'optics_planck'
                                 ? `Photocell · ${planck.wavelengthNm}nm`
-                                : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
+                                : spec.benchType === 'sensor_pt100'
+                                  ? `Pt100 RTD · ${pt100.twoWireFault ? '2-Wire Lead' : '3-Wire Comp'}`
+                                  : spec.benchType === 'sensor_hall'
+                                    ? `Hall Probe · ${hall.sampleId}`
+                                    : spec.benchType === 'sensor_ultrasonic'
+                                      ? `Ultrasonic · ${ultrasonic.carrierKhz}kHz`
+                                      : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
                 </span>
               </div>
 
@@ -546,6 +570,12 @@ function WorkbenchInner() {
 
                   {spec.benchType === 'optics_planck' && <PlanckPhotocellPanel key={`${experimentId}-${resetCount}`} />}
 
+                  {spec.benchType === 'sensor_pt100' && <Pt100Panel key={`${experimentId}-${resetCount}`} />}
+
+                  {spec.benchType === 'sensor_hall' && <HallEffectPanel key={`${experimentId}-${resetCount}`} />}
+
+                  {spec.benchType === 'sensor_ultrasonic' && <UltrasonicPanel key={`${experimentId}-${resetCount}`} />}
+
                   {spec.hasCrossCheck && <CrossCheckPanel />}
 
                   {spec.hasFgenCro && <SignalScopeRack />}
@@ -647,7 +677,9 @@ function WorkbenchInner() {
                       : 'DC MACHINE SOLVED'
                     : spec.benchType.startsWith('optics_')
                       ? 'OPTICS SOLVED'
-                      : solved.solution.converged
+                      : spec.benchType.startsWith('sensor_')
+                        ? 'SENSORS SOLVED'
+                        : solved.solution.converged
                       ? 'MNA CONVERGED'
                       : 'SOLVER FAILED'}
           </span>
@@ -685,6 +717,21 @@ function WorkbenchInner() {
             <>
               <span>Filter: {planck.wavelengthNm} nm</span>
               <span>V_stop={planck.retardingVoltsV.toFixed(2)} V</span>
+            </>
+          ) : spec.benchType === 'sensor_pt100' ? (
+            <>
+              <span>Bath: {pt100.bathTempC.toFixed(1)} °C</span>
+              <span>R_bal={pt100.bridgeBalanceOhms.toFixed(2)} Ω</span>
+            </>
+          ) : spec.benchType === 'sensor_hall' ? (
+            <>
+              <span>Sample: {hall.sampleId}</span>
+              <span>I_coil={hall.coilCurrentA.toFixed(1)} A</span>
+            </>
+          ) : spec.benchType === 'sensor_ultrasonic' ? (
+            <>
+              <span>Dist: {ultrasonic.reflectorCm.toFixed(1)} cm</span>
+              <span>T={ultrasonic.ambientTempC} °C</span>
             </>
           ) : (
             <>

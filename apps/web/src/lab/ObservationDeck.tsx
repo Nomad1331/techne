@@ -25,7 +25,8 @@ function PlotChart({
   const minX = xs.length ? Math.min(...xs) : 0;
   const maxX = xs.length ? Math.max(...xs, minX + 1) : 10;
   const minY = ys.length ? Math.min(0, ...ys) : 0;
-  const maxY = ys.length ? Math.max(...ys, minY + 1) : 10;
+  const rawMaxY = ys.length ? Math.max(0, ...ys) : 10;
+  const maxY = rawMaxY - minY < 1e-6 ? minY + 1 : rawMaxY;
 
   const mapX = (x: number) =>
     padL + ((x - minX) / Math.max(1e-6, maxX - minX)) * (W - padL - padR);
@@ -160,6 +161,7 @@ export function ObservationDeck() {
                   : spec.benchType === 'optics_planck'
                     ? 'Freq (10¹⁴Hz)'
                     : spec.benchType.startsWith('optics_') ||
+                        spec.benchType.startsWith('sensor_') ||
                         spec.benchType === 'three_phase' ||
                         spec.benchType === 'transformer' ||
                         spec.benchType === 'dc_machine'
@@ -171,7 +173,9 @@ export function ObservationDeck() {
               )}
               <th style={{ padding: '4px 6px' }}>Reading</th>
               {spec.variableLoadId && <th style={{ padding: '4px 6px' }}>RL / PL</th>}
-              {spec.benchType.startsWith('optics') && <th style={{ padding: '4px 6px' }}>Condition</th>}
+              {(spec.benchType.startsWith('optics') || spec.benchType.startsWith('sensor_')) && (
+                <th style={{ padding: '4px 6px' }}>Condition</th>
+              )}
             </tr>
           </thead>
           <tbody>
@@ -181,7 +185,7 @@ export function ObservationDeck() {
                 <td style={{ padding: '4px 6px' }}>
                   {spec.benchType === 'ac_rlc'
                     ? `${r.frequencyHz ?? 0}Hz`
-                    : spec.benchType.startsWith('optics_')
+                    : spec.benchType.startsWith('optics_') || spec.benchType.startsWith('sensor_')
                       ? r.psuCh1V.toFixed(2)
                       : `${r.psuCh1V.toFixed(2)}V`}
                 </td>
@@ -196,7 +200,7 @@ export function ObservationDeck() {
                     {r.loadOhms ?? '--'}Ω / {r.loadPowerMw?.toFixed(2) ?? '--'}mW
                   </td>
                 )}
-                {spec.benchType.startsWith('optics') && (
+                {(spec.benchType.startsWith('optics') || spec.benchType.startsWith('sensor_')) && (
                   <td style={{ padding: '4px 6px' }}>{r.wavelengthLabel}</td>
                 )}
               </tr>

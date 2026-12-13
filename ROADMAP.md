@@ -124,7 +124,7 @@
   * `AP-03` Laser Diffraction Grating ($d\sin\theta = n\lambda$), `AP-04` Optical Fibre NA (movable screen distance $L$, vernier spot diameter), `AP-09` Planck's Constant Photocell (swappable color filters + reverse stopping-potential null detector).
 * **Verification Gate:** Newton's rings regression slope matches $4\lambda R$ within `0.1%`; switching air -> liquid shrinks ring diameters by $1/\sqrt{\mu}$; `KNOWN-BAD-RED` misreading MSR/VSR fails trial verification.
 
-### [ ] Brick 14: Sensors & Solid-State Bench (`AP-02` Pt100, `AP-05` Hall Effect, `AP-06` Ultrasonic Meter) 🔴
+### [x] Brick 14: Sensors & Solid-State Bench (`AP-02` Pt100, `AP-05` Hall Effect, `AP-06` Ultrasonic Meter) 🟢
 * **Target Files:** `packages/engine/src/sensors/*.ts`, `apps/web/src/benches/SensorBench.ts`
 * **Scope:** Pt100 oil bath + stirrer/heater knob + Wheatstone/DMM calibration; Hall probe sliding between electromagnet pole pieces (`Gaussmeter` + `Ge p-type/n-type` polarity flip); Ultrasonic transducer aimed at draggable reflector trolley along millimeter track with live echo scope.
 * **Verification Gate:** Callendar-Van Dusen curve accuracy `< 0.05 Ω`; flipping electromagnet current reverses $V_H$ sign (`KNOWN-BAD-RED` sign assertion).

@@ -3,9 +3,12 @@ import ELK, { type ElkExtendedEdge } from 'elkjs/lib/elk.bundled.js';
 import {
   OPTICAL_MEDIA,
   solveDiffractionGrating,
+  solveHallEffect,
   solveNewtonsRings,
   solveOpticalFibreNA,
   solvePlanckPhotocell,
+  solvePt100,
+  solveUltrasonic,
   solveWedgeFilm,
   type CircuitComponent,
   type NetId,
@@ -267,6 +270,9 @@ export function SchematicSync() {
     microscope,
     laser,
     planck,
+    pt100,
+    hall,
+    ultrasonic,
   } = useLab();
   const [elkNodes, setElkNodes] = useState<NodeLayout[] | null>(null);
   const [elkEdges, setElkEdges] = useState<RoutedEdge[] | null>(null);
@@ -344,6 +350,8 @@ export function SchematicSync() {
   useEffect(() => {
     if (
       useDeclarative ||
+      spec.benchType.startsWith('optics_') ||
+      spec.benchType.startsWith('sensor_') ||
       spec.benchType === 'ac_rlc' ||
       spec.benchType === 'three_phase' ||
       spec.benchType === 'transformer' ||
@@ -828,6 +836,128 @@ export function SchematicSync() {
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
           <span>Vacuum Photocell Retarding Circuit</span>
           <span>hν - φ₀ = eV_s</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'sensor_pt100') {
+    const res = solvePt100({
+      bathTempC: pt100.bathTempC,
+      twoWireLeadOhms: pt100.twoWireFault ? 1.5 : 0,
+      bridgeBalanceOhms: pt100.bridgeBalanceOhms,
+    });
+    const needleAngle = Math.max(-36, Math.min(36, res.bridgeVoltageMv * 0.45));
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Wheatstone Bridge Diamond: Top (215,28), Left (115,84), Bottom (215,140), Right (315,84) */}
+          <polygon points="215,28 315,84 215,140 115,84" fill="none" stroke="#38bdf8" strokeWidth={1.8} />
+          <line x1={115} y1={84} x2={315} y2={84} stroke={res.isBridgeBalanced ? '#22e56b' : '#f59e0b'} strokeWidth={1.6} strokeDasharray="3 2" />
+          <circle cx={215} cy={84} r={16} fill="#0f141c" stroke={res.isBridgeBalanced ? '#22e56b' : '#f59e0b'} strokeWidth={2} />
+          <line
+            x1={215}
+            y1={84}
+            x2={215 + Math.sin((needleAngle * Math.PI) / 180) * 12}
+            y2={84 - Math.cos((needleAngle * Math.PI) / 180) * 12}
+            stroke={res.isBridgeBalanced ? '#22e56b' : '#fbbf24'}
+            strokeWidth={2.2}
+          />
+          <text x={152} y={50} textAnchor="end" fill="#94a3b8" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">R1=100Ω</text>
+          <text x={280} y={50} fill="#94a3b8" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">R2=100Ω</text>
+          <text x={152} y={122} textAnchor="end" fill="#fbbf24" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            Pt100={res.measuredResistanceOhms.toFixed(2)}Ω
+          </text>
+          <text x={280} y={122} fill="#38bdf8" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            R_bal={pt100.bridgeBalanceOhms.toFixed(2)}Ω
+          </text>
+          <text x={215} y={168} textAnchor="middle" fill={res.isBridgeBalanced ? '#22e56b' : '#cbd5e1'} fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            T={pt100.bathTempC.toFixed(1)}°C · ΔV={res.bridgeVoltageMv.toFixed(2)}mV · {pt100.twoWireFault ? '2-Wire Lead Error' : '3-Wire Compensated'}
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>Pt100 Callendar-Van Dusen Bridge</span>
+          <span>{res.isBridgeBalanced ? 'NULL BALANCED' : 'UNBALANCED'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'sensor_hall') {
+    const res = solveHallEffect({
+      sampleId: hall.sampleId,
+      coilCurrentA: hall.coilCurrentA,
+      sampleCurrentMa: hall.sampleCurrentMa,
+      probeOffsetMm: hall.probeOffsetMm,
+    });
+    const posPole = hall.coilCurrentA >= 0;
+    const vhCol = res.hallVoltageMv >= 0 ? '#22e56b' : '#f59e0b';
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Top & Bottom Pole Labels */}
+          <rect x={140} y={16} width={150} height={20} rx={3} fill="#1e293b" stroke={posPole ? '#ef4444' : '#38bdf8'} strokeWidth={1.6} />
+          <text x={215} y={30} textAnchor="middle" fill={posPole ? '#fca5a5' : '#7dd3fc'} fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            {posPole ? 'N POLE (+B Down)' : 'S POLE (-B Up)'}
+          </text>
+          {/* Ge Hall Slab */}
+          <rect x={125} y={62} width={180} height={46} rx={3} fill="#0f172a" stroke={vhCol} strokeWidth={2} />
+          <text x={215} y={89} textAnchor="middle" fill={vhCol} fontSize={10.5} fontWeight="700" fontFamily="IBM Plex Mono, monospace">
+            {res.sample.label} · {res.sample.carrierType}
+          </text>
+          {/* Crystal Current I_x */}
+          <line x1={65} y1={85} x2={125} y2={85} stroke="#38bdf8" strokeWidth={2} />
+          <line x1={305} y1={85} x2={365} y2={85} stroke="#38bdf8" strokeWidth={2} />
+          <text x={85} y={76} textAnchor="middle" fill="#38bdf8" fontSize={9} fontFamily="IBM Plex Mono, monospace">Ix={hall.sampleCurrentMa.toFixed(1)}mA</text>
+          {/* Transverse Hall Voltage Tap +V_H */}
+          <polyline points="215,62 215,44 345,44 345,126 215,126 215,108" fill="none" stroke={vhCol} strokeWidth={1.7} />
+          <rect x={312} y={70} width={66} height={24} rx={3} fill="#0f141c" stroke={vhCol} strokeWidth={1.6} />
+          <text x={345} y={86} textAnchor="middle" fill={vhCol} fontSize={9.5} fontWeight="700" fontFamily="IBM Plex Mono, monospace">
+            {res.hallVoltageMv >= 0 ? '+' : ''}{res.hallVoltageMv.toFixed(1)}mV
+          </text>
+          <text x={215} y={168} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            B={res.effectiveFieldGauss.toFixed(0)}G · Offset={hall.probeOffsetMm}mm · V_H = R_H·I_x·B/t
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>Lorentz Force Hall Probe</span>
+          <span>Sign: {res.dominantCarrierSign}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'sensor_ultrasonic') {
+    const res = solveUltrasonic({
+      reflectorCm: ultrasonic.reflectorCm,
+      ambientTempC: ultrasonic.ambientTempC,
+      carrierKhz: ultrasonic.carrierKhz,
+      reflectorAngleDeg: ultrasonic.reflectorAngleDeg,
+    });
+    const trolleyX = 110 + ((ultrasonic.reflectorCm - 2) / 198) * 250;
+    const tiltRad = (ultrasonic.reflectorAngleDeg * Math.PI) / 180;
+    const dx = Math.sin(tiltRad) * 26;
+    const dy = Math.cos(tiltRad) * 26;
+    const waveCol = res.echoDetected ? '#3fe4ff' : '#f97316';
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          <rect x={34} y={64} width={44} height={42} rx={3} fill="#0f172a" stroke="#38bdf8" strokeWidth={1.8} />
+          <text x={56} y={89} textAnchor="middle" fill="#38bdf8" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">TX/RX</text>
+          {/* Millimeter Ruler Baseline */}
+          <line x1={78} y1={134} x2={382} y2={134} stroke="#475569" strokeWidth={2.5} />
+          {/* Acoustic Beams */}
+          <line x1={78} y1={76} x2={trolleyX} y2={85} stroke={waveCol} strokeWidth={1.8} strokeDasharray="5 3" />
+          <line x1={trolleyX} y1={85} x2={78} y2={95} stroke={res.echoDetected ? '#22e56b' : '#f87171'} strokeWidth={1.5} strokeDasharray="3 3" opacity={res.echoDetected ? 0.9 : 0.35} />
+          {/* Tilted Reflector Plate */}
+          <line x1={trolleyX - dx} y1={85 - dy} x2={trolleyX + dx} y2={85 + dy} stroke="#fbbf24" strokeWidth={4} />
+          <text x={215} y={168} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            d={ultrasonic.reflectorCm.toFixed(1)}cm · TOF={res.tofUs.toFixed(0)}μs · c({ultrasonic.ambientTempC}°C)={res.speedOfSoundMs.toFixed(1)}m/s
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>40 kHz Acoustic Time-of-Flight</span>
+          <span>{res.echoDetected ? 'ECHO LOCKED' : 'ECHO LOST'}</span>
         </div>
       </div>
     );

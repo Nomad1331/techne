@@ -7,6 +7,7 @@ export {
   AP_09_PLANCK_PHOTOCELL,
   AP_10_NEWTONS_RINGS,
 } from './ap/practicals.js';
+export { AP_02_PT100, AP_05_HALL, AP_06_ULTRASONIC } from './ap/sensors.js';
 export {
   BEEE_01_SAFETY_INSTRUMENTS,
   BEEE_02_SUPERPOSITION,
