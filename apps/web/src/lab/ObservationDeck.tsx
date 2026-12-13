@@ -99,6 +99,7 @@ export function ObservationDeck() {
   const plotPoints = observations.map((row) => {
     let x = row.psuCh1V;
     if (spec.plotSpec.xKey === 'loadOhms') x = row.loadOhms ?? 0;
+    else if (spec.plotSpec.xKey === 'frequencyHz') x = row.frequencyHz ?? 0;
     else if (spec.plotSpec.xKey === 'wavelengthNm') {
       const m = WAVELENGTH_FILTERS.find((f) => f.label === row.wavelengthLabel);
       x = typeof m?.wavelengthNm === 'number' ? m.wavelengthNm : 0;
@@ -149,9 +150,13 @@ export function ObservationDeck() {
           <thead>
             <tr style={{ color: 'var(--ink-mute)', textAlign: 'left', borderBottom: '1px solid var(--rule)' }}>
               <th style={{ padding: '4px 6px' }}>#</th>
-              <th style={{ padding: '4px 6px' }}>V_CH1</th>
-              <th style={{ padding: '4px 6px' }}>V_CH2</th>
-              <th style={{ padding: '4px 6px' }}>DMM</th>
+              <th style={{ padding: '4px 6px' }}>
+                {spec.benchType === 'ac_rlc' ? 'Freq (Hz)' : spec.benchType === 'three_phase' ? 'V_L' : 'V_CH1'}
+              </th>
+              {spec.benchType !== 'ac_rlc' && spec.benchType !== 'three_phase' && (
+                <th style={{ padding: '4px 6px' }}>V_CH2</th>
+              )}
+              <th style={{ padding: '4px 6px' }}>Reading</th>
               {spec.variableLoadId && <th style={{ padding: '4px 6px' }}>RL / PL</th>}
               {spec.benchType === 'optics' && <th style={{ padding: '4px 6px' }}>Filter</th>}
             </tr>
@@ -160,8 +165,12 @@ export function ObservationDeck() {
             {observations.map((r, i) => (
               <tr key={r.id} style={{ borderBottom: '1px solid var(--rule-soft)' }}>
                 <td style={{ padding: '4px 6px' }}>{i + 1}</td>
-                <td style={{ padding: '4px 6px' }}>{r.psuCh1V.toFixed(2)}V</td>
-                <td style={{ padding: '4px 6px' }}>{r.psuCh2V.toFixed(2)}V</td>
+                <td style={{ padding: '4px 6px' }}>
+                  {spec.benchType === 'ac_rlc' ? `${r.frequencyHz ?? 0}Hz` : `${r.psuCh1V.toFixed(2)}V`}
+                </td>
+                {spec.benchType !== 'ac_rlc' && spec.benchType !== 'three_phase' && (
+                  <td style={{ padding: '4px 6px' }}>{r.psuCh2V.toFixed(2)}V</td>
+                )}
                 <td style={{ padding: '4px 6px', color: 'var(--trace)' }}>
                   {r.dmmValue.toFixed(2)} {r.dmmUnit}
                 </td>

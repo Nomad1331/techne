@@ -286,6 +286,86 @@ async function run() {
       await page.screenshot({ path: `${SHOT_DIR}/v4_beee10_clipping.png` });
     }
 
+    // ── 8. BEEE-05 Series RLC Resonance + Unused Equipment Isolation ───────
+    await page.getByTestId('experiment-select').selectOption('BEEE-05');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-ac-rlc"]');
+    await page.waitForTimeout(300);
+
+    // Unused breadboard & DC PSU presets must stay cleanly hidden on AC RLC bench
+    if ((await page.locator('[data-testid="cam-psu"]').count()) !== 0) {
+      throw new Error('BEEE-05 AC bench must hide unused PHY 8240D DC PSU preset');
+    }
+    if ((await page.locator('[data-testid="component-fab-btn"]').count()) !== 0) {
+      throw new Error('BEEE-05 AC bench must hide breadboard Component FAB');
+    }
+
+    const rlcOffRes = parseMeasurement(await page.getByTestId('rlc-current-ma').innerText());
+    await page.getByTestId('rlc-tune-res-btn').click();
+    await page.waitForTimeout(200);
+    const rlcResMa = parseMeasurement(await page.getByTestId('rlc-current-ma').innerText());
+    const rlcPhaseText = await page.getByTestId('rlc-phase-deg').innerText();
+    const rlcPhaseDeg = parseMeasurement(rlcPhaseText).val;
+    const rlcBadge = await page.getByTestId('rlc-resonance-badge').innerText();
+
+    if (!(rlcResMa.val > 490 && rlcResMa.val < 510 && rlcResMa.val > rlcOffRes.val * 3)) {
+      throw new Error(`Expected BEEE-05 resonance ~500mA >> offRes (${rlcOffRes.val}mA), got ${rlcResMa.val}mA`);
+    }
+    if (Math.abs(rlcPhaseDeg) > 1.0 || !rlcBadge.includes('RESONANCE LOCK')) {
+      throw new Error(`Expected phase ~0 deg & RESONANCE LOCK, got ${rlcPhaseText} / ${rlcBadge}`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v5_beee05_rlc.png` });
+    }
+    // Check high f_r boundary (5 mH + 0.22 uF -> 4799 Hz <= 6000 Hz ceiling)
+    await page.getByTestId('rlc-l-select').selectOption('0.005');
+    await page.getByTestId('rlc-c-select').selectOption('2.2e-7');
+    await page.getByTestId('rlc-tune-res-btn').click();
+    await page.waitForTimeout(150);
+    const highFrBadge = await page.getByTestId('rlc-resonance-badge').innerText();
+    if (!highFrBadge.includes('RESONANCE LOCK')) {
+      throw new Error(`Expected 4799 Hz high f_r lock cleanly inside 6000Hz range, got "${highFrBadge}"`);
+    }
+
+    // ── 9. BEEE-06 3-Phase Star / Delta + Open-Line Neutral Asymmetry ──────
+    await page.getByTestId('experiment-select').selectOption('BEEE-06');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-three-phase"]');
+    await page.waitForTimeout(300);
+
+    const starV = Number((await page.getByTestId('3p-ratio-v').innerText()).trim());
+    const starI = Number((await page.getByTestId('3p-ratio-i').innerText()).trim());
+    const starIn0 = parseMeasurement(await page.getByTestId('3p-in-a').innerText()).val;
+    if (Math.abs(starV - Math.sqrt(3)) > 0.005 || Math.abs(starI - 1) > 0.005 || starIn0 > 0.01) {
+      throw new Error(`Expected balanced Star VL/Vph=1.732, IL/Iph=1.000, In=0, got ${starV}, ${starI}, ${starIn0}`);
+    }
+
+    // Open Line R breaker (KNOWN-BAD-RED fault) -> I_R drops to 0 and Neutral current rises!
+    await page.getByTestId('3p-breaker-R').click();
+    await page.waitForTimeout(200);
+    const faultIr = parseMeasurement(await page.getByTestId('3p-ir-a').innerText()).val;
+    const faultIn = parseMeasurement(await page.getByTestId('3p-in-a').innerText()).val;
+    if (faultIr > 0.01 || faultIn < 2.0) {
+      throw new Error(`Expected Line R open to drop I_R=0 and raise I_N>2A, got I_R=${faultIr}, I_N=${faultIn}`);
+    }
+    await page.getByTestId('3p-breaker-R').click();
+    await page.waitForTimeout(150);
+
+    // Switch to Delta (Δ) -> V_L/V_ph = 1.000, I_L/I_ph = 1.732, Neutral breaker hidden
+    await page.getByTestId('3p-mode-delta').click();
+    await page.waitForTimeout(250);
+    if ((await page.locator('[data-testid="3p-breaker-N"]').count()) !== 0) {
+      throw new Error('Delta mode must hide Star neutral N breaker');
+    }
+    const deltaV = Number((await page.getByTestId('3p-ratio-v').innerText()).trim());
+    const deltaI = Number((await page.getByTestId('3p-ratio-i').innerText()).trim());
+    if (Math.abs(deltaV - 1) > 0.005 || Math.abs(deltaI - Math.sqrt(3)) > 0.005) {
+      throw new Error(`Expected balanced Delta VL/Vph=1.000, IL/Iph=1.732, got ${deltaV}, ${deltaI}`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v5_beee06_3phase.png` });
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -299,6 +379,8 @@ async function run() {
           beee02: { bothMa: b02Both.val, ch1OnlyMa: b02Ch1Only.val, ch2OnlyMa: b02Ch2Only.val, hvLed, openWireMa: b02Open.val },
           beee03: { loadedV: b03Loaded.val, vthV: b03Vth.val },
           beee04: { powersMw: mptPowersMw },
+          beee05: { offResMa: rlcOffRes.val, resMa: rlcResMa.val, phaseDeg: rlcPhaseDeg, badge: rlcBadge },
+          beee06: { starV, starI, starIn0, faultIr, faultIn, deltaV, deltaI },
           beee09RegV: b09Reg.val,
           beee10: { vcqDcV: b10DcQ.val, gainLinear, linearBadge: badgeLinear, clipBadge: badgeClip },
           freestylePlaced3DPart: inspText.trim(),

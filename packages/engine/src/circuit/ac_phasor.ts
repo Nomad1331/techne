@@ -84,6 +84,7 @@ export interface ACPhasorSolution {
   frequencyHz: number;
   omegaRadS: number;
   nodeVoltages: Record<NetId, ComplexPhasor>;
+  terminalVoltages: Record<TerminalRef, ComplexPhasor>;
   branchCurrents: Record<string, ComplexPhasor>;
   branchPowers: Record<string, BranchACPower>;
   totalActivePowerAbsorbedW: number;
@@ -462,6 +463,7 @@ export function solveACPhasor(input: ACPhasorInput): ACPhasorSolution {
       frequencyHz: input.frequencyHz,
       omegaRadS: omega,
       nodeVoltages: {},
+      terminalVoltages: {},
       branchCurrents: {},
       branchPowers: {},
       totalActivePowerAbsorbedW: 0,
@@ -477,13 +479,16 @@ export function solveACPhasor(input: ACPhasorInput): ACPhasorSolution {
   };
 
   const nodeVoltages: Record<NetId, ComplexPhasor> = {};
+  const terminalVoltages: Record<TerminalRef, ComplexPhasor> = {};
   for (const net of allNets) {
     if (!net.startsWith('__xfrm_')) nodeVoltages[net] = toPhasor(getV(net));
   }
   for (const [pin, net] of pinNetMap.entries()) {
+    const vPhasor = toPhasor(getV(net));
+    terminalVoltages[pin] = vPhasor;
     // Also expose resolved voltage by friendly pin name if NET: prefix
     if (pin.startsWith('NET:')) {
-      nodeVoltages[pin] = toPhasor(getV(net));
+      nodeVoltages[pin] = vPhasor;
     }
   }
 
@@ -586,6 +591,7 @@ export function solveACPhasor(input: ACPhasorInput): ACPhasorSolution {
     frequencyHz: input.frequencyHz,
     omegaRadS: omega,
     nodeVoltages,
+    terminalVoltages,
     branchCurrents,
     branchPowers,
     totalActivePowerAbsorbedW: sumAbsP,
@@ -678,6 +684,8 @@ export interface ThreePhaseSystemInput {
   neutralConnected?: boolean;
   /** Optional open-line wire fault flags breaking 3-phase circuit continuity. */
   openLines?: { R?: boolean; Y?: boolean; B?: boolean; N?: boolean };
+  /** Optional physical bench wires over 3P:R_SUP..3P:N_SUP and 3P:Z1_A..3P:Z3_B. */
+  wires?: JumperWire[];
 }
 
 export interface ThreePhaseResult {
@@ -700,6 +708,8 @@ export interface ThreePhaseResult {
   lineToPhaseCurrentRatio: number;
   totalActivePowerW: number;
   totalReactivePowerVar: number;
+  wattmeter1W: number;
+  wattmeter2W: number;
 }
 
 /**
@@ -707,8 +717,14 @@ export interface ThreePhaseResult {
  * (including asymmetric open-line & floating-neutral fault behavior).
  */
 export function solveThreePhaseSystem(input: ThreePhaseSystemInput): ThreePhaseResult {
-  const omega = 2 * Math.PI * input.frequencyHz;
+  const omega = 2 * Math.PI * Math.max(1e-6, input.frequencyHz);
   const vPhaseSrc = input.lineVoltageRmsV / Math.sqrt(3);
+  const useWires = Boolean(input.wires);
+
+  const supR = useWires ? '3P:R_SUP' : 'NET:R_L';
+  const supY = useWires ? '3P:Y_SUP' : 'NET:Y_L';
+  const supB = useWires ? '3P:B_SUP' : 'NET:B_L';
+  const supN = useWires ? '3P:N_SUP' : 'NET:N_L';
 
   const elements: ACElement[] = [
     // Symmetrical 120-deg Y-source referenced to NET:G_SRC
@@ -716,16 +732,16 @@ export function solveThreePhaseSystem(input: ThreePhaseSystemInput): ThreePhaseR
     { id: 'VY', kind: 'ac_voltage_source', pins: ['NET:Y_SRC', 'NET:G_SRC'], rmsV: vPhaseSrc, phaseDeg: -120 },
     { id: 'VB', kind: 'ac_voltage_source', pins: ['NET:B_SRC', 'NET:G_SRC'], rmsV: vPhaseSrc, phaseDeg: 120 },
     // Supply line switches allowing open-line faults
-    { id: 'LINE_R', kind: 'switch', pins: ['NET:R_SRC', 'NET:R_L'], closed: !input.openLines?.R },
-    { id: 'LINE_Y', kind: 'switch', pins: ['NET:Y_SRC', 'NET:Y_L'], closed: !input.openLines?.Y },
-    { id: 'LINE_B', kind: 'switch', pins: ['NET:B_SRC', 'NET:B_L'], closed: !input.openLines?.B },
+    { id: 'LINE_R', kind: 'switch', pins: ['NET:R_SRC', supR], closed: !input.openLines?.R },
+    { id: 'LINE_Y', kind: 'switch', pins: ['NET:Y_SRC', supY], closed: !input.openLines?.Y },
+    { id: 'LINE_B', kind: 'switch', pins: ['NET:B_SRC', supB], closed: !input.openLines?.B },
   ];
 
-  if (input.connection === 'STAR') {
+  if (input.connection === 'STAR' || useWires) {
     elements.push({
       id: 'LINE_N',
       kind: 'switch',
-      pins: ['NET:G_SRC', 'NET:N_L'],
+      pins: ['NET:G_SRC', supN],
       closed: Boolean(input.neutralConnected && !input.openLines?.N),
     });
   }
@@ -736,52 +752,64 @@ export function solveThreePhaseSystem(input: ThreePhaseSystemInput): ThreePhaseR
     return { r: b.resistanceOhms, x: xL + xC };
   };
 
-  if (input.connection === 'STAR') {
-    const zR = branchZ(input.loads[0]);
-    const zY = branchZ(input.loads[1]);
-    const zB = branchZ(input.loads[2]);
-    elements.push(
-      { id: 'PH1', kind: 'impedance', pins: ['NET:R_L', 'NET:N_L'], resistanceOhms: zR.r, reactanceOhms: zR.x },
-      { id: 'PH2', kind: 'impedance', pins: ['NET:Y_L', 'NET:N_L'], resistanceOhms: zY.r, reactanceOhms: zY.x },
-      { id: 'PH3', kind: 'impedance', pins: ['NET:B_L', 'NET:N_L'], resistanceOhms: zB.r, reactanceOhms: zB.x },
-    );
+  let ph1Pins: [TerminalRef, TerminalRef];
+  let ph2Pins: [TerminalRef, TerminalRef];
+  let ph3Pins: [TerminalRef, TerminalRef];
+
+  if (useWires) {
+    ph1Pins = ['3P:Z1_A', '3P:Z1_B'];
+    ph2Pins = ['3P:Z2_A', '3P:Z2_B'];
+    ph3Pins = ['3P:Z3_A', '3P:Z3_B'];
+  } else if (input.connection === 'STAR') {
+    ph1Pins = ['NET:R_L', 'NET:N_L'];
+    ph2Pins = ['NET:Y_L', 'NET:N_L'];
+    ph3Pins = ['NET:B_L', 'NET:N_L'];
   } else {
-    const zRY = branchZ(input.loads[0]);
-    const zYB = branchZ(input.loads[1]);
-    const zBR = branchZ(input.loads[2]);
-    elements.push(
-      { id: 'PH1', kind: 'impedance', pins: ['NET:R_L', 'NET:Y_L'], resistanceOhms: zRY.r, reactanceOhms: zRY.x },
-      { id: 'PH2', kind: 'impedance', pins: ['NET:Y_L', 'NET:B_L'], resistanceOhms: zYB.r, reactanceOhms: zYB.x },
-      { id: 'PH3', kind: 'impedance', pins: ['NET:B_L', 'NET:R_L'], resistanceOhms: zBR.r, reactanceOhms: zBR.x },
-    );
+    ph1Pins = ['NET:R_L', 'NET:Y_L'];
+    ph2Pins = ['NET:Y_L', 'NET:B_L'];
+    ph3Pins = ['NET:B_L', 'NET:R_L'];
   }
+
+  const z1 = branchZ(input.loads[0]);
+  const z2 = branchZ(input.loads[1]);
+  const z3 = branchZ(input.loads[2]);
+  elements.push(
+    { id: 'PH1', kind: 'impedance', pins: ph1Pins, resistanceOhms: z1.r, reactanceOhms: z1.x },
+    { id: 'PH2', kind: 'impedance', pins: ph2Pins, resistanceOhms: z2.r, reactanceOhms: z2.x },
+    { id: 'PH3', kind: 'impedance', pins: ph3Pins, resistanceOhms: z3.r, reactanceOhms: z3.x },
+  );
 
   const sol = solveACPhasor({
     frequencyHz: input.frequencyHz,
     referenceNode: 'NET:G_SRC',
     elements,
+    wires: input.wires,
   });
 
-  const vR = sol.nodeVoltages['NET:R_L'] ?? toPhasor(C_ZERO);
-  const vY = sol.nodeVoltages['NET:Y_L'] ?? toPhasor(C_ZERO);
-  const vB = sol.nodeVoltages['NET:B_L'] ?? toPhasor(C_ZERO);
-  const vN = input.connection === 'STAR' ? (sol.nodeVoltages['NET:N_L'] ?? toPhasor(C_ZERO)) : toPhasor(C_ZERO);
+  const vR = sol.terminalVoltages[supR] ?? toPhasor(C_ZERO);
+  const vY = sol.terminalVoltages[supY] ?? toPhasor(C_ZERO);
+  const vB = sol.terminalVoltages[supB] ?? toPhasor(C_ZERO);
+
+  const vZ1A = sol.terminalVoltages[ph1Pins[0]] ?? toPhasor(C_ZERO);
+  const vZ1B = sol.terminalVoltages[ph1Pins[1]] ?? toPhasor(C_ZERO);
+  const vZ2A = sol.terminalVoltages[ph2Pins[0]] ?? toPhasor(C_ZERO);
+  const vZ2B = sol.terminalVoltages[ph2Pins[1]] ?? toPhasor(C_ZERO);
+  const vZ3A = sol.terminalVoltages[ph3Pins[0]] ?? toPhasor(C_ZERO);
+  const vZ3B = sol.terminalVoltages[ph3Pins[1]] ?? toPhasor(C_ZERO);
 
   const vLineRyV = cAbs(cSub(vR, vY));
   const vLineYbV = cAbs(cSub(vY, vB));
   const vLineBrV = cAbs(cSub(vB, vR));
 
-  const vPhaseRnV = input.connection === 'STAR' ? cAbs(cSub(vR, vN)) : vLineRyV;
-  const vPhaseYnV = input.connection === 'STAR' ? cAbs(cSub(vY, vN)) : vLineYbV;
-  const vPhaseBnV = input.connection === 'STAR' ? cAbs(cSub(vB, vN)) : vLineBrV;
+  const vPhaseRnV = cAbs(cSub(vZ1A, vZ1B));
+  const vPhaseYnV = cAbs(cSub(vZ2A, vZ2B));
+  const vPhaseBnV = cAbs(cSub(vZ3A, vZ3B));
 
   const iLineRA = sol.branchCurrents.LINE_R;
   const iLineYA = sol.branchCurrents.LINE_Y;
   const iLineBA = sol.branchCurrents.LINE_B;
   const iNeutralA =
-    input.connection === 'STAR'
-      ? sol.branchCurrents.LINE_N
-      : toPhasor(C_ZERO);
+    sol.branchCurrents.LINE_N ?? toPhasor(C_ZERO);
 
   const iPhase1A = sol.branchCurrents.PH1;
   const iPhase2A = sol.branchCurrents.PH2;
@@ -800,6 +828,10 @@ export function solveThreePhaseSystem(input: ThreePhaseSystemInput): ThreePhaseR
     (sol.branchPowers.PH1?.qVar ?? 0) +
     (sol.branchPowers.PH2?.qVar ?? 0) +
     (sol.branchPowers.PH3?.qVar ?? 0);
+
+  // Two-wattmeter method (potential coils referenced to B phase): W1 = Re(V_RB * I_R*), W2 = Re(V_YB * I_Y*)
+  const wattmeter1W = cMul(cSub(vR, vB), cConj(iLineRA)).re;
+  const wattmeter2W = cMul(cSub(vY, vB), cConj(iLineYA)).re;
 
   return {
     converged: sol.converged,
@@ -821,5 +853,7 @@ export function solveThreePhaseSystem(input: ThreePhaseSystemInput): ThreePhaseR
     lineToPhaseCurrentRatio: avgPhaseI > 1e-9 ? avgLineI / avgPhaseI : 0,
     totalActivePowerW: pTotal,
     totalReactivePowerVar: qTotal,
+    wattmeter1W,
+    wattmeter2W,
   };
 }

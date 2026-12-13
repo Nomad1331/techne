@@ -190,4 +190,87 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
       }
     });
   });
+
+  it('routes BEEE-05 RLC decade loop & BEEE-06 3-Phase Star/Delta patch cords with ZERO chassis intersections', () => {
+    // 1. BEEE-05 RLC rack obstacles matching ACPowerBench3D
+    const rlcObstacles: ChassisObstacle[] = [
+      {
+        id: 'AC_SIGNAL_SOURCE',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(-3.8, 0.82, -0.35), new THREE.Vector3(2.64, 1.6, 1.84)),
+        allowTopPass: false,
+      },
+      {
+        id: 'DECADE_R',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(-0.7, 0.48, 0.35), new THREE.Vector3(1.32, 0.96, 1.39)),
+        allowTopPass: true,
+      },
+      {
+        id: 'DECADE_L',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(0.9, 0.48, 0.35), new THREE.Vector3(1.32, 0.96, 1.39)),
+        allowTopPass: true,
+      },
+      {
+        id: 'DECADE_C',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(2.5, 0.48, 0.35), new THREE.Vector3(1.32, 0.96, 1.39)),
+        allowTopPass: true,
+      },
+      {
+        id: 'AC_AMMETER_PHASE',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(4.65, 0.77, -0.15), new THREE.Vector3(2.29, 1.5, 1.6)),
+        allowTopPass: false,
+      },
+    ];
+    const rlcPos = (x: number, y: number, z: number, n: [number, number, number]): WireTerminalPose => ({
+      position: new THREE.Vector3(x, y, z),
+      normal: new THREE.Vector3(...n).normalize(),
+      isBreadboard: false,
+    });
+    const rlcWires: Array<[WireTerminalPose, WireTerminalPose]> = [
+      [rlcPos(-4.25, 0.34, 0.73, [0, 0.2, 1]), rlcPos(4.2, 0.34, 0.805, [0, 0.2, 1])],
+      [rlcPos(5.1, 0.34, 0.805, [0, 0.2, 1]), rlcPos(-1.04, 1.15, 0.71, [0, 1, 0.25])],
+      [rlcPos(-0.36, 1.15, 0.71, [0, 1, 0.25]), rlcPos(0.56, 1.15, 0.71, [0, 1, 0.25])],
+      [rlcPos(1.24, 1.15, 0.71, [0, 1, 0.25]), rlcPos(2.16, 1.15, 0.71, [0, 1, 0.25])],
+      [rlcPos(2.84, 1.15, 0.71, [0, 1, 0.25]), rlcPos(-3.35, 0.34, 0.73, [0, 0.2, 1])],
+    ];
+    rlcWires.forEach(([a, b], i) => {
+      const curve = routeBenchWire(a, b, rlcObstacles, i);
+      expect(findCurveCollisions(curve, rlcObstacles), `BEEE-05 wire ${i} collision`).toEqual([]);
+    });
+
+    // 2. BEEE-06 3-Phase obstacles matching ACPowerBench3D
+    const tpObstacles: ChassisObstacle[] = [
+      {
+        id: 'THREE_PHASE_VARIAC',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(-3.4, 1.02, -0.35), new THREE.Vector3(3.2, 2.0, 1.9)),
+        allowTopPass: false,
+      },
+      {
+        id: 'THREE_PHASE_LOAD_BANK',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(1.85, 0.45, 0.0), new THREE.Vector3(5.34, 0.86, 1.9)),
+        allowTopPass: true,
+      },
+    ];
+    const tpSup = (xOff: number): WireTerminalPose => ({
+      position: new THREE.Vector3(-3.4 + xOff, 0.4, 0.755),
+      normal: new THREE.Vector3(0, 0.25, 1).normalize(),
+      isBreadboard: false,
+    });
+    const tpLoad = (xOff: number): WireTerminalPose => ({
+      position: new THREE.Vector3(1.85 + xOff, 0.42, 1.11),
+      normal: new THREE.Vector3(0, 0.25, 1).normalize(),
+      isBreadboard: false,
+    });
+    const tpWires: Array<[WireTerminalPose, WireTerminalPose]> = [
+      [tpSup(-1.05), tpLoad(-2.15)],
+      [tpSup(-0.35), tpLoad(-0.6)],
+      [tpSup(0.35), tpLoad(0.95)],
+      [tpLoad(-1.5), tpLoad(0.05)],
+      [tpLoad(0.05), tpLoad(1.6)],
+      [tpLoad(1.6), tpSup(1.05)],
+    ];
+    tpWires.forEach(([a, b], i) => {
+      const curve = routeBenchWire(a, b, tpObstacles, i);
+      expect(findCurveCollisions(curve, tpObstacles), `BEEE-06 wire ${i} collision`).toEqual([]);
+    });
+  });
 });

@@ -6,17 +6,38 @@ export type PracticalBenchId =
   | 'BEEE-02'
   | 'BEEE-03'
   | 'BEEE-04'
+  | 'BEEE-05'
+  | 'BEEE-06'
   | 'BEEE-09'
   | 'BEEE-10'
   | 'FREESTYLE';
+
+export interface AcRlcPresetConfig {
+  rmsV: number;
+  frequencyHz: number;
+  rOhms: number;
+  lHenries: number;
+  cFarads: number;
+}
+
+export interface ThreePhasePresetConfig {
+  connection: 'STAR' | 'DELTA';
+  lineVoltageRmsV: number;
+  frequencyHz: number;
+  neutralConnected: boolean;
+  rOhms: number;
+  lHenries: number;
+  unbalanceFactorR: number;
+  openLines: { R: boolean; Y: boolean; B: boolean; N: boolean };
+}
 
 export interface PracticalBenchPreset {
   id: PracticalBenchId;
   shortCode: string;
   title: string;
   subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType: 'optics' | 'breadboard';
-  defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm';
+  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase';
+  defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench';
   formulaNote: string;
   initialCh1V: number;
   initialCh1PowerOn?: boolean;
@@ -30,6 +51,8 @@ export interface PracticalBenchPreset {
     amplitudeMv: number;
     frequencyHz: number;
   };
+  initialAcRlc?: AcRlcPresetConfig;
+  initialThreePhase?: ThreePhasePresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;
@@ -44,7 +67,7 @@ export interface PracticalBenchPreset {
     title: string;
     xLabel: string;
     yLabel: string;
-    xKey: 'psuCh1V' | 'loadOhms' | 'wavelengthNm' | 'irradiance';
+    xKey: 'psuCh1V' | 'loadOhms' | 'wavelengthNm' | 'irradiance' | 'frequencyHz';
     yKey: 'dmmValue' | 'loadPowerMw';
   };
   guidedSteps: Array<{

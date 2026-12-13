@@ -844,8 +844,11 @@ export class HardwareInstruments3D {
     }
   }
 
-  setStageLayout(benchType: 'optics' | 'breadboard', showFgenCro = false) {
-    this.fgenCroRoot.visible = showFgenCro;
+  setStageLayout(benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase', showFgenCro = false) {
+    const showDcGear = benchType === 'optics' || benchType === 'breadboard';
+    this.psuRoot.visible = showDcGear;
+    this.dmmRoot.visible = showDcGear;
+    this.fgenCroRoot.visible = benchType === 'breadboard' && showFgenCro;
     if (benchType === 'optics') {
       this.psuRoot.position.set(-3.75, 0, -0.35);
       this.psuRoot.rotation.y = 0.22;
@@ -871,8 +874,12 @@ export class HardwareInstruments3D {
     this.fgenCroRoot.getWorldQuaternion(fgenCroQuat);
 
     this.terminalAnchors.forEach((anchor, term) => {
-      const pos = anchor.getWorldPosition(new THREE.Vector3());
       const kind = this.terminalKind.get(term);
+      if (kind === 'psu' && !this.psuRoot.visible) return;
+      if (kind === 'dmm' && !this.dmmRoot.visible) return;
+      if (kind === 'fgenCro' && !this.fgenCroRoot.visible) return;
+
+      const pos = anchor.getWorldPosition(new THREE.Vector3());
       const normal =
         kind === 'psu'
           ? new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize()
@@ -886,18 +893,21 @@ export class HardwareInstruments3D {
 
   getObstacles(): ChassisObstacle[] {
     this.group.updateMatrixWorld(true);
-    const obstacles: ChassisObstacle[] = [
-      {
+    const obstacles: ChassisObstacle[] = [];
+    if (this.psuRoot.visible) {
+      obstacles.push({
         id: 'PHY8240D',
         box: new THREE.Box3().setFromObject(this.psuBodyBox),
         allowTopPass: false,
-      },
-      {
+      });
+    }
+    if (this.dmmRoot.visible) {
+      obstacles.push({
         id: 'DMM',
         box: new THREE.Box3().setFromObject(this.dmmHolsterBox),
         allowTopPass: false,
-      },
-    ];
+      });
+    }
     if (this.fgenCroRoot.visible) {
       obstacles.push({
         id: 'FGEN_CRO',
@@ -906,6 +916,17 @@ export class HardwareInstruments3D {
       });
     }
     return obstacles;
+  }
+
+  getInteractiveTargets(): THREE.Object3D[] {
+    return this.interactiveObjects.filter((obj) => {
+      let curr: THREE.Object3D | null = obj;
+      while (curr) {
+        if (!curr.visible) return false;
+        curr = curr.parent;
+      }
+      return true;
+    });
   }
 
   getTerminalWorldPosition(term: TerminalRef, target = new THREE.Vector3()): THREE.Vector3 | null {

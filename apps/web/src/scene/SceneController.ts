@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildBenchMatTexture, buildLabEnvironment } from './env.js';
 
-export type CameraPresetId = 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm';
+export type CameraPresetId = 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench';
 
 export interface CameraPreset {
   id: CameraPresetId;
@@ -16,6 +16,7 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   psu: { id: 'psu', label: 'PHY 8240D', position: [-5.0, 2.55, 5.2], target: [-5.0, 1.2, -0.75] },
   optics: { id: 'optics', label: 'Optical Rail', position: [0.45, 3.35, 4.7], target: [0.45, 0.68, -0.3] },
   dmm: { id: 'dmm', label: 'DMM', position: [4.6, 4.3, 3.8], target: [4.6, 0.45, 0.4] },
+  ac_bench: { id: 'ac_bench', label: 'AC Rack', position: [0.25, 4.6, 8.8], target: [0.25, 0.75, -0.1] },
 };
 
 export interface InteractivePickHandler {

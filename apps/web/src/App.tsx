@@ -7,10 +7,12 @@ import {
   type ExperimentId,
   type LabMode,
 } from './data/experiments.js';
+import { AcRlcBenchPanel } from './instruments/AcRlcBenchPanel.js';
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
 import { ResistorCodeLab } from './instruments/ResistorCodeLab.js';
 import { SignalScopeRack } from './instruments/SignalScopeRack.js';
+import { ThreePhaseBenchPanel } from './instruments/ThreePhaseBenchPanel.js';
 import { ObservationDeck } from './lab/ObservationDeck.js';
 import { BenchViewport } from './scene/BenchViewport.js';
 import { SchematicSync } from './schematic/SchematicSync.js';
@@ -37,10 +39,14 @@ function WorkbenchInner() {
     psu,
     dmm,
     optics,
+    acRlc,
+    threePhase,
     wires,
     components,
     observations,
     solved,
+    solvedAcRlc,
+    solvedThreePhase,
     guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
@@ -61,21 +67,31 @@ function WorkbenchInner() {
     setExpandCh2(spec.initialPsu.ch2.powerOn || spec.id === 'FREESTYLE');
   }, [spec.id, spec.initialPsu.ch2.powerOn]);
 
-  const dmmText = solved.dmmReading
-    ? solved.dmmReading.fuseBlown
-      ? 'FUSE BLOWN'
-      : solved.dmmReading.mode === 'OFF'
-        ? 'OFF'
-        : formatCompact(solved.dmmReading.value, solved.dmmReading.unit)
-    : '--';
+  const dmmText =
+    spec.benchType === 'ac_rlc'
+      ? `${((solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) * 1000).toFixed(1)} mA`
+      : spec.benchType === 'three_phase'
+        ? `${(solvedThreePhase?.totalActivePowerW ?? 0).toFixed(0)} W`
+        : solved.dmmReading
+          ? solved.dmmReading.fuseBlown
+            ? 'FUSE BLOWN'
+            : solved.dmmReading.mode === 'OFF'
+              ? 'OFF'
+              : formatCompact(solved.dmmReading.value, solved.dmmReading.unit)
+          : '--';
 
-  const ch1Text = !psu.ch1.powerOn
-    ? 'CH1 OFF'
-    : solved.ch1State?.fuseBlown
-      ? 'CH1 FUSE!'
-      : `${(solved.ch1State?.terminalVoltageV ?? psu.ch1.coarseV + psu.ch1.fineV).toFixed(2)} V · ${(
-          Math.abs(solved.ch1State?.outputCurrentA ?? 0) * 1000
-        ).toFixed(2)} mA (${solved.ch1State?.mode ?? 'CV'})`;
+  const ch1Text =
+    spec.benchType === 'ac_rlc'
+      ? `AC ${acRlc.frequencyHz}Hz · ${acRlc.rmsV}V`
+      : spec.benchType === 'three_phase'
+        ? `${threePhase.connection} ${threePhase.lineVoltageRmsV}V`
+        : !psu.ch1.powerOn
+          ? 'CH1 OFF'
+          : solved.ch1State?.fuseBlown
+            ? 'CH1 FUSE!'
+            : `${(solved.ch1State?.terminalVoltageV ?? psu.ch1.coarseV + psu.ch1.fineV).toFixed(2)} V · ${(
+                Math.abs(solved.ch1State?.outputCurrentA ?? 0) * 1000
+              ).toFixed(2)} mA (${solved.ch1State?.mode ?? 'CV'})`;
 
   const isAmmeterMode = dmm.mode === 'DC_UA' || dmm.mode === 'DC_MA' || dmm.mode === 'DC_10A';
   const dmmNetPos = solved.netlist.terminalToNet[dmm.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA'];
@@ -197,7 +213,11 @@ function WorkbenchInner() {
               >
                 <span>{spec.formulaNote}</span>
                 <span>
-                  {solved.netlist.stats.activeNetCount} nets · {components.length} parts · {wires.length} wires
+                  {spec.benchType === 'ac_rlc'
+                    ? `AC Phasor Loop · ${wires.length} wires`
+                    : spec.benchType === 'three_phase'
+                      ? `3-Phase ${threePhase.connection} Network · ${wires.length} wires`
+                      : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
                 </span>
               </div>
 
@@ -466,25 +486,33 @@ function WorkbenchInner() {
                     </div>
                   )}
 
+                  {spec.benchType === 'ac_rlc' && <AcRlcBenchPanel />}
+
+                  {spec.benchType === 'three_phase' && <ThreePhaseBenchPanel />}
+
                   {spec.hasFgenCro && <SignalScopeRack />}
 
                   {Boolean(spec.colorCodeTargetId) && <ResistorCodeLab />}
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <PhysitechPHY8240D showCh2={expandCh2} />
-                    {!expandCh2 && (
-                      <button
-                        type="button"
-                        className="btn mono"
-                        style={{ alignSelf: 'flex-end', fontSize: 10, padding: '2px 7px', color: 'var(--ink-mute)' }}
-                        onClick={() => setExpandCh2(true)}
-                      >
-                        + Expand CH2
-                      </button>
-                    )}
-                  </div>
+                  {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && (
+                    <>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <PhysitechPHY8240D showCh2={expandCh2} />
+                        {!expandCh2 && (
+                          <button
+                            type="button"
+                            className="btn mono"
+                            style={{ alignSelf: 'flex-end', fontSize: 10, padding: '2px 7px', color: 'var(--ink-mute)' }}
+                            onClick={() => setExpandCh2(true)}
+                          >
+                            + Expand CH2
+                          </button>
+                        )}
+                      </div>
 
-                  <DigitalMultimeter />
+                      <DigitalMultimeter />
+                    </>
+                  )}
                 </>
               )}
 
@@ -513,7 +541,7 @@ function WorkbenchInner() {
 
               {deckTab === 'observations' && <ObservationDeck />}
 
-              {solved.solution.diagnostics.length > 0 && (
+              {spec.benchType !== 'ac_rlc' && spec.benchType !== 'three_phase' && solved.solution.diagnostics.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {solved.solution.diagnostics.map((d, idx) => (
                     <div
@@ -543,11 +571,35 @@ function WorkbenchInner() {
         <div className="status-left">
           <span className="status-badge">
             <span className={`dot ${hasErrors ? 'err' : hasWarnings ? 'warn' : ''}`} />
-            {solved.solution.converged ? 'MNA CONVERGED' : 'SOLVER FAILED'}
+            {spec.benchType === 'ac_rlc'
+              ? solvedAcRlc?.converged
+                ? 'AC PHASOR CONVERGED'
+                : 'AC SOLVE FAILED'
+              : spec.benchType === 'three_phase'
+                ? solvedThreePhase?.converged
+                  ? '3-PHASE CONVERGED'
+                  : '3-PHASE SOLVE FAILED'
+                : solved.solution.converged
+                  ? 'MNA CONVERGED'
+                  : 'SOLVER FAILED'}
           </span>
-          <span>NR iters: {solved.solution.nrIterations}</span>
-          <span>Solve: {solved.solveMs.toFixed(1)} ms</span>
-          <span>KCL residual: {solved.solution.kclMaxResidualA.toExponential(1)} A</span>
+          {spec.benchType === 'ac_rlc' ? (
+            <>
+              <span>Freq: {acRlc.frequencyHz} Hz</span>
+              <span>Balance err: {(solvedAcRlc?.powerBalanceErrorVa ?? 0).toExponential(1)} VA</span>
+            </>
+          ) : spec.benchType === 'three_phase' ? (
+            <>
+              <span>{threePhase.connection}</span>
+              <span>P={solvedThreePhase?.totalActivePowerW.toFixed(1) ?? '0.0'} W</span>
+            </>
+          ) : (
+            <>
+              <span>NR iters: {solved.solution.nrIterations}</span>
+              <span>Solve: {solved.solveMs.toFixed(1)} ms</span>
+              <span>KCL residual: {solved.solution.kclMaxResidualA.toExponential(1)} A</span>
+            </>
+          )}
         </div>
         <div className="status-right">
           <span>

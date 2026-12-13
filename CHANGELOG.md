@@ -5,6 +5,25 @@
 
 ---
 
+## [0.11.0] - 2026-12-13 08:05 IST (Brick 11 Complete — BEEE-05 Series RLC Resonance & BEEE-06 3-Phase Star/Delta Benches)
+### Added / Changed
+- **AC Phasor & Two-Wattmeter Extensions (`packages/engine/src/circuit/ac_phasor.ts`, `breadboard.ts`, `types.ts`, `tests/ac_phasor.test.ts`):**
+  - Added `terminalVoltages` to `ACPhasorSolution` and optional physical bench `wires` routing onto `solveThreePhaseSystem` (`3P:R_SUP..N_SUP`, `3P:Z1_A..Z3_B`) so removing any Star/Delta cord directly alters MNA branch currents and voltages.
+  - Added exact Two-Wattmeter readings (`wattmeter1W`, `wattmeter2W`), `Math.max(1e-6, frequencyHz)` guard, and registered `AC:*` & `3P:*` bench terminals in `createDefaultBenchRegistry()`.
+- **Dedicated Heavy AC & 3-Phase 3D Benches + Strict Equipment Isolation (`ACPowerBench.ts`, `instruments3d.ts`, `SceneController.ts`, `BenchViewport.tsx`, `labStore.tsx`):**
+  - Built `ACPowerBench3D` rendering strictly active apparatus: `BEEE-05` (`AC Variable Source`, `R/L/C` clickable decade boxes, Digital AC True-RMS Ammeter & Phase Meter) or `BEEE-06` (`415V 3-Phase RYBN Variac`, clickable 3D MCB breakers, Star/Delta changeover patch bank, 3 incandescent load columns glowing proportionally to `iPh^2 * R_branch`).
+  - Hid unused DC `PHY 8240D`, `DMM`, `Breadboard`, `OpticalRail`, `FGEN/CRO`, and `ComponentFab` across `BEEE-05` & `BEEE-06`; partitioned Three.js raycasting with `getInteractiveTargets()` so invisible equipment never captures hover/click events.
+- **Interactive Controls & Live AC/3-Phase Schematics (`AcRlcBenchPanel.tsx`, `ThreePhaseBenchPanel.tsx`, `SchematicSync.tsx`, `ObservationDeck.tsx`, `App.tsx`, `practicals.ts`):**
+  - Built `<AcRlcBenchPanel />` (resonance/phase Bode SVG up to `6000 Hz` covering `f_r` up to `4799 Hz`, `Tune f_r`, R/L/C decade selectors, `AMM` current, `Q · BW` tile, `V_R/V_L/V_C`) and `<ThreePhaseBenchPanel />` (Star `Y` vs Delta `Δ` changeover re-patching 3D wires, `R/Y/B/N` MCB breakers, unbalance factor slider, `V_L/V_ph`, `I_L/I_ph`, Two-Wattmeter `W1+W2`).
+- **Blind `pro` Verifier Audit & Fixes Resolved Pre-Push:**
+  - Fixed hidden-mesh Three.js raycast leak (`getInteractiveTargets()`), routed `BEEE-06` through live `3P:*` `wires` MNA instead of pin-presence shortcuts, read `AMM` instead of `RBOX`, extended RLC curve to `6000 Hz`, displayed `W1+W2` separately from `totalActivePowerW` on 3D rack, included `unbalanceFactorR` on Lamp 1 glow, moved `setWires` out of `setThreePhase` state updater, and hid `N` breaker in Delta mode.
+### Verification
+- `npm test`: `@techne/engine` `5` files / `28/28` passed (`728ms`, verifying balanced/unbalanced Two-Wattmeter `W1+W2 = P`, wired Star ratio `1.732`, `KNOWN-BAD-RED` broken Star bridge `I_PH1 < 1e-6 A`, and wired/open `BEEE-05` RLC loop); `@techne/web` `wireRouter.test.ts` `4/4` passed (`530ms`, `0` AC/3-phase chassis collisions).
+- `npm run typecheck`, `npm run build` (`9.09s`), `npm run build:offline` (`8.41s`, `3,066.22 kB` `dist-offline/index.html`), and `npm run verify:docs` (`DOC PARITY OK`): all exited `0`.
+- `npm run verify:e2e`: passed (`ok: true`, `0` console/page errors; `BEEE-05` `147.2 -> 498.7 mA`, `0.3 deg`, `RESONANCE LOCK`, `4799 Hz` boundary lock, hidden `cam-psu` & `component-fab-btn`; `BEEE-06` Star `1.732 / 1.000`, open Line R `I_R = 0 A / I_N = 4.28 A`, Delta `1.000 / 1.732` with `N` breaker hidden); visually inspected `v5_beee05_rlc.png` and `v5_beee06_3phase.png`.
+
+---
+
 ## [0.10.0] - 2026-12-13 07:45 IST (Brick 10 Complete — BEEE-01 Safety/Color Codes Lab & BEEE-10 CE BJT Amplifier with Transient CRO)
 ### Added / Changed
 - **EIA 4-Band Color Decoder & Breadboard Terminals (`packages/engine/src/circuit/resistor_codes.ts`, `breadboard.ts`, `index.ts`):**

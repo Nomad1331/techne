@@ -118,6 +118,113 @@ export const BEEE_10_CE_AMPLIFIER: PracticalBenchPreset = {
   ],
 };
 
+export const BEEE_05_RLC_RESONANCE: PracticalBenchPreset = {
+  id: 'BEEE-05',
+  shortCode: 'BEEE-05',
+  title: 'BEEE-05 · Series RLC Resonance Bench',
+  subject: 'BEEE',
+  benchType: 'ac_rlc',
+  defaultCamera: 'overview',
+  formulaNote: 'f_r = 1 / (2π√(LC)) ≈ 1299.5 Hz  |  At f = f_r: X_L = X_C, φ = 0°, I_max = V/R, V_L = V_C = Q·V',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'AC_VOLTS',
+  initialAcRlc: {
+    rmsV: 10,
+    frequencyHz: 1000,
+    rOhms: 20,
+    lHenries: 0.015,
+    cFarads: 1e-6,
+  },
+  components: [
+    { id: 'R_DEC', kind: 'resistor', pins: ['NET:N1', 'NET:N2'], resistanceOhms: 20 },
+    { id: 'L_DEC', kind: 'inductor', pins: ['NET:N2', 'NET:N3'], inductanceH: 0.015 },
+    { id: 'C_DEC', kind: 'capacitor', pins: ['NET:N3', 'NET:0'], capacitanceF: 1e-6 },
+  ],
+  assistedWires: [
+    { id: 'w-b05-1', from: 'AC:SRC+', to: 'AC:AMM_IN', color: '#ef4444' },
+    { id: 'w-b05-2', from: 'AC:AMM_OUT', to: 'AC:R_IN', color: '#f59e0b' },
+    { id: 'w-b05-3', from: 'AC:R_OUT', to: 'AC:L_IN', color: '#38bdf8' },
+    { id: 'w-b05-4', from: 'AC:L_OUT', to: 'AC:C_IN', color: '#22e56b' },
+    { id: 'w-b05-5', from: 'AC:C_OUT', to: 'AC:SRC-', color: '#1e293b' },
+  ],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Series RLC Resonance Curve (I_RMS vs Frequency)',
+    xLabel: 'Frequency f (Hz)',
+    yLabel: 'Loop Current I (mA)',
+    xKey: 'frequencyHz',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [
+    {
+      id: 'b05-loop',
+      title: 'Patch AC Function Gen through Ammeter and R-L-C Decade Boxes',
+      detail: 'Wire AC:SRC+ -> AC:AMM_IN -> R -> L -> C -> AC:SRC-.',
+      requiredWires: [
+        ['AC:SRC+', 'AC:AMM_IN'],
+        ['AC:C_OUT', 'AC:SRC-'],
+      ],
+    },
+  ],
+};
+
+export const BEEE_06_THREE_PHASE: PracticalBenchPreset = {
+  id: 'BEEE-06',
+  shortCode: 'BEEE-06',
+  title: 'BEEE-06 · 3-Phase Star & Delta Load Bench',
+  subject: 'BEEE',
+  benchType: 'three_phase',
+  defaultCamera: 'overview',
+  formulaNote: 'Star (Y): V_L = √3·V_ph, I_L = I_ph  |  Delta (Δ): V_L = V_ph, I_L = √3·I_ph  |  P = W_1 + W_2',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'AC_VOLTS',
+  initialThreePhase: {
+    connection: 'STAR',
+    lineVoltageRmsV: 415,
+    frequencyHz: 50,
+    neutralConnected: true,
+    rOhms: 50,
+    lHenries: 0.08,
+    unbalanceFactorR: 1.0,
+    openLines: { R: false, Y: false, B: false, N: false },
+  },
+  components: [],
+  assistedWires: [
+    { id: 'w-3p-r', from: '3P:R_SUP', to: '3P:Z1_A', color: '#ef4444' },
+    { id: 'w-3p-y', from: '3P:Y_SUP', to: '3P:Z2_A', color: '#eab308' },
+    { id: 'w-3p-b', from: '3P:B_SUP', to: '3P:Z3_A', color: '#3b82f6' },
+    { id: 'w-3p-n1', from: '3P:Z1_B', to: '3P:Z2_B', color: '#94a3b8' },
+    { id: 'w-3p-n2', from: '3P:Z2_B', to: '3P:Z3_B', color: '#94a3b8' },
+    { id: 'w-3p-n3', from: '3P:Z3_B', to: '3P:N_SUP', color: '#64748b' },
+  ],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Three-Phase Power & Line Ratios',
+    xLabel: 'Line Voltage V_L (V)',
+    yLabel: 'Total Active Power P (W)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [
+    {
+      id: 'b06-star',
+      title: 'Feed R-Y-B lines to Z1/Z2/Z3 and close Star point to Neutral N',
+      detail: 'Patch R->Z1_A, Y->Z2_A, B->Z3_A and tie Z1_B-Z2_B-Z3_B to N_SUP.',
+      requiredWires: [
+        ['3P:R_SUP', '3P:Z1_A'],
+        ['3P:Y_SUP', '3P:Z2_A'],
+        ['3P:B_SUP', '3P:Z3_A'],
+      ],
+    },
+  ],
+};
+
 export const BEEE_02_SUPERPOSITION: PracticalBenchPreset = {
   id: 'BEEE-02',
   shortCode: 'BEEE-02',

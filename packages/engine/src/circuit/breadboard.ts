@@ -66,6 +66,28 @@ export function createDefaultBenchRegistry(): TerminalRegistry {
     { id: 'CRO:CH1', instrument: 'oscilloscope', label: 'CRO CH1 Input Probe', polarity: 'signal' },
     { id: 'CRO:CH2', instrument: 'oscilloscope', label: 'CRO CH2 Output Probe', polarity: 'signal' },
     { id: 'CRO:GND', instrument: 'oscilloscope', label: 'CRO Ground Clip', polarity: 'neutral' },
+    // Series RLC Decade Bench terminals (BEEE-05)
+    { id: 'AC:SRC+', instrument: 'function_generator', label: 'AC Source Output (+)', polarity: 'signal' },
+    { id: 'AC:SRC-', instrument: 'function_generator', label: 'AC Source Return (-)', polarity: 'neutral' },
+    { id: 'AC:AMM_IN', instrument: 'multimeter', label: 'AC Ammeter IN', polarity: 'positive' },
+    { id: 'AC:AMM_OUT', instrument: 'multimeter', label: 'AC Ammeter OUT', polarity: 'negative' },
+    { id: 'AC:R_IN', instrument: 'ac_decade', label: 'Decade Resistor IN', polarity: 'signal' },
+    { id: 'AC:R_OUT', instrument: 'ac_decade', label: 'Decade Resistor OUT', polarity: 'signal' },
+    { id: 'AC:L_IN', instrument: 'ac_decade', label: 'Decade Inductor IN', polarity: 'signal' },
+    { id: 'AC:L_OUT', instrument: 'ac_decade', label: 'Decade Inductor OUT', polarity: 'signal' },
+    { id: 'AC:C_IN', instrument: 'ac_decade', label: 'Decade Capacitor IN', polarity: 'signal' },
+    { id: 'AC:C_OUT', instrument: 'ac_decade', label: 'Decade Capacitor OUT', polarity: 'signal' },
+    // 3-Phase Star / Delta Bench terminals (BEEE-06)
+    { id: '3P:R_SUP', instrument: 'three_phase_panel', label: '3-Ph Supply Line R', polarity: 'signal' },
+    { id: '3P:Y_SUP', instrument: 'three_phase_panel', label: '3-Ph Supply Line Y', polarity: 'signal' },
+    { id: '3P:B_SUP', instrument: 'three_phase_panel', label: '3-Ph Supply Line B', polarity: 'signal' },
+    { id: '3P:N_SUP', instrument: 'three_phase_panel', label: '3-Ph Supply Neutral N', polarity: 'neutral' },
+    { id: '3P:Z1_A', instrument: 'three_phase_panel', label: 'Load Bank Z1 Terminal A', polarity: 'signal' },
+    { id: '3P:Z1_B', instrument: 'three_phase_panel', label: 'Load Bank Z1 Terminal B', polarity: 'signal' },
+    { id: '3P:Z2_A', instrument: 'three_phase_panel', label: 'Load Bank Z2 Terminal A', polarity: 'signal' },
+    { id: '3P:Z2_B', instrument: 'three_phase_panel', label: 'Load Bank Z2 Terminal B', polarity: 'signal' },
+    { id: '3P:Z3_A', instrument: 'three_phase_panel', label: 'Load Bank Z3 Terminal A', polarity: 'signal' },
+    { id: '3P:Z3_B', instrument: 'three_phase_panel', label: 'Load Bank Z3 Terminal B', polarity: 'signal' },
   ]);
 }
 

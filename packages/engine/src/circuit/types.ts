@@ -13,6 +13,8 @@ export type InstrumentKind =
   | 'optical_bench'
   | 'function_generator'
   | 'oscilloscope'
+  | 'ac_decade'
+  | 'three_phase_panel'
   | 'custom';
 
 export interface ExternalTerminalSpec {

@@ -4,10 +4,14 @@ import {
   BEEE_02_SUPERPOSITION,
   BEEE_03_THEVENIN,
   BEEE_04_NORTON_MPT,
+  BEEE_05_RLC_RESONANCE,
+  BEEE_06_THREE_PHASE,
   BEEE_09_ZENER,
   BEEE_10_CE_AMPLIFIER,
+  type AcRlcPresetConfig,
   type PracticalBenchId,
   type PracticalBenchPreset,
+  type ThreePhasePresetConfig,
 } from '@techne/benches';
 import type {
   CircuitComponent,
@@ -74,6 +78,33 @@ export interface FgenConfig {
   frequencyHz: number;
 }
 
+export type AcRlcConfig = AcRlcPresetConfig;
+export type ThreePhaseConfig = ThreePhasePresetConfig;
+
+export function makeThreePhaseWires(connection: 'STAR' | 'DELTA', neutralConnected: boolean): JumperWire[] {
+  const feeds: JumperWire[] = [
+    { id: 'w-3p-r', from: '3P:R_SUP', to: '3P:Z1_A', color: '#ef4444' },
+    { id: 'w-3p-y', from: '3P:Y_SUP', to: '3P:Z2_A', color: '#eab308' },
+    { id: 'w-3p-b', from: '3P:B_SUP', to: '3P:Z3_A', color: '#3b82f6' },
+  ];
+  if (connection === 'STAR') {
+    feeds.push(
+      { id: 'w-3p-n1', from: '3P:Z1_B', to: '3P:Z2_B', color: '#94a3b8' },
+      { id: 'w-3p-n2', from: '3P:Z2_B', to: '3P:Z3_B', color: '#94a3b8' },
+    );
+    if (neutralConnected) {
+      feeds.push({ id: 'w-3p-n3', from: '3P:Z3_B', to: '3P:N_SUP', color: '#64748b' });
+    }
+    return feeds;
+  }
+  feeds.push(
+    { id: 'w-3p-d1', from: '3P:Z1_B', to: '3P:Y_SUP', color: '#fb923c' },
+    { id: 'w-3p-d2', from: '3P:Z2_B', to: '3P:B_SUP', color: '#60a5fa' },
+    { id: 'w-3p-d3', from: '3P:Z3_B', to: '3P:R_SUP', color: '#f87171' },
+  );
+  return feeds;
+}
+
 export interface SchematicPositionHint {
   id: string;
   x: number;
@@ -86,7 +117,7 @@ export interface PlotAxisSpec {
   title: string;
   xLabel: string;
   yLabel: string;
-  xKey: 'psuCh1V' | 'loadOhms' | 'wavelengthNm' | 'irradiance';
+  xKey: 'psuCh1V' | 'loadOhms' | 'wavelengthNm' | 'irradiance' | 'frequencyHz';
   yKey: 'dmmValue' | 'loadPowerMw';
 }
 
@@ -103,7 +134,7 @@ export interface ExperimentSpec {
   title: string;
   manualTitle?: string;
   subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType: 'optics' | 'breadboard';
+  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase';
   defaultCamera: CameraPresetId;
   videoUrl: string;
   videoTitle: string;
@@ -111,6 +142,8 @@ export interface ExperimentSpec {
   hasFgenCro?: boolean;
   colorCodeTargetId?: string;
   initialFgen: FgenConfig;
+  initialAcRlc: AcRlcConfig;
+  initialThreePhase: ThreePhaseConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -150,6 +183,25 @@ const DEFAULT_OPTICS: OpticalConfig = {
   distanceCm: 15,
 };
 
+const DEFAULT_AC_RLC: AcRlcConfig = {
+  rmsV: 10,
+  frequencyHz: 1000,
+  rOhms: 20,
+  lHenries: 0.015,
+  cFarads: 1e-6,
+};
+
+const DEFAULT_THREE_PHASE: ThreePhaseConfig = {
+  connection: 'STAR',
+  lineVoltageRmsV: 415,
+  frequencyHz: 50,
+  neutralConnected: true,
+  rOhms: 50,
+  lHenries: 0.08,
+  unbalanceFactorR: 1.0,
+  openLines: { R: false, Y: false, B: false, N: false },
+};
+
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
   return {
@@ -158,6 +210,8 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     videoUrl: cat.videoUrl,
     videoTitle: cat.videoTitle,
     initialFgen: preset.initialFgen ?? { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
+    initialAcRlc: preset.initialAcRlc ?? DEFAULT_AC_RLC,
+    initialThreePhase: preset.initialThreePhase ?? DEFAULT_THREE_PHASE,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -189,6 +243,8 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'BEEE-02': fromPreset(BEEE_02_SUPERPOSITION),
   'BEEE-03': fromPreset(BEEE_03_THEVENIN),
   'BEEE-04': fromPreset(BEEE_04_NORTON_MPT),
+  'BEEE-05': fromPreset(BEEE_05_RLC_RESONANCE),
+  'BEEE-06': fromPreset(BEEE_06_THREE_PHASE),
   'BEEE-09': fromPreset(BEEE_09_ZENER),
   'BEEE-10': fromPreset(BEEE_10_CE_AMPLIFIER),
   FREESTYLE: {
@@ -202,6 +258,8 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     videoTitle: 'Techne Open Prototyping Workbench',
     formulaNote: 'Place components, patch wires, and probe any node live with MNA.',
     initialFgen: { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
+    initialAcRlc: DEFAULT_AC_RLC,
+    initialThreePhase: DEFAULT_THREE_PHASE,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -252,6 +310,8 @@ export const EXPERIMENT_ORDER: ExperimentId[] = [
   'BEEE-02',
   'BEEE-03',
   'BEEE-04',
+  'BEEE-05',
+  'BEEE-06',
   'BEEE-09',
   'BEEE-10',
   'FREESTYLE',

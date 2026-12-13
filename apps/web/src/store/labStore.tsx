@@ -3,21 +3,29 @@ import {
   areTopologiesEquivalent,
   compileBreadboardNetlist,
   createDefaultBenchRegistry,
+  solveACPhasor,
   solveNonlinearDC,
+  solveThreePhaseSystem,
   solveTransient,
+  sweepSeriesRLC,
+  type ACPhasorSolution,
   type CircuitComponent,
   type CompiledNetlist,
   type DmmMode,
   type DmmReading,
   type JumperWire,
   type NonlinearDCSolution,
+  type RLCFrequencySweepResult,
   type SupplyState,
   type TerminalRef,
+  type ThreePhaseResult,
   type TransientSolution,
 } from '@techne/engine';
 import {
   EXPERIMENTS,
   WAVELENGTH_FILTERS,
+  makeThreePhaseWires,
+  type AcRlcConfig,
   type DmmConfig,
   type ExperimentId,
   type ExperimentSpec,
@@ -26,6 +34,7 @@ import {
   type OpticalConfig,
   type PsuChannelConfig,
   type PsuConfig,
+  type ThreePhaseConfig,
   type WavelengthFilterId,
 } from '../data/experiments.js';
 import type { CameraPresetId } from '../scene/SceneController.js';
@@ -42,6 +51,7 @@ export interface ObservationRow {
   wavelengthLabel: string;
   loadOhms: number | null;
   loadPowerMw: number | null;
+  frequencyHz?: number | null;
 }
 
 export interface SolvedLabState {
@@ -76,6 +86,8 @@ export interface LabContextValue {
   dmm: DmmConfig;
   optics: OpticalConfig;
   fgen: FgenConfig;
+  acRlc: AcRlcConfig;
+  threePhase: ThreePhaseConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -85,6 +97,9 @@ export interface LabContextValue {
   observations: ObservationRow[];
   solved: SolvedLabState;
   solvedTransient: TransientSolution | null;
+  solvedAcRlc: ACPhasorSolution | null;
+  solvedAcSweep: RLCFrequencySweepResult | null;
+  solvedThreePhase: ThreePhaseResult | null;
   guidedProgress: GuidedStepStatus[];
   topologyMatchesTarget: boolean;
 
@@ -99,6 +114,9 @@ export interface LabContextValue {
   resetDmmFuse: () => void;
   updateOptics: (patch: Partial<OpticalConfig>) => void;
   updateFgen: (patch: Partial<FgenConfig>) => void;
+  updateAcRlc: (patch: Partial<AcRlcConfig>) => void;
+  updateThreePhase: (patch: Partial<ThreePhaseConfig>) => void;
+  setThreePhaseConnection: (conn: 'STAR' | 'DELTA') => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -222,6 +240,10 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [dmm, setDmm] = useState<DmmConfig>(() => structuredClone(initialSpec.initialDmm));
   const [optics, setOptics] = useState<OpticalConfig>(() => structuredClone(initialSpec.initialOptics));
   const [fgen, setFgen] = useState<FgenConfig>(() => structuredClone(initialSpec.initialFgen));
+  const [acRlc, setAcRlc] = useState<AcRlcConfig>(() => structuredClone(initialSpec.initialAcRlc));
+  const [threePhase, setThreePhase] = useState<ThreePhaseConfig>(() =>
+    structuredClone(initialSpec.initialThreePhase),
+  );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
@@ -238,6 +260,32 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const solved = useMemo<SolvedLabState>(() => {
     const t0 = performance.now();
+    if (spec.benchType === 'ac_rlc' || spec.benchType === 'three_phase') {
+      const emptyNetlist = compileBreadboardNetlist({ components: [], wires: [] }, benchRegistry);
+      const solution: NonlinearDCSolution = {
+        converged: true,
+        nrIterations: 0,
+        kclMaxResidualA: 0,
+        tellegenPowerErrorW: 0,
+        nodeVoltages: {},
+        branchCurrents: {},
+        branchPowers: {},
+        supplyStates: {},
+        dmmReadings: {},
+        islands: [],
+        deviceStates: {},
+        diagnostics: [],
+      };
+      return {
+        netlist: emptyNetlist,
+        solution,
+        ch1State: null,
+        ch2State: null,
+        dmmReading: null,
+        activeComponents: [],
+        solveMs: performance.now() - t0,
+      };
+    }
     const activeComponents = buildEngineComponents(components, psu, dmm, optics, fgen, wires);
     const netlist = compileBreadboardNetlist(
       { components: activeComponents, wires },
@@ -255,7 +303,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       activeComponents,
       solveMs,
     };
-  }, [components, psu, dmm, optics, fgen, wires]);
+  }, [spec.benchType, components, psu, dmm, optics, fgen, wires]);
 
   const solvedTransient = useMemo<TransientSolution | null>(() => {
     const active = spec.hasFgenCro || wires.some((w) => w.from === 'FGEN:SIG+' || w.to === 'FGEN:SIG+');
@@ -268,6 +316,57 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       initializeFromDC: true,
     });
   }, [spec.hasFgenCro, wires, fgen.frequencyHz, solved.netlist]);
+
+  const solvedAcRlc = useMemo<ACPhasorSolution | null>(() => {
+    if (spec.benchType !== 'ac_rlc') return null;
+    return solveACPhasor({
+      frequencyHz: acRlc.frequencyHz,
+      referenceNode: 'AC:SRC-',
+      wires,
+      elements: [
+        { id: 'VAC', kind: 'ac_voltage_source', pins: ['AC:SRC+', 'AC:SRC-'], rmsV: acRlc.rmsV },
+        { id: 'AMM', kind: 'resistor', pins: ['AC:AMM_IN', 'AC:AMM_OUT'], resistanceOhms: 0.05 },
+        { id: 'RBOX', kind: 'resistor', pins: ['AC:R_IN', 'AC:R_OUT'], resistanceOhms: acRlc.rOhms },
+        { id: 'LBOX', kind: 'inductor', pins: ['AC:L_IN', 'AC:L_OUT'], inductanceH: acRlc.lHenries, seriesResistanceOhms: 0 },
+        { id: 'CBOX', kind: 'capacitor', pins: ['AC:C_IN', 'AC:C_OUT'], capacitanceF: acRlc.cFarads },
+      ],
+    });
+  }, [spec.benchType, acRlc, wires]);
+
+  const solvedAcSweep = useMemo<RLCFrequencySweepResult | null>(() => {
+    if (spec.benchType !== 'ac_rlc') return null;
+    const fRes = 1 / (2 * Math.PI * Math.sqrt(acRlc.lHenries * acRlc.cFarads));
+    const freqs = new Set<number>([fRes]);
+    for (let i = 0; i <= 36; i++) {
+      const t = i / 36;
+      freqs.add(Math.round(150 * Math.pow(6000 / 150, t)));
+    }
+    const sorted = Array.from(freqs).sort((a, b) => a - b);
+    return sweepSeriesRLC({
+      rOhms: acRlc.rOhms + 0.05,
+      lHenries: acRlc.lHenries,
+      cFarads: acRlc.cFarads,
+      rmsV: acRlc.rmsV,
+      frequenciesHz: sorted,
+    });
+  }, [spec.benchType, acRlc.rOhms, acRlc.lHenries, acRlc.cFarads, acRlc.rmsV]);
+
+  const solvedThreePhase = useMemo<ThreePhaseResult | null>(() => {
+    if (spec.benchType !== 'three_phase') return null;
+    return solveThreePhaseSystem({
+      frequencyHz: threePhase.frequencyHz,
+      connection: threePhase.connection,
+      lineVoltageRmsV: threePhase.lineVoltageRmsV,
+      neutralConnected: threePhase.neutralConnected,
+      openLines: threePhase.openLines,
+      wires,
+      loads: [
+        { resistanceOhms: threePhase.rOhms * threePhase.unbalanceFactorR, inductanceH: threePhase.lHenries },
+        { resistanceOhms: threePhase.rOhms, inductanceH: threePhase.lHenries },
+        { resistanceOhms: threePhase.rOhms, inductanceH: threePhase.lHenries },
+      ],
+    });
+  }, [spec.benchType, threePhase, wires]);
 
   // Latch real blown fuse conditions back into instrument state until replaced/reset
   useEffect(() => {
@@ -298,6 +397,17 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const topologyMatchesTarget = useMemo(() => {
     if (spec.id === 'FREESTYLE') return true;
+    if (spec.benchType === 'ac_rlc') {
+      return (solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) >= 1e-4;
+    }
+    if (spec.benchType === 'three_phase') {
+      const iMax = Math.max(
+        solvedThreePhase?.iPhase1A.mag ?? 0,
+        solvedThreePhase?.iPhase2A.mag ?? 0,
+        solvedThreePhase?.iPhase3A.mag ?? 0,
+      );
+      return iMax >= 0.05;
+    }
     const targetComps = buildEngineComponents(
       spec.components,
       spec.initialPsu,
@@ -312,7 +422,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     );
     const res = areTopologiesEquivalent(solved.netlist, targetNetlist, { checkValues: false });
     return res.equivalent;
-  }, [spec, solved.netlist]);
+  }, [spec, solved.netlist, solvedAcRlc, wires]);
 
   const loadPreset = (targetId: ExperimentId, targetMode: LabMode) => {
     const nextSpec = EXPERIMENTS[targetId];
@@ -323,6 +433,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setDmm(structuredClone(nextSpec.initialDmm));
     setOptics(structuredClone(nextSpec.initialOptics));
     setFgen(structuredClone(nextSpec.initialFgen));
+    setAcRlc(structuredClone(nextSpec.initialAcRlc));
+    setThreePhase(structuredClone(nextSpec.initialThreePhase));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -342,7 +454,11 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       setWires([]);
       setSelectedHole(null);
     } else if (nextMode === 'assisted') {
-      setWires(structuredClone(spec.assistedWires));
+      setWires(
+        spec.benchType === 'three_phase'
+          ? makeThreePhaseWires(threePhase.connection, threePhase.neutralConnected)
+          : structuredClone(spec.assistedWires),
+      );
       setComponents(cloneComponents(spec.components));
       setSelectedHole(null);
     }
@@ -393,6 +509,26 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updateFgen = (patch: Partial<FgenConfig>) => {
     setFgen((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateAcRlc = (patch: Partial<AcRlcConfig>) => {
+    setAcRlc((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateThreePhase = (patch: Partial<ThreePhaseConfig>) => {
+    const next = { ...threePhase, ...patch };
+    setThreePhase(next);
+    if (
+      spec.benchType === 'three_phase' &&
+      mode !== 'guided' &&
+      (patch.neutralConnected !== undefined || patch.connection !== undefined)
+    ) {
+      setWires(makeThreePhaseWires(next.connection, next.neutralConnected));
+    }
+  };
+
+  const setThreePhaseConnection = (conn: 'STAR' | 'DELTA') => {
+    updateThreePhase({ connection: conn });
   };
 
   const installFilterLens = (filterId: WavelengthFilterId) => {
@@ -551,14 +687,25 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       id: rowSeqRef.current++,
       timestamp: new Date().toLocaleTimeString('en-GB', { hour12: false }),
       experimentId,
-      psuCh1V: psu.ch1.powerOn ? Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(2)) : 0,
+      psuCh1V:
+        spec.benchType === 'three_phase'
+          ? threePhase.lineVoltageRmsV
+          : psu.ch1.powerOn
+            ? Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(2))
+            : 0,
       psuCh2V: psu.ch2.powerOn ? Number((psu.ch2.coarseV + psu.ch2.fineV).toFixed(2)) : 0,
       dmmMode: dmm.mode,
-      dmmValue: Number(val.toFixed(3)),
-      dmmUnit: unit,
+      dmmValue:
+        spec.benchType === 'ac_rlc'
+          ? Number(((solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) * 1000).toFixed(2))
+          : spec.benchType === 'three_phase'
+            ? Number((solvedThreePhase?.totalActivePowerW ?? 0).toFixed(2))
+            : Number(val.toFixed(3)),
+      dmmUnit: spec.benchType === 'ac_rlc' ? 'mA' : spec.benchType === 'three_phase' ? 'W' : unit,
       wavelengthLabel,
       loadOhms,
       loadPowerMw,
+      frequencyHz: spec.benchType === 'ac_rlc' ? acRlc.frequencyHz : null,
     };
     setObservations((prev) => [...prev, row]);
   };
@@ -574,6 +721,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     dmm,
     optics,
     fgen,
+    acRlc,
+    threePhase,
     components,
     wires,
     selectedHole,
@@ -583,6 +732,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     observations,
     solved,
     solvedTransient,
+    solvedAcRlc,
+    solvedAcSweep,
+    solvedThreePhase,
     guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
@@ -595,6 +747,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     resetDmmFuse,
     updateOptics,
     updateFgen,
+    updateAcRlc,
+    updateThreePhase,
+    setThreePhaseConnection,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

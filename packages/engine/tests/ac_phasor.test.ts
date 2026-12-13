@@ -27,7 +27,7 @@ describe('Complex AC Phasor MNA Solver (Brick 09)', () => {
     const resPt = sweep.points[2];
     expect(resPt.impedanceMagOhms).toBeCloseTo(10, 3);
     expect(Math.abs(resPt.impedancePhaseDeg)).toBeLessThan(0.01);
-    expect(resPt.currentMagA).toBeCloseTo(1.0, 4); // V/R = 10V / 10 Ohm = 1.0 A peak
+    expect(resPt.currentMagA).toBeCloseTo(1.0, 4); // V/R = 10V / 10 Ohm = 1.0 A RMS
     expect(resPt.powerFactor).toBeCloseTo(1.0, 4);
     // At resonance Q=10, reactive voltages VL and VC equal Q * Vs = 100 V and cancel cleanly!
     expect(resPt.vInductorV).toBeCloseTo(100, 1);
@@ -185,5 +185,123 @@ describe('Complex AC Phasor MNA Solver (Brick 09)', () => {
     // Phase voltages split in half (200V each instead of 230.9V!)
     expect(floatingStarOpenR.vPhaseYnV).toBeCloseTo(200, 0);
     expect(floatingStarOpenR.vPhaseBnV).toBeCloseTo(200, 0);
+  });
+
+  it('verifies Two-Wattmeter theorem (W1 + W2 = P, sqrt(3)(W1 - W2) = Q) in 3-wire Star and Delta', () => {
+    const star3Wire = solveThreePhaseSystem({
+      frequencyHz: 50,
+      connection: 'STAR',
+      lineVoltageRmsV: 415,
+      neutralConnected: false,
+      loads: [
+        { resistanceOhms: 50, inductanceH: 0.08 },
+        { resistanceOhms: 50, inductanceH: 0.08 },
+        { resistanceOhms: 50, inductanceH: 0.08 },
+      ],
+    });
+    expect(star3Wire.wattmeter1W + star3Wire.wattmeter2W).toBeCloseTo(star3Wire.totalActivePowerW, 4);
+    expect(Math.sqrt(3) * (star3Wire.wattmeter1W - star3Wire.wattmeter2W)).toBeCloseTo(
+      star3Wire.totalReactivePowerVar,
+      3,
+    );
+
+    const deltaLoad = solveThreePhaseSystem({
+      frequencyHz: 50,
+      connection: 'DELTA',
+      lineVoltageRmsV: 415,
+      loads: [
+        { resistanceOhms: 60, inductanceH: 0.1 },
+        { resistanceOhms: 60, inductanceH: 0.1 },
+        { resistanceOhms: 60, inductanceH: 0.1 },
+      ],
+    });
+    expect(deltaLoad.wattmeter1W + deltaLoad.wattmeter2W).toBeCloseTo(deltaLoad.totalActivePowerW, 4);
+    expect(Math.sqrt(3) * (deltaLoad.wattmeter1W - deltaLoad.wattmeter2W)).toBeCloseTo(
+      deltaLoad.totalReactivePowerVar,
+      3,
+    );
+
+    // Unbalanced 3-wire Star: W1 + W2 STILL equals total active power P rigorously!
+    const unbalanced3Wire = solveThreePhaseSystem({
+      frequencyHz: 50,
+      connection: 'STAR',
+      lineVoltageRmsV: 415,
+      neutralConnected: false,
+      loads: [
+        { resistanceOhms: 30, inductanceH: 0.04 },
+        { resistanceOhms: 55, inductanceH: 0.08 },
+        { resistanceOhms: 85, inductanceH: 0.02 },
+      ],
+    });
+    expect(unbalanced3Wire.wattmeter1W + unbalanced3Wire.wattmeter2W).toBeCloseTo(
+      unbalanced3Wire.totalActivePowerW,
+      4,
+    );
+
+    // Wired 3P bench patch cords: unplugging Star bridge wire breaks PH3 current!
+    const starWires = [
+      { id: 'r', from: '3P:R_SUP', to: '3P:Z1_A' },
+      { id: 'y', from: '3P:Y_SUP', to: '3P:Z2_A' },
+      { id: 'b', from: '3P:B_SUP', to: '3P:Z3_A' },
+      { id: 'n1', from: '3P:Z1_B', to: '3P:Z2_B' },
+      { id: 'n2', from: '3P:Z2_B', to: '3P:Z3_B' },
+      { id: 'n3', from: '3P:Z3_B', to: '3P:N_SUP' },
+    ];
+    const wiredStar = solveThreePhaseSystem({
+      frequencyHz: 50,
+      connection: 'STAR',
+      lineVoltageRmsV: 415,
+      neutralConnected: true,
+      wires: starWires,
+      loads: [
+        { resistanceOhms: 50, inductanceH: 0.08 },
+        { resistanceOhms: 50, inductanceH: 0.08 },
+        { resistanceOhms: 50, inductanceH: 0.08 },
+      ],
+    });
+    expect(Math.abs(wiredStar.lineToPhaseVoltageRatio - Math.sqrt(3))).toBeLessThan(0.001);
+
+    // KNOWN-BAD-RED: removing n1 floats Z1_B completely -> I_PH1 drops to ~0 A!
+    const brokenStar = solveThreePhaseSystem({
+      frequencyHz: 50,
+      connection: 'STAR',
+      lineVoltageRmsV: 415,
+      neutralConnected: true,
+      wires: starWires.filter((w) => w.id !== 'n1'),
+      loads: [
+        { resistanceOhms: 50, inductanceH: 0.08 },
+        { resistanceOhms: 50, inductanceH: 0.08 },
+        { resistanceOhms: 50, inductanceH: 0.08 },
+      ],
+    });
+    expect(brokenStar.iPhase1A.mag).toBeLessThan(1e-6);
+  });
+
+  it('solves wired BEEE-05 Series RLC bench loop and detects KNOWN-BAD-RED open patch cord', () => {
+    const fRes = 1 / (2 * Math.PI * Math.sqrt(0.015 * 1e-6));
+    const elements = [
+      { id: 'VAC', kind: 'ac_voltage_source' as const, pins: ['AC:SRC+', 'AC:SRC-'] as [string, string], rmsV: 10 },
+      { id: 'AMM', kind: 'resistor' as const, pins: ['AC:AMM_IN', 'AC:AMM_OUT'] as [string, string], resistanceOhms: 0.05 },
+      { id: 'RBOX', kind: 'resistor' as const, pins: ['AC:R_IN', 'AC:R_OUT'] as [string, string], resistanceOhms: 20 },
+      { id: 'LBOX', kind: 'inductor' as const, pins: ['AC:L_IN', 'AC:L_OUT'] as [string, string], inductanceH: 0.015, seriesResistanceOhms: 0 },
+      { id: 'CBOX', kind: 'capacitor' as const, pins: ['AC:C_IN', 'AC:C_OUT'] as [string, string], capacitanceF: 1e-6 },
+    ];
+    const closedWires = [
+      { id: 'w1', from: 'AC:SRC+', to: 'AC:AMM_IN' },
+      { id: 'w2', from: 'AC:AMM_OUT', to: 'AC:R_IN' },
+      { id: 'w3', from: 'AC:R_OUT', to: 'AC:L_IN' },
+      { id: 'w4', from: 'AC:L_OUT', to: 'AC:C_IN' },
+      { id: 'w5', from: 'AC:C_OUT', to: 'AC:SRC-' },
+    ];
+
+    const closedSol = solveACPhasor({ frequencyHz: fRes, elements, wires: closedWires, referenceNode: 'AC:SRC-' });
+    expect(closedSol.converged).toBe(true);
+    expect(closedSol.branchCurrents.RBOX.mag).toBeCloseTo(10 / 20.05, 3);
+    expect(Math.abs(closedSol.branchCurrents.RBOX.phaseDeg)).toBeLessThan(0.5);
+
+    // KNOWN-BAD-RED: unplugging L_OUT -> C_IN opens the loop -> current collapses near zero
+    const openWires = closedWires.filter((w) => w.id !== 'w4');
+    const openSol = solveACPhasor({ frequencyHz: fRes, elements, wires: openWires, referenceNode: 'AC:SRC-' });
+    expect(openSol.branchCurrents.RBOX.mag).toBeLessThan(1e-6);
   });
 });

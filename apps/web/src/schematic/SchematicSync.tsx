@@ -241,7 +241,7 @@ function ComponentSymbol({
 }
 
 export function SchematicSync() {
-  const { spec, optics, solved, hoveredId, setHoveredId } = useLab();
+  const { spec, optics, solved, hoveredId, setHoveredId, acRlc, solvedAcRlc, threePhase, solvedThreePhase } = useLab();
   const [elkNodes, setElkNodes] = useState<NodeLayout[] | null>(null);
   const [elkEdges, setElkEdges] = useState<RoutedEdge[] | null>(null);
 
@@ -316,7 +316,7 @@ export function SchematicSync() {
 
   // Dynamic ELK orthogonal fallback for arbitrary Freestyle circuits
   useEffect(() => {
-    if (useDeclarative) {
+    if (useDeclarative || spec.benchType === 'ac_rlc' || spec.benchType === 'three_phase') {
       setElkNodes(null);
       setElkEdges(null);
       return;
@@ -435,6 +435,124 @@ export function SchematicSync() {
     const w = Math.max(430, Math.max(...xs) - minX + 65);
     const h = Math.max(220, Math.max(...ys) - minY + 52);
     viewBox = `${minX.toFixed(0)} ${minY.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}`;
+  }
+
+  if (spec.benchType === 'ac_rlc') {
+    const iPh = solvedAcRlc?.branchCurrents.AMM;
+    const iMa = (iPh?.mag ?? 0) * 1000;
+    const loopClosed = (iPh?.mag ?? 0) >= 1e-4;
+    const stroke = loopClosed ? '#22d3ee' : '#64748b';
+    return (
+      <div
+        style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }}
+        data-testid="schematic-svg-container"
+      >
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Closed Series RLC Loop */}
+          <polyline points="62,138 62,54 368,54 368,138 62,138" fill="none" stroke={stroke} strokeWidth={2} />
+          {/* AC Source */}
+          <circle cx={62} cy={96} r={16} fill="#0f141c" stroke="#38bdf8" strokeWidth={2} />
+          <text x={62} y={100} textAnchor="middle" fill="#38bdf8" fontSize={14} fontFamily="IBM Plex Mono, monospace">~</text>
+          <text x={62} y={124} textAnchor="middle" fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            {acRlc.rmsV}V {acRlc.frequencyHz}Hz
+          </text>
+          {/* Ammeter */}
+          <circle cx={125} cy={54} r={12} fill="#0f141c" stroke="#22e56b" strokeWidth={1.8} />
+          <text x={125} y={58} textAnchor="middle" fill="#22e56b" fontSize={10} fontWeight="700" fontFamily="IBM Plex Mono, monospace">A</text>
+          <text x={125} y={36} textAnchor="middle" fill="#22e56b" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            {iMa.toFixed(1)}mA
+          </text>
+          {/* R */}
+          <rect x={170} y={44} width={44} height={20} fill="#0f141c" />
+          <path d="M 170 54 L 175 46 L 182 62 L 189 46 L 196 62 L 203 46 L 210 62 L 214 54" fill="none" stroke="#fbbf24" strokeWidth={2} />
+          <text x={192} y={36} textAnchor="middle" fill="#fbbf24" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">R {acRlc.rOhms}Ω</text>
+          {/* L */}
+          <rect x={242} y={44} width={48} height={20} fill="#0f141c" />
+          <path d="M 242 54 A 6 6 0 0 1 254 54 A 6 6 0 0 1 266 54 A 6 6 0 0 1 278 54 A 6 6 0 0 1 290 54" fill="none" stroke="#22d3ee" strokeWidth={2} />
+          <text x={266} y={36} textAnchor="middle" fill="#22d3ee" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            L {(acRlc.lHenries * 1000).toFixed(0)}mH
+          </text>
+          {/* C */}
+          <rect x={316} y={42} width={22} height={24} fill="#0f141c" />
+          <line x1={323} y1={43} x2={323} y2={65} stroke="#34d399" strokeWidth={2.4} />
+          <line x1={331} y1={43} x2={331} y2={65} stroke="#34d399" strokeWidth={2.4} />
+          <text x={327} y={36} textAnchor="middle" fill="#34d399" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            C {(acRlc.cFarads * 1e6).toFixed(2)}μF
+          </text>
+          <text x={215} y={162} textAnchor="middle" fill="#94a3b8" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            ∠φ = {(iPh?.phaseDeg ?? 0).toFixed(1)}° · {loopClosed ? 'LOOP CLOSED' : 'LOOP OPEN'}
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>Complex AC Phasor Twin</span>
+          <span>50/100/1k+ Hz MNA Solved</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'three_phase') {
+    const res = solvedThreePhase;
+    const isStar = threePhase.connection === 'STAR';
+    return (
+      <div
+        style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }}
+        data-testid="schematic-svg-container"
+      >
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* 3 Supply Feed Lines (with open break gap if tripped) */}
+          {[
+            { y: 38, color: '#ef4444', label: 'R', open: threePhase.openLines.R, iMag: res?.iLineRA.mag ?? 0 },
+            { y: 84, color: '#eab308', label: 'Y', open: threePhase.openLines.Y, iMag: res?.iLineYA.mag ?? 0 },
+            { y: 130, color: '#3b82f6', label: 'B', open: threePhase.openLines.B, iMag: res?.iLineBA.mag ?? 0 },
+          ].map((ln) => (
+            <g key={ln.label}>
+              <line x1={38} y1={ln.y} x2={98} y2={ln.y} stroke={ln.color} strokeWidth={2.2} />
+              {ln.open ? (
+                <line x1={100} y1={ln.y} x2={128} y2={ln.y - 12} stroke="#ff385c" strokeWidth={2.2} />
+              ) : (
+                <line x1={98} y1={ln.y} x2={132} y2={ln.y} stroke={ln.color} strokeWidth={2.2} />
+              )}
+              <line x1={132} y1={ln.y} x2={232} y2={ln.y} stroke={ln.open ? '#475569' : ln.color} strokeWidth={2} />
+              <text x={24} y={ln.y + 4} fill={ln.color} fontSize={11} fontWeight="700" fontFamily="IBM Plex Mono, monospace">{ln.label}</text>
+              <text x={178} y={ln.y - 6} fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+                {ln.open ? 'OPEN (0.00A)' : `${ln.iMag.toFixed(2)} A`}
+              </text>
+            </g>
+          ))}
+
+          {/* Star vs Delta Load Diagram on Right */}
+          {isStar ? (
+            <g>
+              <line x1={232} y1={38} x2={315} y2={84} stroke="#ef4444" strokeWidth={2.4} />
+              <line x1={232} y1={84} x2={315} y2={84} stroke="#eab308" strokeWidth={2.4} />
+              <line x1={232} y1={130} x2={315} y2={84} stroke="#3b82f6" strokeWidth={2.4} />
+              <circle cx={315} cy={84} r={4.5} fill="#22e56b" />
+              {/* Neutral return line */}
+              <polyline
+                points="315,84 345,84 345,160 38,160"
+                fill="none"
+                stroke={threePhase.neutralConnected && !threePhase.openLines.N ? '#94a3b8' : '#334155'}
+                strokeDasharray={threePhase.neutralConnected && !threePhase.openLines.N ? '' : '4 4'}
+                strokeWidth={1.8}
+              />
+              <text x={180} y={154} fill="#94a3b8" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+                N: I_N = {(res?.iNeutralA.mag ?? 0).toFixed(2)} A ({threePhase.neutralConnected ? '4-Wire' : '3-Wire Floating'})
+              </text>
+            </g>
+          ) : (
+            <g>
+              <polygon points="232,38 334,84 232,130" fill="none" stroke="#3fe4ff" strokeWidth={2.4} />
+              <text x={265} y={88} fill="#3fe4ff" fontSize={12} fontWeight="700" fontFamily="IBM Plex Mono, monospace">Δ</text>
+            </g>
+          )}
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>3-Phase {threePhase.connection} Phasor Twin</span>
+          <span>V_L/V_ph={(res?.lineToPhaseVoltageRatio ?? 0).toFixed(3)} · I_L/I_ph={(res?.lineToPhaseCurrentRatio ?? 0).toFixed(3)}</span>
+        </div>
+      </div>
+    );
   }
 
   return (
