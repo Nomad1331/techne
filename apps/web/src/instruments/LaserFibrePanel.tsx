@@ -139,12 +139,14 @@ export function LaserFibrePanel() {
                 {diffRes.orders
                   .filter((o) => o.orderM >= 0)
                   .map((o) => (
-                    <tr key={o.orderM}>
+                    <tr key={o.orderM} style={{ opacity: o.onScreen ? 1 : 0.55 }}>
                       <td>m = {o.orderM}</td>
                       <td align="right">{o.angleDeg.toFixed(2)}°</td>
-                      <td align="right">{o.screenYCm.toFixed(2)}</td>
-                      <td align="right" style={{ color: o.orderM > 0 ? '#22e56b' : '#94a3b8' }}>
-                        {o.orderM > 0 ? o.measuredLambdaNm.toFixed(1) : 'Central Max'}
+                      <td align="right">
+                        {o.screenYCm.toFixed(2)} {o.onScreen ? '' : '(off)'}
+                      </td>
+                      <td align="right" style={{ color: !o.onScreen ? '#f59e0b' : o.orderM > 0 ? '#22e56b' : '#94a3b8' }}>
+                        {!o.onScreen ? 'Missed' : o.orderM > 0 ? o.measuredLambdaNm.toFixed(1) : 'Central Max'}
                       </td>
                     </tr>
                   ))}
@@ -170,7 +172,7 @@ export function LaserFibrePanel() {
                 })
               }
             >
-              Record 1st-Order Spot
+              Record Screen Spots
             </button>
           </div>
         </>
@@ -236,7 +238,7 @@ export function LaserFibrePanel() {
                 })
               }
             >
-              Record Spot Diameter
+              Trace Spot on Graph Paper
             </button>
           </div>
         </>

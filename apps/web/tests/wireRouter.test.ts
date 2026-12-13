@@ -8,9 +8,9 @@ import {
 } from '../src/scene/wireRouter.js';
 
 function makeAp07Rig() {
-  const psuPos = new THREE.Vector3(-3.75, 0, -0.35);
+  const psuPos = new THREE.Vector3(-4.65, 0, -0.55);
   const psuQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.22, 0));
-  const dmmPos = new THREE.Vector3(4.55, 0.02, 0.25);
+  const dmmPos = new THREE.Vector3(5.15, 0.02, 0.35);
   const dmmQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.28, 0));
 
   const psuOut = (lx: number, ly: number, lz: number): WireTerminalPose => ({
@@ -26,14 +26,14 @@ function makeAp07Rig() {
   });
 
   const pdPost = (xOff: number): WireTerminalPose => ({
-    position: new THREE.Vector3(0.45 + 0.72 + xOff, 0.86, -0.65 + 0.42),
+    position: new THREE.Vector3(0.8 + 0.72 + xOff, 0.86, -0.35 + 0.42),
     normal: new THREE.Vector3(0, -0.08, 1).normalize(),
     isBreadboard: false,
   });
 
   const psuBox = new THREE.Box3(
-    new THREE.Vector3(-2.0, 0.05, -1.35),
-    new THREE.Vector3(2.0, 2.4, 1.35),
+    new THREE.Vector3(-1.95, 0.08, -1.3),
+    new THREE.Vector3(1.95, 2.4, 1.3),
   ).applyMatrix4(new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1)));
 
   const dmmBox = new THREE.Box3(
@@ -46,12 +46,12 @@ function makeAp07Rig() {
     { id: 'DMM', box: dmmBox, allowTopPass: false },
     {
       id: 'OPTICAL_RAIL_AND_BEAM',
-      box: new THREE.Box3(new THREE.Vector3(-2.35, 0, -1.1), new THREE.Vector3(3.25, 1.45, -0.27)),
+      box: new THREE.Box3(new THREE.Vector3(-1.65, 0, -0.8), new THREE.Vector3(3.25, 1.45, 0.03)),
       allowTopPass: false,
     },
     {
       id: 'OPTICAL_LENS_TRAY',
-      box: new THREE.Box3(new THREE.Vector3(-2.3, 0, -0.13), new THREE.Vector3(1.6, 0.62, 0.53)),
+      box: new THREE.Box3(new THREE.Vector3(-0.95, 0, 0.17), new THREE.Vector3(2.65, 0.62, 0.83)),
       allowTopPass: true,
     },
   ];
@@ -72,6 +72,8 @@ function makeAp07Rig() {
 describe('routeBenchWire 3D obstacle avoidance', () => {
   it('routes all AP-07 optical bench patch cables with ZERO chassis/beam intersections', () => {
     const { obstacles, poses } = makeAp07Rig();
+    expect(obstacles[0].box.intersectsBox(obstacles[2].box)).toBe(false);
+    expect(obstacles[1].box.intersectsBox(obstacles[2].box)).toBe(false);
 
     const cables: Array<[WireTerminalPose, WireTerminalPose]> = [
       [poses.ch1Pos, poses.dmmVoma],

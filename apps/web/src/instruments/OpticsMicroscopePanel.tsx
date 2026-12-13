@@ -24,7 +24,7 @@ export function OpticsMicroscopePanel() {
   const isNewton = microscope.mode === 'newton';
 
   const initReading = toVernierReading(microscope.carriageMm);
-  const [msrInput, setMsrInput] = useState(initReading.msrMm.toFixed(1));
+  const [msrInput, setMsrInput] = useState(initReading.msrMm.toFixed(0));
   const [vsrInput, setVsrInput] = useState(String(initReading.vsrDiv));
   const [selectedOrder, setSelectedOrder] = useState(2);
   const [targetEdge, setTargetEdge] = useState<'left' | 'right'>('left');
@@ -197,6 +197,13 @@ export function OpticsMicroscopePanel() {
   }, [activeWedgeStops, microscope.wavelengthNm, microscope.plateLengthMm, wedgeRes.mu]);
 
   const handleVerifyAndRecord = () => {
+    if (!msrInput.trim() || !vsrInput.trim()) {
+      setFeedback({
+        ok: false,
+        msg: 'Enter both MSR (whole mm) and VSR division (0..49) before verifying.',
+      });
+      return;
+    }
     const studentMsr = Number(msrInput);
     const studentVsr = Number(vsrInput);
     const check = validateVernierReading({
@@ -208,7 +215,7 @@ export function OpticsMicroscopePanel() {
     if (!check.matched) {
       setFeedback({
         ok: false,
-        msg: `Misread rejected: you entered ${check.studentPosMm.toFixed(2)} mm (diff ${check.errorMm.toFixed(2)} mm). Check MSR (0.5 mm) & coinciding VSR tick.`,
+        msg: `Misread rejected: you entered ${check.studentPosMm.toFixed(2)} mm (diff ${check.errorMm.toFixed(2)} mm). Check MSR (1.0 mm) & coinciding VSR tick (x0.02 mm).`,
       });
       return;
     }
@@ -248,7 +255,7 @@ export function OpticsMicroscopePanel() {
       }
     } else {
       const lastStop = activeWedgeStops[activeWedgeStops.length - 1];
-      if (lastStop && Math.abs(check.trueReading.posMm - lastStop.posMm) < 0.03) {
+      if (lastStop && Math.abs(check.trueReading.posMm - lastStop.posMm) < 0.04) {
         setFeedback({
           ok: false,
           msg: `Carriage did not advance from #${lastStop.fringeIdx + 1} (${lastStop.posMm.toFixed(2)} mm). Translate to the NEXT dark fringe first.`,
@@ -274,11 +281,11 @@ export function OpticsMicroscopePanel() {
     }
   };
 
-  // Zoomed Vernier SVG tick generator around current MSR
-  const msrWindowStart = Math.floor(trueScale.msrMm) - 1;
-  const trueOffsetMm = trueScale.posMm - msrWindowStart;
-  const pxPerMm = 38;
-  const zeroPx = 22 + trueOffsetMm * pxPerMm;
+  // Zoomed Vernier SVG tick geometry: 1 MSD = 1.0 mm, 50 Vernier divisions = 49 mm (LC = 0.02 mm)
+  const msrWindowStart = Math.max(0, trueScale.msrMm - 3);
+  const pxPerMm = 6.8;
+  const mainOriginPx = 16;
+  const zeroPx = mainOriginPx + (trueScale.posMm - msrWindowStart) * pxPerMm;
 
   return (
     <div
@@ -381,12 +388,12 @@ export function OpticsMicroscopePanel() {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
           <label className="mono" style={{ fontSize: 10.5, color: 'var(--ink-dim)', display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span>Micrometer Drum Translation ({microscope.carriageMm.toFixed(2)} mm)</span>
+            <span>Micrometer Carriage ({microscope.carriageMm.toFixed(2)} mm)</span>
             <input
               type="range"
               min={isNewton ? 15.0 : 18.0}
               max={isNewton ? 25.0 : 23.0}
-              step={0.01}
+              step={0.02}
               data-testid="microscope-carriage-slider"
               value={microscope.carriageMm}
               onChange={(e) => updateMicroscope({ carriageMm: Number(e.target.value) })}
@@ -394,7 +401,7 @@ export function OpticsMicroscopePanel() {
           </label>
 
           <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            {[-0.1, -0.01, 0.01, 0.1].map((delta) => (
+            {[-0.1, -0.02, 0.02, 0.1].map((delta) => (
               <button
                 key={delta}
                 type="button"
@@ -456,35 +463,69 @@ export function OpticsMicroscopePanel() {
         </div>
       </div>
 
-      {/* Zoomed Main Scale & Vernier Scale Readout SVG (LC = 0.01 mm) */}
+      {/* Zoomed Main Scale & 50-div Vernier Scale Readout SVG (1 MSD = 1.0 mm, LC = 0.02 mm) */}
       <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#070a0f', padding: 6 }}>
-        <div className="mono" style={{ fontSize: 10, color: '#94a3b8', marginBottom: 3, display: 'flex', justifyContent: 'space-between' }}>
-          <span>VERNIER / MICROMETER SCALE (1 MSD = 0.5 mm · LC = 0.01 mm)</span>
-          <span style={{ color: '#3fe4ff' }}>MSR={trueScale.msrMm.toFixed(1)}mm | Coinciding Div={trueScale.vsrDiv}</span>
+        <div className="mono" style={{ fontSize: 10, color: '#94a3b8', marginBottom: 3, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+          <span>VERNIER SCALE (1 MSD = 1.0 mm · 50 div · LC = 0.02 mm)</span>
+          <span style={{ color: '#3fe4ff' }}>MSR={trueScale.msrMm.toFixed(0)}mm | VSR Div={trueScale.vsrDiv}</span>
         </div>
-        <svg width="100%" height="58" viewBox="0 0 240 58" data-testid="vernier-scale-svg">
-          <rect x={0} y={0} width={240} height={58} fill="#05080c" />
-          {/* Main Scale 0.5mm Ticks */}
-          {Array.from({ length: 13 }).map((_, idx) => {
-            const mmVal = msrWindowStart + idx * 0.5;
-            const x = 22 + idx * 0.5 * pxPerMm;
-            const isMajor = idx % 2 === 0;
+        <svg width="100%" height="68" viewBox="0 0 420 68" data-testid="vernier-scale-svg">
+          <rect x={0} y={0} width={420} height={68} fill="#05080c" />
+          <line x1={8} y1={32} x2={412} y2={32} stroke="rgba(148,163,184,0.45)" strokeWidth={1} />
+          {/* Main Scale 1.0 mm Ticks */}
+          {Array.from({ length: 58 }).map((_, idx) => {
+            const mmVal = msrWindowStart + idx;
+            const x = mainOriginPx + idx * pxPerMm;
+            const isMajor10 = mmVal % 10 === 0;
+            const isHalf5 = mmVal % 5 === 0;
             return (
               <g key={idx}>
-                <line x1={x} y1={26} x2={x} y2={isMajor ? 10 : 17} stroke="#cbd5e1" strokeWidth={1.1} />
-                {isMajor && (
-                  <text x={x} y={9} textAnchor="middle" fill="#cbd5e1" fontSize={7.5} fontFamily="IBM Plex Mono, monospace">
-                    {mmVal.toFixed(0)}
+                <line
+                  x1={x}
+                  y1={32}
+                  x2={x}
+                  y2={isMajor10 ? 12 : isHalf5 ? 18 : 23}
+                  stroke={isMajor10 ? '#f8fafc' : '#94a3b8'}
+                  strokeWidth={isMajor10 ? 1.4 : 0.9}
+                />
+                {isMajor10 && (
+                  <text x={x} y={10} textAnchor="middle" fill="#cbd5e1" fontSize={7.5} fontFamily="IBM Plex Mono, monospace">
+                    {(mmVal / 10).toFixed(0)}cm
                   </text>
                 )}
               </g>
             );
           })}
-          {/* Moving Vernier Index Arrow + Coinciding Tick Highlight */}
-          <line x1={zeroPx} y1={27} x2={zeroPx} y2={48} stroke="#22e56b" strokeWidth={1.6} />
-          <text x={zeroPx} y={55} textAnchor="middle" fill="#22e56b" fontSize={7.5} fontFamily="IBM Plex Mono, monospace">
-            0 ({trueScale.vsrDiv}th coincides)
-          </text>
+          {/* Actual 50-division Vernier Caliper Scale (49 mm total width = 0..10 labeled every 5 div) */}
+          {Array.from({ length: 51 }).map((_, div) => {
+            const vx = zeroPx + div * 0.98 * pxPerMm;
+            const isLabeled = div % 5 === 0;
+            const isCoinciding = div === trueScale.vsrDiv;
+            return (
+              <g key={`v-${div}`}>
+                <line
+                  x1={vx}
+                  y1={33}
+                  x2={vx}
+                  y2={isCoinciding ? 54 : isLabeled ? 50 : 44}
+                  stroke={isCoinciding ? '#3fe4ff' : div === 0 ? '#22e56b' : '#eab308'}
+                  strokeWidth={isCoinciding || div === 0 ? 1.6 : 0.85}
+                />
+                {isLabeled && (
+                  <text
+                    x={vx}
+                    y={63}
+                    textAnchor="middle"
+                    fill={div === 0 ? '#22e56b' : '#fde047'}
+                    fontSize={7.2}
+                    fontFamily="IBM Plex Mono, monospace"
+                  >
+                    {div / 5}
+                  </text>
+                )}
+              </g>
+            );
+          })}
         </svg>
 
         {/* Student Self-Read Validation Bar */}
@@ -493,7 +534,7 @@ export function OpticsMicroscopePanel() {
             MSR (mm):
             <input
               type="number"
-              step={0.5}
+              step={1}
               value={msrInput}
               data-testid="vernier-msr-input"
               onChange={(e) => setMsrInput(e.target.value)}

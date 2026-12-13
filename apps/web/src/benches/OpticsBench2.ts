@@ -57,6 +57,11 @@ export class OpticsLabBench3D {
   private readonly newtonLensTop: THREE.Mesh;
   private readonly pipetteBtn: THREE.Group;
   private readonly sodiumLampMat: THREE.MeshStandardMaterial;
+  private readonly sodiumWoodTex: THREE.CanvasTexture;
+  private readonly microHScaleTex: THREE.CanvasTexture;
+  private readonly microVScaleTex: THREE.CanvasTexture;
+  private readonly microPlateTex: THREE.CanvasTexture;
+  private readonly microVernierSliderTex: THREE.CanvasTexture;
 
   // Laser bench objects
   private readonly laserApertureMat: THREE.MeshStandardMaterial;
@@ -104,72 +109,280 @@ export class OpticsLabBench3D {
     this.group.add(this.planckGroup);
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 1. AP-01 / AP-10 TRAVELING MICROSCOPE, SODIUM LAMP & 45° SPLITTER STAGE
+    // 1. AP-01 / AP-10 TRAVELING MICROSCOPE (0.02mm VERNIER) & WOODEN SODIUM LAMP
     // ═══════════════════════════════════════════════════════════════════════
-    const lampBox = new THREE.Mesh(
-      new THREE.BoxGeometry(1.75, 2.1, 1.55),
-      new THREE.MeshStandardMaterial({ color: 0x1e2530, roughness: 0.48, metalness: 0.25 }),
-    );
-    lampBox.position.set(-3.2, 1.08, -0.2);
+    const makeWoodTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#a46432';
+      ctx.fillRect(0, 0, 256, 512);
+      for (let x = 0; x < 256; x += 4) {
+        const wave = Math.sin(x * 0.22) * 18 + Math.cos(x * 0.07) * 14;
+        ctx.fillStyle = x % 8 === 0 ? `rgba(58,28,8,${0.12 + Math.abs(wave) / 140})` : `rgba(218,158,92,${0.08 + Math.abs(wave) / 220})`;
+        ctx.fillRect(x, 0, 3, 512);
+      }
+      ctx.strokeStyle = 'rgba(40,18,4,0.55)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(4, 4, 248, 504);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    const makeHorizMainScaleTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 96;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#dce2ea';
+      ctx.fillRect(0, 0, 1024, 96);
+      ctx.strokeStyle = '#0f172a';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 22px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      for (let mm = 0; mm <= 180; mm++) {
+        const px = 28 + (mm / 180) * 968;
+        const isCm = mm % 10 === 0;
+        const is5 = mm % 5 === 0;
+        ctx.lineWidth = isCm ? 2.2 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, isCm ? 40 : is5 ? 28 : 18);
+        ctx.stroke();
+        if (isCm) ctx.fillText(String(mm / 10), px, 68);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    const makeVernierSliderTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 96;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#e5e9ef';
+      ctx.fillRect(0, 0, 256, 96);
+      ctx.strokeStyle = '#111827';
+      ctx.fillStyle = '#111827';
+      ctx.font = '700 18px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('0     mm    10', 128, 30);
+      for (let i = 0; i <= 50; i++) {
+        const px = 24 + (i / 50) * 208;
+        const maj = i % 5 === 0;
+        ctx.lineWidth = maj ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(px, 96);
+        ctx.lineTo(px, maj ? 54 : 68);
+        ctx.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    const makeVertScaleTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 160;
+      c.height = 512;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(0, 0, 160, 512);
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillRect(92, 0, 68, 512);
+      ctx.strokeStyle = '#0f172a';
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 20px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'right';
+      for (let mm = 10; mm <= 135; mm += 2) {
+        const y = 486 - ((mm - 10) / 125) * 452;
+        const isCm = mm % 10 === 0;
+        ctx.lineWidth = isCm ? 2.2 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(96, y);
+        ctx.lineTo(isCm ? 64 : 78, y);
+        ctx.stroke();
+        if (isCm) ctx.fillText(String(mm / 10), 58, y + 7);
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    const makeBadgePlateTex = () => {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#d1d5db';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, 236, 236);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 28px "IBM Plex Sans", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('VERNIER', 128, 76);
+      ctx.fillText('READING', 128, 122);
+      ctx.font = '700 32px "IBM Plex Mono", monospace';
+      ctx.fillText('0.02 mm', 128, 178);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+
+    this.sodiumWoodTex = makeWoodTex();
+    this.microHScaleTex = makeHorizMainScaleTex();
+    this.microVernierSliderTex = makeVernierSliderTex();
+    this.microVScaleTex = makeVertScaleTex();
+    this.microPlateTex = makeBadgePlateTex();
+
+    // Slotted Hinged Wooden Sodium Vapor Lamp Housing (matching lab box photo)
+    const woodMat = new THREE.MeshStandardMaterial({ map: this.sodiumWoodTex, roughness: 0.62, metalness: 0.04 });
+    const chromeHardware = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.82, roughness: 0.24 });
+
+    const lampHousing = new THREE.Group();
+    lampHousing.position.set(-3.25, 0, -0.34);
+    this.microGroup.add(lampHousing);
+
+    const lampBox = new THREE.Mesh(new THREE.BoxGeometry(1.52, 2.48, 1.46), woodMat);
+    lampBox.position.y = 1.24;
     lampBox.castShadow = true;
-    this.microGroup.add(lampBox);
+    lampBox.receiveShadow = true;
+    lampHousing.add(lampBox);
+
+    // Top power cord grommet, lid studs & black power cable draping off rear
+    const topBolt1 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12), chromeHardware);
+    topBolt1.position.set(0.15, 2.495, 0.24);
+    const topBolt2 = topBolt1.clone();
+    topBolt2.position.set(0.15, 2.495, -0.24);
+    lampHousing.add(topBolt1, topBolt2);
+
+    const cordCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 2.48, 0),
+      new THREE.Vector3(-0.62, 2.55, -0.22),
+      new THREE.Vector3(-0.98, 1.45, -0.58),
+      new THREE.Vector3(-1.15, 0.08, -0.65),
+    ]);
+    const mainsCordMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(cordCurve, 22, 0.035, 8, false),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 }),
+    );
+    lampHousing.add(mainsCordMesh);
+
+    // Metal butterfly door hinges on front-right edge (+X, +Z corner)
+    for (const hy of [0.56, 1.92]) {
+      const hingeLeafA = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.14), chromeHardware);
+      hingeLeafA.position.set(0.77, hy, 0.65);
+      const hingeLeafB = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.04), chromeHardware);
+      hingeLeafB.position.set(0.69, hy, 0.74);
+      const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 10), chromeHardware);
+      hingePin.position.set(0.77, hy, 0.74);
+      lampHousing.add(hingeLeafA, hingeLeafB, hingePin);
+    }
+    const latch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.16, 0.12), chromeHardware);
+    latch.position.set(0.775, 1.24, -0.71);
+    lampHousing.add(latch);
+
+    // Vertical Slit Aperture on Stage-Facing Door (+X side) glowing at 589.3nm
+    const slitRecess = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 1.48, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0x3f240e, roughness: 0.85 }),
+    );
+    slitRecess.position.set(0.745, 1.24, 0);
+    lampHousing.add(slitRecess);
 
     this.sodiumLampMat = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xf59e0b,
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.65,
     });
-    const lampGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 20), this.sodiumLampMat);
-    lampGlow.rotation.z = Math.PI / 2;
-    lampGlow.position.set(-2.28, 1.15, -0.2);
-    this.microGroup.add(lampGlow);
+    const slitGlow = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.38, 0.1), this.sodiumLampMat);
+    slitGlow.position.set(0.765, 1.24, 0);
+    lampHousing.add(slitGlow);
 
     const sodiumCone = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.56, 2.3, 20, 1, true),
+      new THREE.CylinderGeometry(0.24, 0.56, 2.35, 20, 1, true),
       new THREE.MeshBasicMaterial({
         color: 0xfbbf24,
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.15,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
     sodiumCone.rotation.z = Math.PI / 2;
-    sodiumCone.position.set(-1.1, 1.15, -0.2);
+    sodiumCone.position.set(-1.3, 1.15, -0.34);
     this.microGroup.add(sodiumCone);
 
-    // Microscope Cast Iron Bed + Glass Enclosure
-    const microBed = new THREE.Mesh(
-      new THREE.BoxGeometry(4.8, 0.34, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x262f3b, roughness: 0.5, metalness: 0.38 }),
-    );
-    microBed.position.set(1.1, 0.2, 0.05);
+    // Authentic Black Cast-Iron Bed + Twin Rails + Stainless 0-18cm Horizontal Main Scale
+    const blackCast = new THREE.MeshStandardMaterial({ color: 0x161a20, roughness: 0.42, metalness: 0.45 });
+    const brushedSilver = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.78, roughness: 0.25 });
+    const goldenColumnMat = new THREE.MeshStandardMaterial({ color: 0xd99b1e, roughness: 0.34, metalness: 0.32 });
+
+    const microBed = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.32, 2.25), blackCast);
+    microBed.position.set(0.95, 0.21, 0.1);
     microBed.castShadow = true;
     microBed.receiveShadow = true;
     this.microGroup.add(microBed);
 
-    const leadScrew = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, 4.1, 12),
-      new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.78, roughness: 0.26 }),
+    // Leveling feet thumbscrews at front corners
+    for (const fx of [-1.25, 3.15]) {
+      const footKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.11, 20), blackCast);
+      footKnob.position.set(fx, 0.14, 1.12);
+      const footStem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.18, 12), chromeHardware);
+      footStem.position.set(fx, 0.09, 1.12);
+      this.microGroup.add(footKnob, footStem);
+    }
+
+    // White porcelain illumination stage inset on rear half of bed
+    const stageDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(2.15, 0.04, 1.04),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 }),
     );
+    stageDeck.position.set(0.95, 0.39, -0.34);
+    this.microGroup.add(stageDeck);
+
+    // Twin precision horizontal chrome guide rods + right fine lead-screw wheel
+    for (const rz of [0.44, 0.76]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 4.15, 14), chromeHardware);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(0.95, 0.45, rz);
+      this.microGroup.add(rod);
+    }
+    const leadScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.45, 12), brushedSilver);
     leadScrew.rotation.z = Math.PI / 2;
-    leadScrew.position.set(1.1, 0.44, 0.78);
+    leadScrew.position.set(1.12, 0.45, 0.6);
     this.microGroup.add(leadScrew);
 
-    this.microDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.2, 0.38, 18),
-      new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.72, roughness: 0.28 }),
-    );
+    this.microDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 22), brushedSilver);
     this.microDrum.rotation.z = Math.PI / 2;
-    this.microDrum.position.set(3.3, 0.44, 0.78);
+    this.microDrum.position.set(3.48, 0.45, 0.6);
     this.microGroup.add(this.microDrum);
 
-    // Optical flat baseplate + 45 deg splitter box under microscope objective
+    // Front Etched Stainless 0..18 cm Horizontal Main Scale Strip
+    const hScaleBar = new THREE.Mesh(
+      new THREE.BoxGeometry(4.05, 0.06, 0.24),
+      brushedSilver,
+    );
+    hScaleBar.position.set(0.95, 0.39, 0.96);
+    const hScaleFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.96, 0.21),
+      new THREE.MeshBasicMaterial({ map: this.microHScaleTex }),
+    );
+    hScaleFace.rotation.x = -Math.PI / 2;
+    hScaleFace.position.set(0.95, 0.422, 0.96);
+    this.microGroup.add(hScaleBar, hScaleFace);
+
+    // Optical dark circular flat + Wedge/Newton Stage + 45 deg splitter centered under microscope
     const flatBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.55, 0.08, 1.1),
+      new THREE.CylinderGeometry(0.56, 0.6, 0.08, 28),
       new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 }),
     );
-    flatBase.position.set(0.85, 0.41, -0.15);
+    flatBase.position.set(0.85, 0.45, -0.34);
     this.microGroup.add(flatBase);
 
     this.mediumTintMat = new THREE.MeshPhysicalMaterial({
@@ -180,20 +393,20 @@ export class OpticsLabBench3D {
       transmission: 0.55,
     });
 
-    this.wedgeGlassTop = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.06, 0.78), this.mediumTintMat);
-    this.wedgeGlassTop.position.set(0.85, 0.49, -0.15);
+    this.wedgeGlassTop = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.06, 0.72), this.mediumTintMat);
+    this.wedgeGlassTop.position.set(0.85, 0.52, -0.34);
     this.wedgeGlassTop.rotation.z = 0.04;
     this.microGroup.add(this.wedgeGlassTop);
 
     this.newtonLensTop = new THREE.Mesh(
-      new THREE.SphereGeometry(0.55, 24, 16, 0, Math.PI * 2, Math.PI * 0.7, Math.PI * 0.3),
+      new THREE.SphereGeometry(0.5, 24, 16, 0, Math.PI * 2, Math.PI * 0.7, Math.PI * 0.3),
       this.mediumTintMat,
     );
-    this.newtonLensTop.position.set(0.85, 0.99, -0.15);
+    this.newtonLensTop.position.set(0.85, 0.98, -0.34);
     this.microGroup.add(this.newtonLensTop);
 
     const splitterGlass = new THREE.Mesh(
-      new THREE.BoxGeometry(0.95, 0.03, 0.95),
+      new THREE.BoxGeometry(0.85, 0.03, 0.85),
       new THREE.MeshPhysicalMaterial({
         color: 0xbae6fd,
         transparent: true,
@@ -201,45 +414,116 @@ export class OpticsLabBench3D {
         roughness: 0.08,
       }),
     );
-    splitterGlass.position.set(0.85, 1.15, -0.2);
+    splitterGlass.position.set(0.85, 1.15, -0.34);
     splitterGlass.rotation.z = Math.PI / 4;
     this.microGroup.add(splitterGlass);
 
-    // Sliding Brass Traveling Microscope Column & Eyepiece
-    this.microCarriage.position.set(0.85, 0.38, -0.15);
+    // Sliding Travelling Microscope Carriage (Horizontal Vernier Slider + Loupe + Side L-Arm Golden Pillar + Tube)
+    this.microCarriage.position.set(0.85, 0.38, 0.56);
     this.microGroup.add(this.microCarriage);
 
-    const pillar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 1.85, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.35 }),
-    );
-    pillar.position.set(0, 0.95, -0.45);
-    this.microCarriage.add(pillar);
+    const PILLAR_X = -1.28;
+    const PILLAR_Z = -0.88;
+    const hCarriageBlock = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.2, 0.72), blackCast);
+    hCarriageBlock.position.set(-0.65, 0.12, -0.04);
+    this.microCarriage.add(hCarriageBlock);
 
-    const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.18, 0.65),
-      new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.7, roughness: 0.28 }),
-    );
-    arm.position.set(0, 1.62, -0.2);
-    this.microCarriage.add(arm);
+    // Solid rear saddle leg physically linking front guide carriage to the vertical column base (zero float)
+    const rearCarriageLeg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 1.18), blackCast);
+    rearCarriageLeg.position.set(PILLAR_X, 0.12, -0.44);
+    this.microCarriage.add(rearCarriageLeg);
 
-    const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.13, 1.15, 20),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.75, roughness: 0.26 }),
+    // Chrome 0..10 (0.02mm LC) Horizontal Vernier Plate sliding cleanly against main 0-18 cm ruler
+    const hVernierPlate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.05, 0.24), brushedSilver);
+    hVernierPlate.position.set(0, 0.04, 0.36);
+    const hVernierFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.72, 0.21),
+      new THREE.MeshBasicMaterial({ map: this.microVernierSliderTex }),
     );
-    barrel.position.set(0, 1.75, 0);
-    this.microCarriage.add(barrel);
+    hVernierFace.rotation.x = -Math.PI / 2;
+    hVernierFace.position.set(0, 0.068, 0.36);
+    this.microCarriage.add(hVernierPlate, hVernierFace);
 
-    const eyepiece = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.2, 0.17, 0.22, 20),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }),
+    // Swinging Reading Magnifier Loupe over Horizontal Vernier
+    const loupeStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 10), chromeHardware);
+    loupeStem.position.set(0.14, 0.22, 0.38);
+    const loupeRing = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 10, 20), blackCast);
+    loupeRing.rotation.x = Math.PI / 2;
+    loupeRing.position.set(0.14, 0.4, 0.38);
+    const loupeLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.12, 0.02, 18),
+      new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45, roughness: 0.05 }),
     );
-    eyepiece.position.set(0, 2.38, 0);
-    this.microCarriage.add(eyepiece);
+    loupeLens.position.set(0.14, 0.4, 0.38);
+    this.microCarriage.add(loupeStem, loupeRing, loupeLens);
+
+    // Golden-Yellow Vertical Column (-1.28 left of microscope axis so lens/splitter stage stays 100% unobstructed across 15..25 mm)
+    const goldPillar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.28, 0.34), goldenColumnMat);
+    goldPillar.position.set(PILLAR_X, 1.32, PILLAR_Z);
+    goldPillar.castShadow = true;
+    this.microCarriage.add(goldPillar);
+
+    const vScaleFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 2.1),
+      new THREE.MeshBasicMaterial({ map: this.microVScaleTex }),
+    );
+    vScaleFace.position.set(PILLAR_X, 1.32, PILLAR_Z + 0.172);
+    this.microCarriage.add(vScaleFace);
+
+    const topCapScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.45, 14), chromeHardware);
+    topCapScrew.position.set(PILLAR_X, 2.66, PILLAR_Z);
+    const topCapWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.09, 24), chromeHardware);
+    topCapWheel.position.set(PILLAR_X, 2.9, PILLAR_Z);
+    this.microCarriage.add(topCapScrew, topCapWheel);
+
+    // Vertical Sliding Carriage Block with 'VERNIER READING 0.02 mm' Metal Nameplate on front face
+    const vSaddle = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.7, 0.46), blackCast);
+    vSaddle.position.set(PILLAR_X, 1.72, PILLAR_Z);
+    this.microCarriage.add(vSaddle);
+
+    const nameplate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.38, 0.44),
+      new THREE.MeshBasicMaterial({ map: this.microPlateTex }),
+    );
+    nameplate.position.set(PILLAR_X, 1.72, PILLAR_Z + 0.235);
+    this.microCarriage.add(nameplate);
+
+    // Horizontal Cross-Arm bridging right (+X) from Golden Pillar to Microscope Optical Tube directly over stage
+    const crossArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.34, 16), blackCast);
+    crossArm.rotation.z = Math.PI / 2;
+    crossArm.position.set(PILLAR_X * 0.5, 1.72, -0.9);
+    this.microCarriage.add(crossArm);
+
+    // Polished Chrome + Black Anodized Microscope Tube & Pinion Focus Knob
+    const midTubeCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.36, 22), blackCast);
+    midTubeCollar.position.set(0, 1.72, -0.9);
+    const upperChromeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.56, 22), chromeHardware);
+    upperChromeTube.position.set(0, 2.18, -0.9);
+    const lowerChromeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.115, 0.48, 22), chromeHardware);
+    lowerChromeTube.position.set(0, 1.3, -0.9);
+    const objectiveNose = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.07, 0.14, 18), blackCast);
+    objectiveNose.position.set(0, 1.0, -0.9);
+    const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.155, 0.16, 20), blackCast);
+    eyepiece.position.set(0, 2.52, -0.9);
+    const focusStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.32, 12), chromeHardware);
+    focusStem.rotation.z = Math.PI / 2;
+    focusStem.position.set(0.24, 1.72, -0.9);
+    const focusKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.1, 20), chromeHardware);
+    focusKnob.rotation.z = Math.PI / 2;
+    focusKnob.position.set(0.4, 1.72, -0.9);
+    this.microCarriage.add(
+      midTubeCollar,
+      upperChromeTube,
+      lowerChromeTube,
+      objectiveNose,
+      eyepiece,
+      focusStem,
+      focusKnob,
+    );
 
     // Clickable Liquid Pipette Bottle (cycle Air -> Water -> Oil)
     this.pipetteBtn = new THREE.Group();
-    this.pipetteBtn.position.set(2.55, 0.42, 0.25);
+    this.pipetteBtn.position.set(2.55, 0.42, -0.35);
     const bottle = new THREE.Mesh(
       new THREE.CylinderGeometry(0.18, 0.2, 0.5, 16),
       new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.25 }),
@@ -348,20 +632,20 @@ export class OpticsLabBench3D {
     this.fibreConeMesh.rotation.z = Math.PI / 2;
     this.laserGroup.add(this.fibreConeMesh);
 
-    // Movable Projection Screen (shared AP-03 & AP-04)
+    // Movable Projection Screen (shared AP-03 & AP-04: 2.98 wide = ±22 cm on screen)
     this.screenGroup.position.set(3.2, 0.95, 0);
     const screenFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 1.55, 2.3),
+      new THREE.BoxGeometry(0.18, 1.62, 3.12),
       new THREE.MeshStandardMaterial({ color: 0x1e293b }),
     );
     this.screenGroup.add(screenFrame);
     this.screenCanvas = document.createElement('canvas');
-    this.screenCanvas.width = 480;
+    this.screenCanvas.width = 560;
     this.screenCanvas.height = 300;
     this.screenTex = new THREE.CanvasTexture(this.screenCanvas);
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
     const screenFace = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.15, 1.4),
+      new THREE.PlaneGeometry(2.992, 1.48),
       new THREE.MeshBasicMaterial({ map: this.screenTex }),
     );
     screenFace.rotation.y = -Math.PI / 2;
@@ -728,7 +1012,7 @@ export class OpticsLabBench3D {
     if (!this.microGroup.visible) return;
     this.wedgeGlassTop.visible = cfg.mode === 'wedge';
     this.newtonLensTop.visible = cfg.mode === 'newton';
-    const normX = Math.max(-0.9, Math.min(0.9, ((cfg.carriageMm - 20) / 20) * 0.9));
+    const normX = Math.max(-0.4, Math.min(0.4, ((cfg.carriageMm - 20) / 10) * 0.4));
     this.microCarriage.position.x = 0.85 + normX;
     this.microDrum.rotation.x = cfg.carriageMm * Math.PI * 2;
 
@@ -761,14 +1045,19 @@ export class OpticsLabBench3D {
     this.fibreConeMesh.visible = !isDiff;
 
     if (isDiff) {
-      const distNorm = Math.max(0, Math.min(1, (cfg.screenDistanceCm - 20) / 40));
-      const scrX = 1.6 + distNorm * 2.2;
-      this.screenGroup.position.x = scrX;
+      // Uniform 1:1 physical metric scaling (0.068 world units per cm) so diffraction angles NEVER change when screen slides!
+      const SCALE_PER_CM = 0.068;
+      const GRATING_X = -0.7;
+      const SCREEN_HALF_CM = 22;
+      const SCREEN_HALF_Z = SCREEN_HALF_CM * SCALE_PER_CM; // 1.496 inside 2.98m plane
+      const scrFaceX = GRATING_X + cfg.screenDistanceCm * SCALE_PER_CM;
+      this.screenGroup.position.x = scrFaceX + 0.1;
 
       const diff = solveDiffractionGrating({
         wavelengthNm: cfg.wavelengthNm,
         linesPerMm: cfg.linesPerMm,
         screenDistanceCm: cfg.screenDistanceCm,
+        screenHalfWidthCm: SCREEN_HALF_CM,
       });
 
       const key = `diff|${cfg.wavelengthNm}|${cfg.linesPerMm}|${cfg.screenDistanceCm}`;
@@ -783,32 +1072,84 @@ export class OpticsLabBench3D {
           }
         }
         const ctx = this.screenCanvas.getContext('2d')!;
-        ctx.fillStyle = '#0c1118';
-        ctx.fillRect(0, 0, 480, 300);
-        ctx.strokeStyle = 'rgba(148,163,184,0.35)';
+        // Calibrated white/cream ruled diffraction strip so printed laser dots pop like lab strip paper
+        ctx.fillStyle = '#0d131c';
+        ctx.fillRect(0, 0, 560, 300);
+        ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+        ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, 150);
-        ctx.lineTo(480, 150);
+        ctx.lineTo(560, 150);
         ctx.stroke();
 
-        const startPt = new THREE.Vector3(-0.7, 0.95, 0);
+        ctx.font = '600 13px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#94a3b8';
+        for (let cm = -20; cm <= 20; cm += 5) {
+          const xTick = 280 - (cm / SCREEN_HALF_CM) * 280;
+          ctx.beginPath();
+          ctx.moveTo(xTick, 140);
+          ctx.lineTo(xTick, cm % 10 === 0 ? 168 : 160);
+          ctx.stroke();
+          if (cm % 10 === 0) ctx.fillText(`${cm}`, xTick, 186);
+        }
+
+        const startPt = new THREE.Vector3(GRATING_X, 0.95, 0);
+        const dxScreen = scrFaceX - GRATING_X;
+        const cssHex = `#${hex.toString(16).padStart(6, '0')}`;
+
         for (const o of diff.orders) {
-          const zHit = Math.max(-1.0, Math.min(1.0, o.screenYCm * 0.025));
-          const endPt = new THREE.Vector3(scrX - 0.1, 0.95, zHit);
-          const dir = new THREE.Vector3().subVectors(endPt, startPt);
+          const rad = (o.angleDeg * Math.PI) / 180;
+          // Constant physical direction unit vector — independent of screen distance!
+          const rayDir = new THREE.Vector3(Math.cos(rad), 0, -Math.sin(rad)).normalize();
+          const zAtScreen = -dxScreen * Math.tan(rad);
+          const hitsScreen = Math.abs(zAtScreen) <= SCREEN_HALF_Z;
+
+          // If it misses screen edges, let the unbent fixed-angle ray pass cleanly behind/past the screen!
+          const segLen = hitsScreen ? new THREE.Vector3(dxScreen, 0, zAtScreen).length() : 4.7;
+          const endPt = startPt.clone().addScaledVector(rayDir, segLen);
+          const segVec = endPt.clone().sub(startPt);
+
           const ray = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.018, 0.018, dir.length(), 8),
-            new THREE.MeshBasicMaterial({ color: hex }),
+            new THREE.CylinderGeometry(o.orderM === 0 ? 0.024 : 0.016, o.orderM === 0 ? 0.024 : 0.016, segVec.length(), 8),
+            new THREE.MeshBasicMaterial({
+              color: hex,
+              transparent: !hitsScreen,
+              opacity: hitsScreen ? 1.0 : 0.65,
+            }),
           );
-          ray.position.copy(startPt).addScaledVector(dir, 0.5);
-          ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+          ray.position.copy(startPt).addScaledVector(segVec, 0.5);
+          ray.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), rayDir);
           this.orderRayGroup.add(ray);
 
-          const px = 240 - zHit * 200;
-          ctx.fillStyle = `#${hex.toString(16).padStart(6, '0')}`;
-          ctx.beginPath();
-          ctx.arc(px, 150, o.orderM === 0 ? 11 : 8, 0, Math.PI * 2);
-          ctx.fill();
+          if (hitsScreen) {
+            // Mirror Z -> canvas u=0..1 accurately (-Z maps to px < 280, exact 280/half-width scale)
+            const px = 280 - (o.screenYCm / SCREEN_HALF_CM) * 280;
+            if (o.orderM === 0) {
+              // Prominent m=0 central bright fringe
+              ctx.fillStyle = `${cssHex}55`;
+              ctx.beginPath();
+              ctx.arc(px, 150, 22, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = cssHex;
+              ctx.beginPath();
+              ctx.arc(px, 150, 12, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(px, 150, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillStyle = `${cssHex}44`;
+              ctx.beginPath();
+              ctx.arc(px, 150, 11, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = cssHex;
+              ctx.beginPath();
+              ctx.arc(px, 150, 6.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
         }
         this.screenTex.needsUpdate = true;
       }
@@ -822,34 +1163,59 @@ export class OpticsLabBench3D {
         screenDistanceMm: cfg.fibreScreenMm,
       });
       const coneLen = scrX - 0.55;
-      const coneRad = Math.min(0.95, (fibre.spotDiameterMm / 2) * 0.018);
+      const SCREEN_MM_HALF = 40;
+      const pxPerMm = 140 / SCREEN_MM_HALF;
+      // Screen height is 1.48 (half-height 0.74 around y=0.95) so keep cone radius <= 0.72 clear above tabletop (y > 0.23)
+      const coneRad = Math.min(0.72, (fibre.spotDiameterMm / 2) * (0.72 / SCREEN_MM_HALF));
       this.fibreConeMesh.scale.set(coneRad / 0.8, coneLen / 2.2, coneRad / 0.8);
       this.fibreConeMesh.position.set(0.55 + coneLen * 0.5, 0.95, 0);
 
-      const key = `fibre|${cfg.n1Core}|${cfg.n2Cladding}|${cfg.fibreScreenMm}`;
+      const key = `fibre|${cfg.n1Core}|${cfg.n2Cladding}|${cfg.fibreScreenMm}|${cfg.wavelengthNm}`;
       if (key !== this.lastKey) {
         this.lastKey = key;
         const ctx = this.screenCanvas.getContext('2d')!;
-        ctx.fillStyle = '#090e14';
-        ctx.fillRect(0, 0, 480, 300);
-        for (const rPx of [30, 60, 90, 120]) {
-          ctx.strokeStyle = 'rgba(148,163,184,0.28)';
-          ctx.beginPath();
-          ctx.arc(240, 150, rPx, 0, Math.PI * 2);
-          ctx.stroke();
+        // Authentic green/ivory 1mm + 1cm engineering graph paper texture!
+        ctx.fillStyle = '#f2f7f2';
+        ctx.fillRect(0, 0, 560, 300);
+
+        const cx = 280;
+        const cy = 150;
+        for (let mm = -75; mm <= 75; mm++) {
+          const isCm = mm % 10 === 0;
+          const is5 = mm % 5 === 0;
+          ctx.strokeStyle = isCm ? '#15803d' : is5 ? '#65b884' : '#b7dec5';
+          ctx.lineWidth = isCm ? 1.5 : 0.7;
+          const xLine = cx + mm * pxPerMm;
+          if (xLine >= 0 && xLine <= 560) {
+            ctx.beginPath();
+            ctx.moveTo(xLine, 0);
+            ctx.lineTo(xLine, 300);
+            ctx.stroke();
+          }
+          const yLine = cy + mm * pxPerMm;
+          if (yLine >= 0 && yLine <= 300) {
+            ctx.beginPath();
+            ctx.moveTo(0, yLine);
+            ctx.lineTo(560, yLine);
+            ctx.stroke();
+          }
         }
-        const spotPx = Math.min(125, fibre.spotDiameterMm * 2.1);
+
+        const spotPx = Math.min(144, (fibre.spotDiameterMm / 2) * pxPerMm);
         const beamHexStr = `#${hex.toString(16).padStart(6, '0')}`;
         const rC = (hex >> 16) & 255;
         const gC = (hex >> 8) & 255;
         const bC = hex & 255;
-        ctx.fillStyle = `rgba(${rC}, ${gC}, ${bC}, 0.35)`;
+        ctx.fillStyle = `rgba(${rC}, ${gC}, ${bC}, 0.28)`;
         ctx.beginPath();
-        ctx.arc(240, 150, spotPx, 0, Math.PI * 2);
+        ctx.arc(cx, cy, spotPx, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = beamHexStr;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.6;
         ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 14px "IBM Plex Mono", monospace';
+        ctx.fillText(`W = ${fibre.spotDiameterMm.toFixed(1)} mm (1mm/1cm grid)`, 16, 24);
         this.screenTex.needsUpdate = true;
       }
     }
@@ -980,10 +1346,21 @@ export class OpticsLabBench3D {
   }
 
   dispose() {
+    this.sodiumWoodTex.dispose();
+    this.microHScaleTex.dispose();
+    this.microVernierSliderTex.dispose();
+    this.microVScaleTex.dispose();
+    this.microPlateTex.dispose();
     this.screenTex.dispose();
     this.planckTex.dispose();
     this.planckFaceTex.dispose();
     this.planckTrackTex.dispose();
-    this.planckCoilCable.geometry.dispose();
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry?.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => m?.dispose());
+      }
+    });
   }
 }

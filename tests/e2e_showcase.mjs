@@ -96,6 +96,11 @@ async function run() {
     }
 
     await page.getByTestId('optics-distance-slider').fill('15');
+    if (SHOT_DIR) {
+      await page.getByTestId('cam-optics').click();
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${SHOT_DIR}/v3_ap07_rail_gap.png` });
+    }
     await page.getByTestId('cam-overview').click();
     await page.waitForTimeout(500);
     if (SHOT_DIR) {
@@ -479,13 +484,13 @@ async function run() {
     }
 
     const toMsrVsr = (posMm) => {
-      const steps = Math.round(posMm * 100);
-      return { msr: (Math.floor(steps / 50) * 0.5).toFixed(1), vsr: String(steps % 50) };
+      const steps = Math.round(posMm * 50);
+      return { msr: String(Math.floor(steps / 50)), vsr: String(steps % 50) };
     };
 
     // KNOWN-BAD-RED: deliberately enter misread MSR/VSR at 18.46 mm -> must reject!
     await page.getByTestId('microscope-carriage-slider').fill('18.46');
-    await page.getByTestId('vernier-msr-input').fill('10.0');
+    await page.getByTestId('vernier-msr-input').fill('10');
     await page.getByTestId('vernier-vsr-input').fill('5');
     await page.getByTestId('verify-vernier-btn').click();
     await page.waitForSelector('[data-testid="vernier-error"]');
@@ -501,9 +506,9 @@ async function run() {
       await page.waitForSelector('[data-testid="vernier-ok"]');
     };
 
-    // Air n=2 (20 +- 1.09 mm) & n=4 (20 +- 1.54 mm)
-    await logRingEdge(2, 'left', 18.91);
-    await logRingEdge(2, 'right', 21.09);
+    // Air n=2 (20 +- 1.09 mm -> 0.02mm Vernier) & n=4 (20 +- 1.54 mm)
+    await logRingEdge(2, 'left', 18.92);
+    await logRingEdge(2, 'right', 21.08);
     await logRingEdge(4, 'left', 18.46);
     await logRingEdge(4, 'right', 21.54);
     const newtonAirText = await page.getByTestId('newton-summary').innerText();
@@ -527,20 +532,24 @@ async function run() {
       throw new Error(`Expected Water/Air shrinkage ~0.866, got "${shrinkText}"`);
     }
 
-    // Verify AP-01 Wedge Film starts cleanly at 18.00mm, nudges +0.01mm, rejects duplicate unchanged logging, and resets cleanly
+    // Verify AP-01 Wedge Film starts cleanly at 18.00mm, nudges +0.02mm, rejects duplicate unchanged logging, and resets cleanly
     await page.getByTestId('experiment-select').selectOption('AP-01');
     await page.waitForSelector('[data-testid="wedge-summary"]');
+    if (SHOT_DIR) {
+      await page.waitForTimeout(200);
+      await page.screenshot({ path: `${SHOT_DIR}/v7_ap01_wedge.png` });
+    }
     const initAp01Slider = await page.getByTestId('microscope-carriage-slider').inputValue();
     if (Math.abs(Number(initAp01Slider) - 18.0) > 0.01) {
       throw new Error(`Expected AP-01 initial carriageMm 18.00 mm inside slider range, got ${initAp01Slider}`);
     }
-    await page.getByTestId('carriage-nudge-0.01').click();
+    await page.getByTestId('carriage-nudge-0.02').click();
     const nudgedAp01 = Number(await page.getByTestId('microscope-carriage-slider').inputValue());
-    if (Math.abs(nudgedAp01 - 18.01) > 0.005) {
-      throw new Error(`Expected AP-01 +0.01mm nudge to reach 18.01, got ${nudgedAp01}`);
+    if (Math.abs(nudgedAp01 - 18.02) > 0.005) {
+      throw new Error(`Expected AP-01 +0.02mm nudge to reach 18.02, got ${nudgedAp01}`);
     }
-    // Log first wedge stop at 18.01 mm, then immediately click Verify again -> KNOWN-BAD-RED duplicate guard
-    await page.getByTestId('vernier-msr-input').fill('18.0');
+    // Log first wedge stop at 18.02 mm, then immediately click Verify again -> KNOWN-BAD-RED duplicate guard
+    await page.getByTestId('vernier-msr-input').fill('18');
     await page.getByTestId('vernier-vsr-input').fill('1');
     await page.getByTestId('verify-vernier-btn').click();
     await page.waitForSelector('[data-testid="vernier-ok"]');
@@ -552,29 +561,52 @@ async function run() {
       throw new Error(`Expected Reset to clear wedge stops, got "${afterResetWedge}"`);
     }
 
-    // ── 14. AP-03 Laser Diffraction & AP-04 Optical Fibre NA ───────────────
+    // ── 14. AP-03 Laser Diffraction (Constant Angle + Screen Record) & AP-04 Optical Fibre Graph Paper ──
     await page.getByTestId('experiment-select').selectOption('AP-03');
     await page.waitForSelector('[data-testid="panel-optics-laser"]');
+    // At 300 l/mm + 632.8nm + D=60cm, m=2 goes off screen without shrinking angle theta_2
+    await page.getByTestId('grating-300').click();
+    await page.getByTestId('laser-distance-slider').fill('60');
+    const offTable = await page.getByTestId('diffraction-orders-table').innerText();
+    if (!offTable.includes('Missed')) {
+      throw new Error(`Expected 300 l/mm at D=60cm outer orders to miss screen rather than bend inward, got "${offTable}"`);
+    }
     await page.getByTestId('laser-532').click();
     await page.getByTestId('grating-600').click();
+    await page.getByTestId('laser-distance-slider').fill('40');
     await page.waitForTimeout(200);
     const diffText = await page.getByTestId('laser-recovered-lambda').innerText();
     if (!diffText.includes('532.0 nm')) {
       throw new Error(`Expected AP-03 recovered wavelength 532.0 nm, got "${diffText}"`);
     }
+    await page.getByTestId('record-laser-btn').click();
+    await page.getByTestId('tab-observations').click();
+    await page.waitForSelector('[data-testid="diffraction-screen-record"]');
+    if ((await page.locator('[data-testid="observation-plot"]').count()) !== 0) {
+      throw new Error('AP-03 should show Printed Laser Screen Strip instead of an X-Y polyline graph');
+    }
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v7_ap03_laser.png` });
     }
+    await page.getByTestId('tab-instruments').click();
 
     await page.getByTestId('experiment-select').selectOption('AP-04');
     await page.waitForSelector('[data-testid="fibre-na-readout"]');
     const pmmaNaText = await page.getByTestId('fibre-na-readout').innerText();
+    await page.getByTestId('record-fibre-btn').click();
     await page.getByTestId('fibre-silica').click();
+    await page.getByTestId('record-fibre-btn').click();
     await page.waitForTimeout(150);
     const silicaNaText = await page.getByTestId('fibre-na-readout').innerText();
     if (!pmmaNaText.includes('0.467') || !silicaNaText.includes('0.215')) {
       throw new Error(`Expected PMMA ~0.467 & Silica ~0.216 NA, got "${pmmaNaText}" / "${silicaNaText}"`);
     }
+    await page.getByTestId('tab-observations').click();
+    await page.waitForSelector('[data-testid="fibre-graph-paper"]');
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v7_ap04_fibre.png` });
+    }
+    await page.getByTestId('tab-instruments').click();
 
     // ── 15. AP-09 Planck's Constant Measuring Instrument (LEAI-50 Controls) ──
     await page.getByTestId('experiment-select').selectOption('AP-09');

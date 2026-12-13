@@ -1,7 +1,214 @@
 import { Download, Printer, Trash2 } from 'lucide-react';
-import { WAVELENGTH_FILTERS } from '../data/experiments.js';
-import { useLab } from '../store/labStore.js';
+import { solveDiffractionGrating, solveOpticalFibreNA } from '@techne/engine';
+import { WAVELENGTH_FILTERS, type OpticsLaserConfig } from '../data/experiments.js';
+import { useLab, type ObservationRow } from '../store/labStore.js';
 import { buildObservationsCsv, downloadTextFile } from './exportUtils.js';
+
+function laserColorHex(nm: number): string {
+  if (nm < 450) return '#8b5cf6';
+  if (nm < 560) return '#22c55e';
+  return '#ef4444';
+}
+
+function DiffractionScreenRecordStrip({
+  laser,
+  observations,
+}: {
+  laser: OpticsLaserConfig;
+  observations: ObservationRow[];
+}) {
+  const halfCm = 22;
+  const W = 390;
+  const H = 148;
+  const padX = 20;
+  const mapScreenX = (yCm: number) => W / 2 + (yCm / halfCm) * (W / 2 - padX);
+
+  const liveDiff = solveDiffractionGrating({
+    wavelengthNm: laser.wavelengthNm,
+    linesPerMm: laser.linesPerMm,
+    screenDistanceCm: laser.screenDistanceCm,
+    screenHalfWidthCm: halfCm,
+  });
+  const liveOnScreen = liveDiff.orders.filter((o) => o.onScreen);
+  const offScreenOrders = liveDiff.orders.filter((o) => !o.onScreen && o.orderM > 0);
+  const beamHex = laserColorHex(laser.wavelengthNm);
+
+  return (
+    <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#070a0f', padding: 8 }} data-testid="diffraction-screen-record">
+      <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-dim)', marginBottom: 4, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+        <span>Printed Laser Screen Strip (Screen Range ±{halfCm} cm)</span>
+        <span style={{ color: beamHex }}>
+          D = {laser.screenDistanceCm} cm · {laser.linesPerMm} l/mm{offScreenOrders.length > 0 ? ` · m≥${offScreenOrders[0].orderM} off screen` : ''}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ display: 'block', background: '#0d131c', borderRadius: 3 }}>
+        {/* Calibrated Screen Ruled Scale */}
+        <line x1={padX} y1={52} x2={W - padX} y2={52} stroke="rgba(148,163,184,0.35)" strokeWidth={1} />
+        {[-20, -15, -10, -5, 0, 5, 10, 15, 20].map((cm) => {
+          const tx = mapScreenX(cm);
+          const maj = cm % 10 === 0;
+          return (
+            <g key={cm}>
+              <line x1={tx} y1={46} x2={tx} y2={maj ? 62 : 57} stroke="#64748b" strokeWidth={maj ? 1.2 : 0.8} />
+              {maj && (
+                <text x={tx} y={73} textAnchor="middle" fill="#94a3b8" fontSize={8} fontFamily="IBM Plex Mono, monospace">
+                  {cm}cm
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {/* Live Laser Spots Printed on Screen — m=0 Prominent Central Bright Fringe */}
+        {liveOnScreen.map((o) => {
+          const sx = mapScreenX(o.screenYCm);
+          const isZero = o.orderM === 0;
+          return (
+            <g key={o.orderM}>
+              {isZero && <circle cx={sx} cy={34} r={13} fill={beamHex} fillOpacity={0.28} />}
+              <circle
+                cx={sx}
+                cy={34}
+                r={isZero ? 7.5 : 4.2}
+                fill={isZero ? '#ffffff' : beamHex}
+                stroke={beamHex}
+                strokeWidth={isZero ? 2.6 : 1}
+              />
+              <text x={sx} y={14} textAnchor="middle" fill={isZero ? '#f8fafc' : beamHex} fontSize={7.8} fontFamily="IBM Plex Mono, monospace" fontWeight={isZero ? '700' : '500'}>
+                {isZero ? 'm=0 CENTRAL' : `m=${o.orderM > 0 ? `+${o.orderM}` : o.orderM}`}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Captured Screen Strips Stack solved via exact non-paraxial grating equation per captured row */}
+        {observations.slice(-3).map((row, idx) => {
+          const ry = 92 + idx * 18;
+          const distCm = row.psuCh1V;
+          const nmMatch = row.wavelengthLabel.match(/([\d.]+)\s*nm/i);
+          const lpmMatch = row.wavelengthLabel.match(/(\d+)\s*l\/mm/i);
+          const rowNm = nmMatch ? Number(nmMatch[1]) : laser.wavelengthNm;
+          const rowLpm = lpmMatch ? Number(lpmMatch[1]) : laser.linesPerMm;
+          const rowColor = laserColorHex(rowNm);
+          const rowDiff = solveDiffractionGrating({
+            wavelengthNm: rowNm,
+            linesPerMm: rowLpm,
+            screenDistanceCm: distCm,
+            screenHalfWidthCm: halfCm,
+          });
+          const rowVisible = rowDiff.orders.filter((o) => o.onScreen);
+          return (
+            <g key={row.id}>
+              <line x1={padX} y1={ry} x2={W - padX} y2={ry} stroke="rgba(255,255,255,0.16)" strokeWidth={1} />
+              <text x={padX} y={ry - 3} fill="#94a3b8" fontSize={7.2} fontFamily="IBM Plex Mono, monospace">
+                #{observations.length - Math.min(3, observations.length) + idx + 1} D={distCm}cm · {rowNm}nm · {rowLpm}l/mm ({rowVisible.length} spots)
+              </text>
+              {rowVisible.map((o) => (
+                <circle
+                  key={o.orderM}
+                  cx={mapScreenX(o.screenYCm)}
+                  cy={ry}
+                  r={o.orderM === 0 ? 4.5 : 2.8}
+                  fill={o.orderM === 0 ? '#ffffff' : rowColor}
+                  stroke={rowColor}
+                  strokeWidth={o.orderM === 0 ? 1.5 : 0}
+                />
+              ))}
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function FibreGraphPaperSheet({
+  laser,
+  observations,
+}: {
+  laser: OpticsLaserConfig;
+  observations: ObservationRow[];
+}) {
+  const halfMm = 35;
+  const W = 236;
+  const H = 204;
+  const gridHalfPx = 82;
+  const cx = 124;
+  const cy = 96;
+  const pxPerMm = gridHalfPx / halfMm;
+  const fibre = solveOpticalFibreNA({
+    n1Core: laser.n1Core,
+    n2Cladding: laser.n2Cladding,
+    screenDistanceMm: laser.fibreScreenMm,
+  });
+  const liveRadPx = Math.min(gridHalfPx, (fibre.spotDiameterMm / 2) * pxPerMm);
+  const beamHex = laserColorHex(laser.wavelengthNm);
+
+  return (
+    <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#070a0f', padding: 8 }} data-testid="fibre-graph-paper">
+      <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-dim)', marginBottom: 4, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+        <span>1mm / 1cm Graph Paper Trace Sheet (±{halfMm} mm)</span>
+        <span style={{ color: '#22e56b' }}>
+          L={laser.fibreScreenMm}mm · W={fibre.spotDiameterMm.toFixed(1)}mm · NA={fibre.measuredNA.toFixed(4)} ({observations.length} traced)
+        </span>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'center', background: '#f2f7f2', borderRadius: 3, padding: '4px 0' }}>
+        <svg viewBox={`0 0 ${W} ${H}`} width={250} height={212} style={{ display: 'block' }}>
+          {/* Authentic 1mm minor & 1cm major engineering graph grid */}
+          {Array.from({ length: halfMm * 2 + 1 }).map((_, idx) => {
+            const mm = -halfMm + idx;
+            const isCm = mm % 10 === 0;
+            const is5 = mm % 5 === 0;
+            const stroke = isCm ? '#15803d' : is5 ? '#65b884' : '#c6e6cf';
+            const sw = isCm ? 1.15 : is5 ? 0.65 : 0.4;
+            const gx = cx + mm * pxPerMm;
+            const gy = cy + mm * pxPerMm;
+            return (
+              <g key={mm}>
+                <line x1={gx} y1={cy - gridHalfPx} x2={gx} y2={cy + gridHalfPx} stroke={stroke} strokeWidth={sw} />
+                <line x1={cx - gridHalfPx} y1={gy} x2={cx + gridHalfPx} y2={gy} stroke={stroke} strokeWidth={sw} />
+                {isCm && (
+                  <>
+                    <text x={gx} y={cy + gridHalfPx + 11} textAnchor="middle" fill="#14532d" fontSize={7.2} fontFamily="IBM Plex Mono, monospace">
+                      {mm}
+                    </text>
+                    <text x={cx - gridHalfPx - 4} y={gy + 2.5} textAnchor="end" fill="#14532d" fontSize={7.2} fontFamily="IBM Plex Mono, monospace">
+                      {-mm}
+                    </text>
+                  </>
+                )}
+              </g>
+            );
+          })}
+
+          {/* Previously traced circle footprints on the graph paper */}
+          {observations.map((row) => {
+            const radPx = Math.min(gridHalfPx, (row.dmmValue / 2) * pxPerMm);
+            return (
+              <circle
+                key={row.id}
+                cx={cx}
+                cy={cy}
+                r={radPx}
+                fill="none"
+                stroke="#0f172a"
+                strokeWidth={1.15}
+                strokeDasharray="3 2"
+              />
+            );
+          })}
+
+          {/* Live Glowing Acceptance Spot + Diameter Caliper Line W */}
+          <circle cx={cx} cy={cy} r={liveRadPx} fill={beamHex} fillOpacity={0.28} stroke={beamHex} strokeWidth={2.2} />
+          <line x1={cx - liveRadPx} y1={cy} x2={cx + liveRadPx} y2={cy} stroke="#0f172a" strokeWidth={1.3} />
+          <circle cx={cx} cy={cy} r={2.2} fill="#0f172a" />
+          <text x={cx} y={H - 3} textAnchor="middle" fill="#0f172a" fontSize={7.8} fontWeight="700" fontFamily="IBM Plex Mono, monospace">
+            Diameter W = {fibre.spotDiameterMm.toFixed(1)} mm (X, Y in mm)
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 function PlotChart({
   title,
@@ -96,7 +303,7 @@ function PlotChart({
 }
 
 export function ObservationDeck() {
-  const { spec, observations, clearObservations } = useLab();
+  const { spec, laser, observations, clearObservations } = useLab();
 
   const plotPoints = observations.map((row) => {
     let x = row.psuCh1V;
@@ -130,12 +337,18 @@ export function ObservationDeck() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <PlotChart
-        title={spec.plotSpec.title}
-        xLabel={spec.plotSpec.xLabel}
-        yLabel={spec.plotSpec.yLabel}
-        points={plotPoints}
-      />
+      {spec.benchType === 'optics_laser' && laser.mode === 'diffraction' ? (
+        <DiffractionScreenRecordStrip laser={laser} observations={observations} />
+      ) : spec.benchType === 'optics_laser' && laser.mode === 'fibre' ? (
+        <FibreGraphPaperSheet laser={laser} observations={observations} />
+      ) : (
+        <PlotChart
+          title={spec.plotSpec.title}
+          xLabel={spec.plotSpec.xLabel}
+          yLabel={spec.plotSpec.yLabel}
+          points={plotPoints}
+        />
+      )}
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <span className="mono" style={{ fontSize: 10.5, color: 'var(--ink-mute)' }}>

@@ -5,6 +5,22 @@
 
 ---
 
+## [1.0.1] - 2026-12-14 01:57 IST (College Lab Apparatus Fidelity, Constant-Angle Diffraction & Observation Sheet Polish)
+* **Hardware Fidelity (`AP-01` & `AP-10` — Slotted Wooden Sodium Lamp & L-Arm Traveling Microscope):**
+  * Replaced the flat gray lamp box with an authentic **hinged wooden slotted sodium vapor lamp** (`589.3 nm` glowing vertical front slit, butterfly door hinges, right clasp latch, top power cord grommet & mounting studs) projecting an amber wedge onto the `45°` beam-splitter.
+  * Upgraded the traveling microscope (`OpticsBench2.ts`) to match the college **L-arm `0.02 mm` Vernier model**: heavy black cast-iron leveling bed, `0–18 cm` brushed steel horizontal scale with twin guide rails and right micrometer knob, sliding chrome `0..10` Vernier index with circular reading loupe, rear L-arm carriage leg anchoring the golden-yellow vertical column (`1–13 cm` scale, `VERNIER READING 0.02 mm` nameplate, top wheel), and unobstructed vertical eyepiece tube.
+  * Synced `@techne/engine` (`interference.ts`), `practicals.ts`, and `OpticsMicroscopePanel.tsx` to **`1 MSD = 1.0 mm`, `50` Vernier divisions, `LC = 0.02 mm`** with a 50-division SVG caliper scale, IEEE-754 epsilon tolerance (`±0.04 mm` exact boundary), `NaN`/clamp guards, and empty-input rejection.
+* **Constant-Angle Laser Diffraction & Printed Screen Strip (`AP-03`):**
+  * Fixed both 3D rays (`OpticsBench2.ts`) and `2D CIRCUIT TWIN` (`SchematicSync.tsx`) so diffraction angles $\theta_m = \arcsin(m\lambda / d)$ remain invariant when increasing `screenDistanceCm`; outer wide-angle rays (`300`/`600 l/mm`) sail past and behind the `±22 cm` screen without bending inward, show `'Missed'` in the table, and map un-mirrored spots onto the `2.992`-wide screen canvas.
+  * Replaced the XY line chart in `ObservationDeck.tsx` with `<DiffractionScreenRecordStrip />` showing recorded trial strips, prominent bright `m = 0 CENTRAL` glow, and exact `solveDiffractionGrating` positions per row.
+* **`1 mm / 1 cm` Graph Paper Trace Sheet (`AP-04` — Optical Fibre NA):**
+  * Replaced dark rings & line plot with green-on-ivory **`1 mm` minor / `1 cm` major millimeter graph paper** on both the 3D target screen (clamped cone radius above tabletop) and 2D `<FibreGraphPaperSheet />` (`ObservationDeck.tsx`) showing live diameter `W` (`mm`) and dashed traced trial circles, plus constant-acceptance-angle scaling in `SchematicSync.tsx`.
+* **Photodiode Rig Spacing & Disposal Hygiene (`AP-07`):**
+  * Separated `PHY 8240D` (`x = -4.65`), centered `OpticalBench` (`RAIL_ORIGIN.x = 0.8`), and `DMM` (`x = +5.15`) in `instruments3d.ts` & `OpticalBench.ts` with verified non-intersecting `Box3` geometry (`wireRouter.test.ts`), updated `CAMERA_PRESETS.optics`, fixed `lampSwitch` parenting & `dispose()` traversal, and refreshed [`docs/screenshots/ap07_photodiode.png`](docs/screenshots/ap07_photodiode.png).
+* **Verified Clean (post-edit):** `npm run typecheck` (`0` errors across all 3 workspaces), `npm test` (`67/67` Vitest tests: 50 engine, 9 benches, 8 web), `npm run build` (`6.92s`), `npm run build:offline` (`6.93s`, `3,510.86 kB`), `npm run verify:docs`, `npm run verify:e2e` (`ok: true`, `0` console/page errors), and `npm run verify:offline` (`3510861` bytes, `0` external requests, `0` console/page errors).
+
+---
+
 ## [1.0.0] - 2026-12-13 17:59 IST (Brick 20 & Phase 6 Complete — CI Pipeline, Verified Showcase README, Claims Audit & Public Launch)
 - **GitHub Actions CI & Pages Deployment (`.github/workflows/ci.yml`, `tests/e2e_showcase.mjs`, `tests/verify_offline.mjs`):**
   - Added full CI workflow running `npm ci`, `npm run typecheck`, `npm test`, `npm run verify:docs`, `npm run build`, `npm run build:offline`, Playwright Chromium preview verification (`vite preview` on `127.0.0.1:4173`), `npm run verify:offline`, offline HTML artifact upload, and `main` branch GitHub Pages deployment.

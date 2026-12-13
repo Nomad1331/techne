@@ -10,15 +10,15 @@ export type OpticalPickAction =
   | { kind: 'pd-carriage' }
   | { kind: 'terminal'; terminal: TerminalRef };
 
-const RAIL_ORIGIN = new THREE.Vector3(0.45, 0, -0.65);
-const RAIL_LEN = 5.6;
-const LAMP_X = -2.25;
-const LENS_X = -0.85;
+const RAIL_ORIGIN = new THREE.Vector3(0.8, 0, -0.35);
+const RAIL_LEN = 4.9;
+const LAMP_X = -1.95;
+const LENS_X = -0.65;
 
 function distCmToX(distCm: number): number {
-  // Clamp distance [8..35 cm] cleanly onto right portion of rail [0.15..2.35]
+  // Clamp distance [8..35 cm] cleanly onto right portion of rail [0.25..2.05]
   const norm = Math.max(0, Math.min(1, (distCm - 8) / 27));
-  return 0.15 + norm * 2.2;
+  return 0.25 + norm * 1.8;
 }
 
 function makeRailScaleTexture(): THREE.CanvasTexture {
@@ -170,6 +170,7 @@ export class OpticalBench3D {
       new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 }),
     );
     lampSwitch.position.set(-0.08, 1.18, 0);
+    lampGroup.add(lampSwitch);
     tagPick(lampGroup, { kind: 'lamp-toggle' }, 'Optical Source Lamp (Click to Toggle ON/OFF)');
     this.interactiveObjects.push(lampGroup);
 
@@ -205,17 +206,17 @@ export class OpticalBench3D {
     this.mountedLensSlot.position.set(0, 0.82, 0);
     holderGroup.add(this.mountedLensSlot);
 
-    // 4. Removable Spare Lens Rack cleanly staged along left/center front of optical rail
+    // 4. Removable Spare Lens Rack cleanly staged along center front of optical rail (well clear of PHY 8240D)
     const rack = new THREE.Mesh(
-      new THREE.BoxGeometry(3.85, 0.12, 0.54),
+      new THREE.BoxGeometry(3.55, 0.12, 0.54),
       new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.6 }),
     );
-    rack.position.set(-0.78, 0.06, 0.86);
+    rack.position.set(0.05, 0.06, 0.86);
     rack.receiveShadow = true;
     this.group.add(rack);
 
     WAVELENGTH_FILTERS.forEach((opt, i) => {
-      const slotX = -2.34 + i * 0.52;
+      const slotX = -1.45 + i * 0.5;
       const trayItem = makeLensMesh(opt.colorHex, opt.id === 'dark', 0.88);
       trayItem.position.set(slotX, 0.35, 0.86);
       trayItem.rotation.y = Math.PI / 2;
@@ -342,6 +343,13 @@ export class OpticalBench3D {
     const opticKey = `${optics.lensInstalled}|${optics.filterId}`;
     if (opticKey !== this.lastOpticKey) {
       this.lastOpticKey = opticKey;
+      this.mountedLensSlot.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry?.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m?.dispose());
+        }
+      });
       this.mountedLensSlot.clear();
 
       if (optics.lensInstalled && activeOpt) {
@@ -394,8 +402,8 @@ export class OpticalBench3D {
       {
         id: 'OPTICAL_LENS_TRAY',
         box: new THREE.Box3(
-          new THREE.Vector3(ox - 2.75, oy, oz + 0.52),
-          new THREE.Vector3(ox + 1.15, oy + 0.62, oz + 1.18),
+          new THREE.Vector3(ox - 1.75, oy, oz + 0.52),
+          new THREE.Vector3(ox + 1.85, oy + 0.62, oz + 1.18),
         ),
         allowTopPass: true,
       },
@@ -408,5 +416,12 @@ export class OpticalBench3D {
 
   dispose() {
     this.railTex.dispose();
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry?.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => m?.dispose());
+      }
+    });
   }
 }

@@ -14,25 +14,30 @@ import {
 } from '../src/index.js';
 
 describe('Brick 13 Optics Physics Kernel (AP-01, AP-03, AP-04, AP-09, AP-10)', () => {
-  it('validates Traveling Microscope Vernier MSR/VSR reading and rejects KNOWN-BAD-RED misread', () => {
-    const r = toVernierReading(14.73);
-    expect(r.msrMm).toBeCloseTo(14.5, 4);
-    expect(r.vsrDiv).toBe(23);
-    expect(r.formattedCm).toBe('1.473');
+  it('validates Traveling Microscope 0.02mm LC Vernier MSR/VSR reading and rejects KNOWN-BAD-RED misread', () => {
+    const r = toVernierReading(14.74);
+    expect(r.msrMm).toBeCloseTo(14.0, 4);
+    expect(r.vsrDiv).toBe(37);
+    expect(r.formattedCm).toBe('1.474');
 
-    const ok = validateVernierReading({ truePosMm: 14.73, studentMsrMm: 14.5, studentVsrDiv: 23 });
+    const ok = validateVernierReading({ truePosMm: 14.74, studentMsrMm: 14.0, studentVsrDiv: 37 });
     expect(ok.matched).toBe(true);
 
-    // KNOWN-BAD-RED: misreading VSR by +10 divisions (0.10 mm), non-0.5mm cheated MSR, out-of-range VSR, or NaN must fail!
-    const bad = validateVernierReading({ truePosMm: 14.73, studentMsrMm: 14.5, studentVsrDiv: 33 });
+    // KNOWN-BAD-RED: misreading VSR by +10 divisions (0.20 mm), fractional cheated MSR, out-of-range VSR, or NaN must fail!
+    const bad = validateVernierReading({ truePosMm: 14.74, studentMsrMm: 14.0, studentVsrDiv: 47 });
     expect(bad.matched).toBe(false);
-    expect(bad.errorMm).toBeCloseTo(0.1, 3);
+    expect(bad.errorMm).toBeCloseTo(0.2, 3);
 
-    const cheatedMsr = validateVernierReading({ truePosMm: 14.73, studentMsrMm: 14.73, studentVsrDiv: 0 });
+    // Exact +/-0.04 mm (2-VSR-div) boundary must never reject due to float drift (e.g. 0.10 vs 0.06)
+    expect(validateVernierReading({ truePosMm: 0.1, studentMsrMm: 0, studentVsrDiv: 3 }).matched).toBe(true);
+    expect(validateVernierReading({ truePosMm: 0.02, studentMsrMm: -1, studentVsrDiv: 49 }).matched).toBe(false);
+    expect(toVernierReading(Number.NaN).posMm).toBe(0);
+
+    const cheatedMsr = validateVernierReading({ truePosMm: 14.74, studentMsrMm: 14.74, studentVsrDiv: 0 });
     expect(cheatedMsr.matched).toBe(false);
-    const outRangeVsr = validateVernierReading({ truePosMm: 14.73, studentMsrMm: 14.0, studentVsrDiv: 73 });
+    const outRangeVsr = validateVernierReading({ truePosMm: 14.74, studentMsrMm: 14.0, studentVsrDiv: 73 });
     expect(outRangeVsr.matched).toBe(false);
-    const nanInput = validateVernierReading({ truePosMm: 14.73, studentMsrMm: Number.NaN, studentVsrDiv: 23 });
+    const nanInput = validateVernierReading({ truePosMm: 14.74, studentMsrMm: Number.NaN, studentVsrDiv: 37 });
     expect(nanInput.matched).toBe(false);
     expect(computeWedgeThicknessUm({ fringeWidthMm: 0, wavelengthNm: 589.3, plateLengthMm: 50, mu: 1 })).toBe(0);
   });
@@ -72,7 +77,16 @@ describe('Brick 13 Optics Physics Kernel (AP-01, AP-03, AP-04, AP-09, AP-10)', (
     expect(recoveredUm).toBeCloseTo(45, 5);
   });
 
-  it('verifies AP-03 Diffraction Grating and AP-04 Optical Fibre NA recovery', () => {
+  it('verifies AP-03 constant-angle Diffraction Grating with screen edge clipping and AP-04 Optical Fibre NA recovery', () => {
+    const nearDiff = solveDiffractionGrating({ wavelengthNm: 632.8, linesPerMm: 300, screenDistanceCm: 20, screenHalfWidthCm: 22 });
+    const farDiff = solveDiffractionGrating({ wavelengthNm: 632.8, linesPerMm: 300, screenDistanceCm: 60, screenHalfWidthCm: 22 });
+    const nearM2 = nearDiff.orders.find((o) => o.orderM === 2)!;
+    const farM2 = farDiff.orders.find((o) => o.orderM === 2)!;
+    // Diffraction angles MUST remain invariant with screen distance; moving screen back pushes m=2 off screen!
+    expect(farM2.angleDeg).toBeCloseTo(nearM2.angleDeg, 8);
+    expect(nearM2.onScreen).toBe(true);
+    expect(farM2.onScreen).toBe(false);
+
     const diff = solveDiffractionGrating({ wavelengthNm: 632.8, linesPerMm: 600, screenDistanceCm: 50 });
     const m1 = diff.orders.find((o) => o.orderM === 1)!;
     expect(m1.measuredLambdaNm).toBeCloseTo(632.8, 3);

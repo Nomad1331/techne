@@ -851,9 +851,9 @@ export class HardwareInstruments3D {
     this.dmmRoot.visible = showDcGear;
     this.fgenCroRoot.visible = benchType === 'breadboard' && showFgenCro;
     if (benchType === 'optics') {
-      this.psuRoot.position.set(-3.75, 0, -0.35);
+      this.psuRoot.position.set(-4.65, 0, -0.55);
       this.psuRoot.rotation.y = 0.22;
-      this.dmmRoot.position.set(4.55, 0.02, 0.25);
+      this.dmmRoot.position.set(5.15, 0.02, 0.35);
       this.dmmRoot.rotation.y = -0.28;
     } else {
       this.psuRoot.position.set(-5.2, 0, -0.95);

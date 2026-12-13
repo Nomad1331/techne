@@ -14,7 +14,7 @@ export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
   overview: { id: 'overview', label: 'Bench', position: [-0.15, 10.1, 16.5], target: [-0.25, 0.65, -0.25] },
   breadboard: { id: 'breadboard', label: 'Breadboard', position: [0.2, 6.4, 4.9], target: [0.2, 0.22, 0.95] },
   psu: { id: 'psu', label: 'PHY 8240D', position: [-5.0, 2.55, 5.2], target: [-5.0, 1.2, -0.75] },
-  optics: { id: 'optics', label: 'Optical Rail', position: [0.45, 3.35, 4.7], target: [0.45, 0.68, -0.3] },
+  optics: { id: 'optics', label: 'Optical Rail', position: [0.8, 3.25, 4.95], target: [0.8, 0.72, -0.35] },
   dmm: { id: 'dmm', label: 'DMM', position: [4.6, 4.3, 3.8], target: [4.6, 0.45, 0.4] },
   ac_bench: { id: 'ac_bench', label: 'AC Rack', position: [0.25, 4.6, 8.8], target: [0.25, 0.75, -0.1] },
 };

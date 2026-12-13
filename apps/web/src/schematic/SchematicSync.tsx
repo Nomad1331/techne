@@ -737,9 +737,14 @@ export function SchematicSync() {
         wavelengthNm: laser.wavelengthNm,
         linesPerMm: laser.linesPerMm,
         screenDistanceCm: laser.screenDistanceCm,
+        screenHalfWidthCm: 22,
       });
-      const y1 = diff.orders.find((o) => o.orderM === 1)?.screenYCm ?? 0;
-      const scrX = 270 + ((laser.screenDistanceCm - 20) / 40) * 105;
+      const firstOrd = diff.orders.find((o) => o.orderM === 1);
+      const y1 = firstOrd?.screenYCm ?? 0;
+      const gratingExitX = 163;
+      const svgScalePerCm = 3.0; // Uniform 1:1 SVG cm scale from grating exit plane
+      const scrX = gratingExitX + laser.screenDistanceCm * svgScalePerCm;
+      const halfScreenPx = 22 * svgScalePerCm;
       return (
         <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
           <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
@@ -748,20 +753,40 @@ export function SchematicSync() {
             <line x1={88} y1={88} x2={155} y2={88} stroke={beamHex} strokeWidth={2.4} />
             <rect x={155} y={54} width={8} height={68} fill="#38bdf8" />
             <text x={159} y={46} textAnchor="middle" fill="#38bdf8" fontSize={9} fontFamily="IBM Plex Mono, monospace">{laser.linesPerMm} l/mm</text>
-            <line x1={scrX} y1={24} x2={scrX} y2={152} stroke="#94a3b8" strokeWidth={3} />
-            {diff.orders
-              .filter((o) => Math.abs(o.orderM) <= 2)
-              .map((o) => {
-              const hitY = Math.max(26, Math.min(150, 88 - o.screenYCm * 1.4));
+            <line x1={scrX} y1={88 - halfScreenPx} x2={scrX} y2={88 + halfScreenPx} stroke="#94a3b8" strokeWidth={3} />
+            {diff.orders.map((o) => {
+              const rad = (o.angleDeg * Math.PI) / 180;
+              const dyScr = -o.screenYCm * svgScalePerCm;
+              const hitsScreen = Math.abs(dyScr) <= halfScreenPx;
+              if (hitsScreen) {
+                const hitY = 88 + dyScr;
+                return (
+                  <g key={o.orderM}>
+                    <line x1={gratingExitX} y1={88} x2={scrX} y2={hitY} stroke={beamHex} strokeWidth={o.orderM === 0 ? 2.4 : 1.3} opacity={0.9} />
+                    <circle cx={scrX} cy={hitY} r={o.orderM === 0 ? 5.2 : 2.9} fill={o.orderM === 0 ? '#ffffff' : beamHex} stroke={beamHex} strokeWidth={o.orderM === 0 ? 1.8 : 0} />
+                  </g>
+                );
+              }
+              // Constant diffraction angle shoots past & behind screen without converging!
+              const rayLen = 248;
+              const endX = gratingExitX + Math.cos(rad) * rayLen;
+              const endY = 88 - Math.sin(rad) * rayLen;
               return (
-                <g key={o.orderM}>
-                  <line x1={163} y1={88} x2={scrX} y2={hitY} stroke={beamHex} strokeWidth={o.orderM === 0 ? 2.2 : 1.3} opacity={0.85} />
-                  <circle cx={scrX} cy={hitY} r={o.orderM === 0 ? 4 : 2.8} fill={beamHex} />
-                </g>
+                <line
+                  key={o.orderM}
+                  x1={gratingExitX}
+                  y1={88}
+                  x2={endX}
+                  y2={endY}
+                  stroke={beamHex}
+                  strokeWidth={1.1}
+                  strokeDasharray="4 3"
+                  opacity={0.55}
+                />
               );
             })}
-            <text x={215} y={170} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
-              D={laser.screenDistanceCm}cm · m=±1 y₁=±{y1.toFixed(2)}cm · d sinθ = mλ
+            <text x={215} y={172} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+              D={laser.screenDistanceCm}cm · m=±1 y₁=±{y1.toFixed(2)}cm {firstOrd?.onScreen ? '(on screen)' : '(off screen!)'}
             </text>
           </svg>
           <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
@@ -776,8 +801,9 @@ export function SchematicSync() {
       n2Cladding: laser.n2Cladding,
       screenDistanceMm: laser.fibreScreenMm,
     });
-    const scrX = 240 + ((laser.fibreScreenMm - 10) / 50) * 135;
-    const halfSpread = Math.min(54, fibre.spotDiameterMm * 0.9);
+    const svgPxPerMm = 3.1; // True 1:1 SVG mm scale from fibre exit (174, 88) so cone angle theta_a stays invariant!
+    const scrX = 174 + laser.fibreScreenMm * svgPxPerMm;
+    const halfSpread = Math.min(62, (fibre.spotDiameterMm / 2) * svgPxPerMm);
     return (
       <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
         <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">

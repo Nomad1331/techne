@@ -8,25 +8,25 @@ export const OPTICAL_MEDIA: Record<OpticalMediumId, { id: OpticalMediumId; label
 
 export interface VernierReading {
   posMm: number;
-  /** Main scale reading in mm (0.5 mm divisions matching 50-div 0.01 mm microscope drum). */
+  /** Main scale reading in whole mm (1.0 mm MSD matching 50-div 0.02 mm traveling microscope). */
   msrMm: number;
-  /** Vernier / micrometer drum division (0..49), where each division = 0.01 mm. */
+  /** Vernier division (0..49), where each division = 0.02 mm (50 VSD = 49 MSD). */
   vsrDiv: number;
-  /** Formatted string in cm (standard traveling microscope scale: e.g. 1.245 cm). */
+  /** Formatted string in cm (standard traveling microscope scale: e.g. 1.474 cm). */
   formattedCm: string;
 }
 
 /**
- * Traveling microscope scale converter:
- * 1 MSD = 0.5 mm, 50 Vernier divisions = 49 MSD (or 0.5 mm drum pitch / 50 div => LC = 0.01 mm = 0.001 cm).
+ * Traveling microscope Vernier scale converter (standard college lab spec):
+ * 1 MSD = 1.0 mm, 50 Vernier divisions = 49 mm => Least Count LC = 1 / 50 = 0.02 mm (0.002 cm).
  */
 export function toVernierReading(posMm: number): VernierReading {
-  const clampedMm = Math.max(0, Math.min(50, posMm));
-  const roundedUnits = Math.round(clampedMm * 100); // integer 0.01 mm steps
-  const msrUnits = Math.floor(roundedUnits / 50) * 50; // integer 0.5 mm multiple
-  const vsrDiv = roundedUnits - msrUnits; // 0..49
-  const msrMm = msrUnits / 100;
-  const reconstructedMm = msrMm + vsrDiv * 0.01;
+  const safeMm = Number.isFinite(posMm) ? posMm : 0;
+  const clampedMm = Math.max(0, Math.min(180, safeMm));
+  const roundedSteps = Math.round(clampedMm * 50); // integer 0.02 mm steps
+  const msrMm = Math.floor(roundedSteps / 50); // integer 1.0 mm MSD
+  const vsrDiv = roundedSteps - msrMm * 50; // 0..49
+  const reconstructedMm = Number((msrMm + vsrDiv * 0.02).toFixed(2));
   return {
     posMm: reconstructedMm,
     msrMm,
@@ -46,18 +46,23 @@ export function validateVernierReading(params: {
   trueReading: VernierReading;
   errorMm: number;
 } {
-  const tol = params.toleranceMm ?? 0.03;
+  const tol = params.toleranceMm ?? 0.04;
   const trueReading = toVernierReading(params.truePosMm);
-  if (!Number.isFinite(params.studentMsrMm) || !Number.isFinite(params.studentVsrDiv)) {
+  if (
+    !Number.isFinite(params.truePosMm) ||
+    !Number.isFinite(params.studentMsrMm) ||
+    !Number.isFinite(params.studentVsrDiv)
+  ) {
     return { matched: false, studentPosMm: 0, trueReading, errorMm: Infinity };
   }
-  const msrMultipleOfHalf = Math.abs(params.studentMsrMm * 2 - Math.round(params.studentMsrMm * 2)) < 1e-6;
+  const msrWholeMm = Math.abs(params.studentMsrMm - Math.round(params.studentMsrMm)) < 1e-6;
+  const msrInRange = params.studentMsrMm >= 0 && params.studentMsrMm <= 180;
   const vsrValid =
     Number.isInteger(params.studentVsrDiv) && params.studentVsrDiv >= 0 && params.studentVsrDiv <= 49;
-  const studentPosMm = params.studentMsrMm + params.studentVsrDiv * 0.01;
-  const errorMm = Math.abs(studentPosMm - params.truePosMm);
+  const studentPosMm = Number((params.studentMsrMm + params.studentVsrDiv * 0.02).toFixed(2));
+  const errorMm = Number(Math.abs(studentPosMm - params.truePosMm).toFixed(6));
   return {
-    matched: msrMultipleOfHalf && vsrValid && errorMm <= tol,
+    matched: msrWholeMm && msrInRange && vsrValid && errorMm <= tol + 1e-6,
     studentPosMm,
     trueReading,
     errorMm,
@@ -220,11 +225,14 @@ export interface DiffractionOrder {
   angleDeg: number;
   screenYCm: number;
   measuredLambdaNm: number;
+  /** True only when |screenYCm| lands within the physical screen half-width. */
+  onScreen: boolean;
 }
 
 export interface DiffractionResult {
   gratingElementMm: number;
   maxOrder: number;
+  screenHalfWidthCm: number;
   orders: DiffractionOrder[];
 }
 
@@ -232,10 +240,12 @@ export function solveDiffractionGrating(params: {
   wavelengthNm: number;
   linesPerMm: number;
   screenDistanceCm: number;
+  screenHalfWidthCm?: number;
 }): DiffractionResult {
   const dMm = 1 / Math.max(10, params.linesPerMm);
   const lambdaMm = Math.max(100, params.wavelengthNm) * 1e-6;
   const maxOrder = Math.floor(dMm / lambdaMm);
+  const screenHalfWidthCm = params.screenHalfWidthCm ?? 22;
 
   const orders: DiffractionOrder[] = [];
   for (let m = -Math.min(4, maxOrder); m <= Math.min(4, maxOrder); m++) {
@@ -250,10 +260,11 @@ export function solveDiffractionGrating(params: {
       angleDeg: (rad * 180) / Math.PI,
       screenYCm,
       measuredLambdaNm,
+      onScreen: Math.abs(screenYCm) <= screenHalfWidthCm,
     });
   }
 
-  return { gratingElementMm: dMm, maxOrder, orders };
+  return { gratingElementMm: dMm, maxOrder, screenHalfWidthCm, orders };
 }
 
 export interface OpticalFibreInput {
