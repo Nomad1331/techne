@@ -15,3 +15,4 @@ export * from './mechanics/statics.js';
 export * from './mechanics/beams.js';
 export * from './mechanics/dynamics.js';
 export * from './mechanics/kinematics.js';
+export * from './mechanics/expr_eval.js';

@@ -26,6 +26,8 @@ import {
   solveTransformerBench,
   solveTransient,
   solveUltrasonic,
+  solveForwardKinematics,
+  evaluateVectorAlgorithmParity,
   sweepSeriesRLC,
   type ACPhasorSolution,
   type BeamLoadInput,
@@ -60,10 +62,13 @@ import {
   type LabMode,
   type MechBeamConfig,
   type MechBellCrankConfig,
+  type MechCodeBeamConfig,
+  type MechCodeVectorConfig,
   type MechForceRigConfig,
   type MechFrictionConfig,
   type MechJibCraneConfig,
   type MechRestitutionConfig,
+  type MechRobotConfig,
   type OpticalConfig,
   type OpticsLaserConfig,
   type OpticsMicroscopeConfig,
@@ -142,6 +147,9 @@ export interface LabContextValue {
   mechBeam: MechBeamConfig;
   mechFriction: MechFrictionConfig;
   mechRestitution: MechRestitutionConfig;
+  mechRobot: MechRobotConfig;
+  mechCodeVector: MechCodeVectorConfig;
+  mechCodeBeam: MechCodeBeamConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -191,6 +199,9 @@ export interface LabContextValue {
   updateMechBeam: (patch: Partial<MechBeamConfig>) => void;
   updateMechFriction: (patch: Partial<MechFrictionConfig>) => void;
   updateMechRestitution: (patch: Partial<MechRestitutionConfig>) => void;
+  updateMechRobot: (patch: Partial<MechRobotConfig>) => void;
+  updateMechCodeVector: (patch: Partial<MechCodeVectorConfig>) => void;
+  updateMechCodeBeam: (patch: Partial<MechCodeBeamConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -363,6 +374,15 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   );
   const [mechRestitution, setMechRestitution] = useState<MechRestitutionConfig>(() =>
     structuredClone(initialSpec.initialMechRestitution),
+  );
+  const [mechRobot, setMechRobot] = useState<MechRobotConfig>(() =>
+    structuredClone(initialSpec.initialMechRobot),
+  );
+  const [mechCodeVector, setMechCodeVector] = useState<MechCodeVectorConfig>(() =>
+    structuredClone(initialSpec.initialMechCodeVector),
+  );
+  const [mechCodeBeam, setMechCodeBeam] = useState<MechCodeBeamConfig>(() =>
+    structuredClone(initialSpec.initialMechCodeBeam),
   );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
@@ -646,6 +666,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setMechBeam(structuredClone(nextSpec.initialMechBeam));
     setMechFriction(structuredClone(nextSpec.initialMechFriction));
     setMechRestitution(structuredClone(nextSpec.initialMechRestitution));
+    setMechRobot(structuredClone(nextSpec.initialMechRobot));
+    setMechCodeVector(structuredClone(nextSpec.initialMechCodeVector));
+    setMechCodeBeam(structuredClone(nextSpec.initialMechCodeBeam));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -804,6 +827,18 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updateMechRestitution = (patch: Partial<MechRestitutionConfig>) => {
     setMechRestitution((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechRobot = (patch: Partial<MechRobotConfig>) => {
+    setMechRobot((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechCodeVector = (patch: Partial<MechCodeVectorConfig>) => {
+    setMechCodeVector((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechCodeBeam = (patch: Partial<MechCodeBeamConfig>) => {
+    setMechCodeBeam((prev) => ({ ...prev, ...patch }));
   };
 
   const updateUltrasonic = (patch: Partial<UltrasonicConfig>) => {
@@ -1237,6 +1272,46 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       }
       return;
     }
+    if (spec.benchType === 'mech_robot_dh') {
+      const fk = solveForwardKinematics(mechRobot.rows);
+      const q0 = mechRobot.rows[0]?.jointType === 'R' ? mechRobot.rows[0].thetaDeg : (mechRobot.rows[0]?.dM ?? 0);
+      const rMag = Math.hypot(...fk.endEffectorPos);
+      recordTrial({
+        psuCh1V: Number(q0.toFixed(2)),
+        dmmValue: Number(rMag.toFixed(3)),
+        dmmUnit: 'm',
+        wavelengthLabel: `${mechRobot.presetId} EE=(${fk.endEffectorPos.map((v) => v.toFixed(2)).join(',')})`,
+      });
+      return;
+    }
+    if (spec.benchType === 'mech_code_vector') {
+      const pv = evaluateVectorAlgorithmParity(mechCodeVector.forces, mechCodeVector);
+      recordTrial({
+        psuCh1V: mechCodeVector.forces[0]?.magnitudeN ?? 0,
+        dmmValue: Number((pv.codeOk ? pv.userResultantN : pv.engineResultantN).toFixed(3)),
+        dmmUnit: 'N',
+        wavelengthLabel: pv.matched ? 'PARITY OK' : 'MISMATCH',
+      });
+      return;
+    }
+    if (spec.benchType === 'mech_code_beam') {
+      const sol = solveBeamReactions(
+        mechCodeBeam.lengthM,
+        [{ id: 'A', kind: 'hinge', xM: mechCodeBeam.supportAXM }, { id: 'B', kind: 'roller', xM: mechCodeBeam.supportBXM }],
+        [
+          { id: 'W1', kind: 'point', magnitudeN: mechCodeBeam.w1N, xM: mechCodeBeam.x1M, angleDeg: -90 },
+          { id: 'W2', kind: 'point', magnitudeN: mechCodeBeam.w2N, xM: mechCodeBeam.x2M, angleDeg: -90 },
+          ...(mechCodeBeam.udlNpm > 0 ? [{ kind: 'distributed' as const, startXM: 0, endXM: mechCodeBeam.lengthM, startIntensityNpm: mechCodeBeam.udlNpm, endIntensityNpm: mechCodeBeam.udlNpm }] : []),
+        ],
+      );
+      recordTrial({
+        psuCh1V: mechCodeBeam.x1M,
+        dmmValue: Number((sol.supports[1]?.ryN ?? 0).toFixed(2)),
+        dmmUnit: 'N',
+        wavelengthLabel: `RA=${(sol.supports[0]?.ryN ?? 0).toFixed(1)}N · UDL=${mechCodeBeam.udlNpm}`,
+      });
+      return;
+    }
     const reading = solved.dmmReading;
     const val = reading?.value ?? 0;
     const unit = reading?.unit ?? 'V';
@@ -1327,6 +1402,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     mechBeam,
     mechFriction,
     mechRestitution,
+    mechRobot,
+    mechCodeVector,
+    mechCodeBeam,
     components,
     wires,
     selectedHole,
@@ -1374,6 +1452,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updateMechBeam,
     updateMechFriction,
     updateMechRestitution,
+    updateMechRobot,
+    updateMechCodeVector,
+    updateMechCodeBeam,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

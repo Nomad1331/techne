@@ -8,6 +8,9 @@ import {
   AMRD_07_BEAM_REACTIONS,
   AMRD_08_FRICTION_PLANE,
   AMRD_09_RESTITUTION,
+  AMRD_10_ROBOT_DH,
+  AMRD_11_CODE_VECTOR,
+  AMRD_12_CODE_BEAM,
   AP_01_WEDGE_FILM,
   AP_02_PT100,
   AP_03_LASER_DIFFRACTION,
@@ -37,10 +40,13 @@ import {
   type HallEffectPresetConfig,
   type MechBeamPresetConfig,
   type MechBellCrankPresetConfig,
+  type MechCodeBeamPresetConfig,
+  type MechCodeVectorPresetConfig,
   type MechForceRigPresetConfig,
   type MechFrictionPresetConfig,
   type MechJibCranePresetConfig,
   type MechRestitutionPresetConfig,
+  type MechRobotPresetConfig,
   type OpticsLaserPresetConfig,
   type OpticsMicroscopePresetConfig,
   type OpticsPlanckPresetConfig,
@@ -133,6 +139,9 @@ export type MechJibCraneConfig = MechJibCranePresetConfig;
 export type MechBeamConfig = MechBeamPresetConfig;
 export type MechFrictionConfig = MechFrictionPresetConfig;
 export type MechRestitutionConfig = MechRestitutionPresetConfig;
+export type MechRobotConfig = MechRobotPresetConfig;
+export type MechCodeVectorConfig = MechCodeVectorPresetConfig;
+export type MechCodeBeamConfig = MechCodeBeamPresetConfig;
 
 export function makeTransformerWires(mode: TransformerConfig['mode']): JumperWire[] {
   const wires: JumperWire[] = [
@@ -229,6 +238,9 @@ export interface ExperimentSpec {
   initialMechBeam: MechBeamConfig;
   initialMechFriction: MechFrictionConfig;
   initialMechRestitution: MechRestitutionConfig;
+  initialMechRobot: MechRobotConfig;
+  initialMechCodeVector: MechCodeVectorConfig;
+  initialMechCodeBeam: MechCodeBeamConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -386,6 +398,9 @@ const DEFAULT_MECH_JIB_CRANE: MechJibCraneConfig = AMRD_06_JIB_CRANE.initialMech
 const DEFAULT_MECH_BEAM: MechBeamConfig = AMRD_07_BEAM_REACTIONS.initialMechBeam!;
 const DEFAULT_MECH_FRICTION: MechFrictionConfig = AMRD_08_FRICTION_PLANE.initialMechFriction!;
 const DEFAULT_MECH_RESTITUTION: MechRestitutionConfig = AMRD_09_RESTITUTION.initialMechRestitution!;
+const DEFAULT_MECH_ROBOT: MechRobotConfig = AMRD_10_ROBOT_DH.initialMechRobot!;
+const DEFAULT_MECH_CODE_VECTOR: MechCodeVectorConfig = AMRD_11_CODE_VECTOR.initialMechCodeVector!;
+const DEFAULT_MECH_CODE_BEAM: MechCodeBeamConfig = AMRD_12_CODE_BEAM.initialMechCodeBeam!;
 
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
@@ -412,6 +427,9 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     initialMechBeam: preset.initialMechBeam ?? DEFAULT_MECH_BEAM,
     initialMechFriction: preset.initialMechFriction ?? DEFAULT_MECH_FRICTION,
     initialMechRestitution: preset.initialMechRestitution ?? DEFAULT_MECH_RESTITUTION,
+    initialMechRobot: preset.initialMechRobot ?? DEFAULT_MECH_ROBOT,
+    initialMechCodeVector: preset.initialMechCodeVector ?? DEFAULT_MECH_CODE_VECTOR,
+    initialMechCodeBeam: preset.initialMechCodeBeam ?? DEFAULT_MECH_CODE_BEAM,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -469,6 +487,9 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'AMRD-07': fromPreset(AMRD_07_BEAM_REACTIONS),
   'AMRD-08': fromPreset(AMRD_08_FRICTION_PLANE),
   'AMRD-09': fromPreset(AMRD_09_RESTITUTION),
+  'AMRD-10': fromPreset(AMRD_10_ROBOT_DH),
+  'AMRD-11': fromPreset(AMRD_11_CODE_VECTOR),
+  'AMRD-12': fromPreset(AMRD_12_CODE_BEAM),
   FREESTYLE: {
     id: 'FREESTYLE',
     shortCode: 'FREE',
@@ -497,6 +518,9 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     initialMechBeam: DEFAULT_MECH_BEAM,
     initialMechFriction: DEFAULT_MECH_FRICTION,
     initialMechRestitution: DEFAULT_MECH_RESTITUTION,
+    initialMechRobot: DEFAULT_MECH_ROBOT,
+    initialMechCodeVector: DEFAULT_MECH_CODE_VECTOR,
+    initialMechCodeBeam: DEFAULT_MECH_CODE_BEAM,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -573,5 +597,8 @@ export const EXPERIMENT_ORDER: ExperimentId[] = [
   'AMRD-07',
   'AMRD-08',
   'AMRD-09',
+  'AMRD-10',
+  'AMRD-11',
+  'AMRD-12',
   'FREESTYLE',
 ];

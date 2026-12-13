@@ -11,7 +11,9 @@ import { AcRlcBenchPanel } from './instruments/AcRlcBenchPanel.js';
 import { CrossCheckPanel } from './instruments/CrossCheckPanel.js';
 import { DcMachineBenchPanel } from './instruments/DcMachineBenchPanel.js';
 import { LaserFibrePanel } from './instruments/LaserFibrePanel.js';
+import { CodeMechanicsPanel } from './instruments/CodeMechanicsPanel.js';
 import { MechanicsLabPanel } from './instruments/MechanicsLabPanel.js';
+import { RobotKinematicsPanel } from './instruments/RobotKinematicsPanel.js';
 import { OpticsMicroscopePanel } from './instruments/OpticsMicroscopePanel.js';
 import { PlanckPhotocellPanel } from './instruments/PlanckPhotocellPanel.js';
 import { ElectronScopePanel } from './instruments/ElectronScopePanel.js';
@@ -74,6 +76,7 @@ function WorkbenchInner() {
     mechFriction,
     mechJibCrane,
     mechRestitution,
+    mechRobot,
     resetCount,
     guidedProgress,
     topologyMatchesTarget,
@@ -131,7 +134,9 @@ function WorkbenchInner() {
                                     ? `T=${mechBellCrank.springTensionN.toFixed(1)}N`
                                     : spec.benchType === 'mech_beam'
                                       ? `L=${mechBeam.lengthM}m`
-                                      : `${spec.shortCode}`
+                                      : spec.benchType === 'mech_robot_dh'
+                                        ? `${mechRobot.rows.length}-DOF D-H`
+                                        : `${spec.shortCode}`
                             : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'FUSE BLOWN'
@@ -614,8 +619,19 @@ function WorkbenchInner() {
                     <ElectronScopePanel key={`${experimentId}-${resetCount}`} />
                   )}
 
-                  {spec.benchType.startsWith('mech_') && (
-                    <MechanicsLabPanel key={`${experimentId}-${resetCount}`} />
+                  {spec.benchType.startsWith('mech_') &&
+                    spec.benchType !== 'mech_robot_dh' &&
+                    spec.benchType !== 'mech_code_vector' &&
+                    spec.benchType !== 'mech_code_beam' && (
+                      <MechanicsLabPanel key={`${experimentId}-${resetCount}`} />
+                    )}
+
+                  {spec.benchType === 'mech_robot_dh' && (
+                    <RobotKinematicsPanel key={`${experimentId}-${resetCount}`} />
+                  )}
+
+                  {(spec.benchType === 'mech_code_vector' || spec.benchType === 'mech_code_beam') && (
+                    <CodeMechanicsPanel key={`${experimentId}-${resetCount}`} />
                   )}
 
                   {spec.hasCrossCheck && <CrossCheckPanel />}

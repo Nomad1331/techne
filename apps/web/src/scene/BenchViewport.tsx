@@ -148,6 +148,9 @@ export function BenchViewport() {
       else if (bType === 'mech_beam') mech3d.syncBeam(curr.mechBeam);
       else if (bType === 'mech_friction') mech3d.syncFriction(curr.mechFriction);
       else if (bType === 'mech_restitution') mech3d.syncRestitution(curr.mechRestitution);
+      else if (bType === 'mech_robot_dh') mech3d.syncRobot(curr.mechRobot);
+      else if (bType === 'mech_code_vector') mech3d.syncCodeVector(curr.mechCodeVector);
+      else if (bType === 'mech_code_beam') mech3d.syncCodeBeam(curr.mechCodeBeam);
       controller.scene.updateMatrixWorld(true);
 
       hw3d.sync(
@@ -647,7 +650,7 @@ export function BenchViewport() {
                 });
                 return true;
               }
-              if (act.kind === 'beam-udl-toggle') {
+              if (act.kind === 'beam-udl-toggle' && curr.spec.benchType === 'mech_beam') {
                 curr.updateMechBeam({ udlEnabled: !curr.mechBeam.udlEnabled });
                 return true;
               }
@@ -905,6 +908,9 @@ export function BenchViewport() {
     else if (bType === 'mech_beam') mechRef.current?.syncBeam(lab.mechBeam);
     else if (bType === 'mech_friction') mechRef.current?.syncFriction(lab.mechFriction);
     else if (bType === 'mech_restitution') mechRef.current?.syncRestitution(lab.mechRestitution);
+    else if (bType === 'mech_robot_dh') mechRef.current?.syncRobot(lab.mechRobot);
+    else if (bType === 'mech_code_vector') mechRef.current?.syncCodeVector(lab.mechCodeVector);
+    else if (bType === 'mech_code_beam') mechRef.current?.syncCodeBeam(lab.mechCodeBeam);
 
     if (isOptics) opt3d.sync(lab.optics);
     controller.scene.updateMatrixWorld(true);
@@ -976,6 +982,9 @@ export function BenchViewport() {
     lab.mechBeam,
     lab.mechFriction,
     lab.mechRestitution,
+    lab.mechRobot,
+    lab.mechCodeVector,
+    lab.mechCodeBeam,
     lab.components,
     lab.wires,
     lab.selectedHole,

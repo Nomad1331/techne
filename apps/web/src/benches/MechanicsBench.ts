@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  evaluateBeamAlgorithmParity,
   solveBeamReactions,
   solveDirectCollision,
   solveInclinedFriction,
@@ -11,11 +12,15 @@ import {
 import type {
   MechBeamConfig,
   MechBellCrankConfig,
+  MechCodeBeamConfig,
+  MechCodeVectorConfig,
   MechForceRigConfig,
   MechFrictionConfig,
   MechJibCraneConfig,
   MechRestitutionConfig,
+  MechRobotConfig,
 } from '../data/experiments.js';
+import { MechanicsRobotBench } from './MechanicsRobotBench.js';
 import { MechanicsStaticsRigs, tagMechPick } from './MechanicsStaticsRigs.js';
 
 export type { MechPickAction } from './MechanicsStaticsRigs.js';
@@ -45,6 +50,7 @@ const RESTITUTION_COLORS: Record<RestitutionMaterialId, { ball: number; anvil: n
 export class MechanicsBench3D {
   readonly group = new THREE.Group();
   readonly statics = new MechanicsStaticsRigs();
+  readonly robotBench = new MechanicsRobotBench();
   readonly beamGroup = new THREE.Group();
   readonly frictionGroup = new THREE.Group();
   readonly restitutionGroup = new THREE.Group();
@@ -113,6 +119,8 @@ export class MechanicsBench3D {
       this.statics.nonConcGroup,
       this.statics.bellCrankGroup,
       this.statics.jibCraneGroup,
+      this.robotBench.robotGroup,
+      this.robotBench.codeVectorGroup,
       this.beamGroup,
       this.frictionGroup,
       this.restitutionGroup,
@@ -340,7 +348,7 @@ export class MechanicsBench3D {
 
   dispose() {
     this.group.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
         obj.geometry.dispose();
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of mats) {
@@ -359,7 +367,9 @@ export class MechanicsBench3D {
     this.statics.nonConcGroup.visible = benchType === 'mech_nonconcurrent';
     this.statics.bellCrankGroup.visible = benchType === 'mech_bell_crank';
     this.statics.jibCraneGroup.visible = benchType === 'mech_jib_crane';
-    this.beamGroup.visible = benchType === 'mech_beam';
+    this.robotBench.robotGroup.visible = benchType === 'mech_robot_dh';
+    this.robotBench.codeVectorGroup.visible = benchType === 'mech_code_vector';
+    this.beamGroup.visible = benchType === 'mech_beam' || benchType === 'mech_code_beam';
     this.frictionGroup.visible = benchType === 'mech_friction';
     this.restitutionGroup.visible = benchType === 'mech_restitution';
 
@@ -369,9 +379,42 @@ export class MechanicsBench3D {
       this.statics.nonConcGroup.visible ||
       this.statics.bellCrankGroup.visible ||
       this.statics.jibCraneGroup.visible ||
+      this.robotBench.robotGroup.visible ||
+      this.robotBench.codeVectorGroup.visible ||
       this.beamGroup.visible ||
       this.frictionGroup.visible ||
       this.restitutionGroup.visible;
+  }
+
+  syncRobot(cfg: MechRobotConfig) {
+    this.robotBench.syncRobot(cfg);
+  }
+
+  syncCodeVector(cfg: MechCodeVectorConfig) {
+    this.robotBench.syncCodeVector(cfg);
+  }
+
+  syncCodeBeam(cfg: MechCodeBeamConfig) {
+    this.syncBeam(
+      {
+        lengthM: cfg.lengthM,
+        supportStyle: 'simply_supported',
+        supportAXM: cfg.supportAXM,
+        supportBXM: cfg.supportBXM,
+        pointLoads: [
+          { id: 'W1', magnitudeN: cfg.w1N, xM: cfg.x1M, angleDeg: -90 },
+          { id: 'W2', magnitudeN: cfg.w2N, xM: cfg.x2M, angleDeg: -90 },
+        ],
+        udlEnabled: cfg.udlNpm > 0,
+        udlStartM: 0,
+        udlEndM: cfg.lengthM,
+        udlStartNpm: cfg.udlNpm,
+        udlEndNpm: cfg.udlNpm,
+        appliedMomentNm: 0,
+        appliedMomentXM: 0,
+      },
+      cfg,
+    );
   }
 
   syncForceRig(cfg: MechForceRigConfig) {
@@ -392,7 +435,7 @@ export class MechanicsBench3D {
     this.statics.syncJibCrane(cfg);
   }
 
-  syncBeam(cfg: MechBeamConfig) {
+  syncBeam(cfg: MechBeamConfig, codeCfg?: MechCodeBeamConfig) {
     const isCant = cfg.supportStyle === 'cantilever';
     this.beamSupportA.visible = !isCant;
     this.beamSupportB.visible = !isCant;
@@ -462,25 +505,47 @@ export class MechanicsBench3D {
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 4;
     ctx.strokeRect(3, 3, 514, 126);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 17px "IBM Plex Mono", monospace';
-    ctx.fillText(isCant ? 'CANTILEVER REACTIONS' : 'LOAD-CELL BEAM REACTIONS', 16, 30);
-    ctx.fillStyle = '#22e56b';
-    ctx.font = '700 24px "IBM Plex Mono", monospace';
-    const headline = !sol.valid
-      ? sol.reason ?? 'Invalid layout'
-      : isCant
-        ? `R_wall=${sol.supports[0].ryN.toFixed(1)}N · M=${sol.supports[0].momentNm.toFixed(1)}N·m`
-        : `R_A = ${sol.supports[0].ryN.toFixed(1)} N  |  R_B = ${sol.supports[1].ryN.toFixed(1)} N`;
-    ctx.fillText(headline, 16, 72, 488);
-    ctx.fillStyle = '#3fe4ff';
-    ctx.font = '600 16px "IBM Plex Mono", monospace';
-    ctx.fillText(
-      `V_max=${sol.maxAbsShearN.toFixed(1)}N · M_max=${sol.maxAbsMomentNm.toFixed(1)}N·m`,
-      16,
-      110,
-      488,
-    );
+    if (codeCfg && sol.valid) {
+      const pb = evaluateBeamAlgorithmParity(codeCfg);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 16px "IBM Plex Mono", monospace';
+      ctx.fillText('ALGORITHM PARITY: CODE VS STATICS ENGINE', 16, 30);
+      ctx.fillStyle = pb.matched ? '#22e56b' : '#ef4444';
+      ctx.font = '700 22px "IBM Plex Mono", monospace';
+      ctx.fillText(
+        pb.matched
+          ? `MATCH · RA=${pb.engineRaN.toFixed(1)}N  RB=${pb.engineRbN.toFixed(1)}N`
+          : pb.codeOk
+            ? `MISMATCH · Code(${pb.userRaN.toFixed(1)},${pb.userRbN.toFixed(1)}) != (${pb.engineRaN.toFixed(1)},${pb.engineRbN.toFixed(1)})`
+            : 'EXPRESSION SYNTAX / ZERO-DIV ERROR',
+        16,
+        72,
+        488,
+      );
+      ctx.fillStyle = '#3fe4ff';
+      ctx.font = '600 16px "IBM Plex Mono", monospace';
+      ctx.fillText(`True Solver: RA=${pb.engineRaN.toFixed(2)}N  RB=${pb.engineRbN.toFixed(2)}N`, 16, 110, 488);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '700 17px "IBM Plex Mono", monospace';
+      ctx.fillText(isCant ? 'CANTILEVER REACTIONS' : 'LOAD-CELL BEAM REACTIONS', 16, 30);
+      ctx.fillStyle = '#22e56b';
+      ctx.font = '700 24px "IBM Plex Mono", monospace';
+      const headline = !sol.valid
+        ? sol.reason ?? 'Invalid layout'
+        : isCant
+          ? `R_wall=${sol.supports[0].ryN.toFixed(1)}N · M=${sol.supports[0].momentNm.toFixed(1)}N·m`
+          : `R_A = ${sol.supports[0].ryN.toFixed(1)} N  |  R_B = ${sol.supports[1].ryN.toFixed(1)} N`;
+      ctx.fillText(headline, 16, 72, 488);
+      ctx.fillStyle = '#3fe4ff';
+      ctx.font = '600 16px "IBM Plex Mono", monospace';
+      ctx.fillText(
+        `V_max=${sol.maxAbsShearN.toFixed(1)}N · M_max=${sol.maxAbsMomentNm.toFixed(1)}N·m`,
+        16,
+        110,
+        488,
+      );
+    }
     this.beamTex.needsUpdate = true;
   }
 
@@ -656,6 +721,7 @@ export class MechanicsBench3D {
   update(dt: number, inclineDeg = 20) {
     if (!this.group.visible) return;
     const clampedDt = Math.min(dt, 0.05);
+    this.robotBench.update(clampedDt);
 
     if (this.frictionGroup.visible) {
       if (this.fricMotionState !== 'STATIC') {

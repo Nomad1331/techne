@@ -989,6 +989,107 @@ async function run() {
       throw new Error(`Expected captured AMRD-09 trial row in observation table, got "${amrdObsText}"`);
     }
 
+    // ── 22. AMRD-10..12 D-H Robot Arm & Code-Driven Vector / Beam Sandboxes ──
+    await page.getByTestId('experiment-select').selectOption('AMRD-10');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-mech-robot"]');
+    await page.waitForTimeout(150);
+
+    await page.getByTestId('robot-preset-scara_rrpr').click();
+    await page.waitForTimeout(120);
+    const scaraFk1 = await page.getByTestId('robot-fk-readout').innerText();
+    await page.getByTestId('dh-theta-0').fill('45');
+    await page.waitForTimeout(120);
+    const scaraFk2 = await page.getByTestId('robot-fk-readout').innerText();
+    if (scaraFk1 === scaraFk2) {
+      throw new Error(`Expected SCARA D-H theta_1 edit to move EE pose (${scaraFk1})`);
+    }
+
+    // KNOWN-BAD-RED: Out-of-reach IK target triggers workspace boundary warning & preserves prior FK pose
+    await page.getByTestId('robot-preset-puma_6r').click();
+    await page.waitForTimeout(120);
+    const pumaFkBeforeBad = await page.getByTestId('robot-fk-readout').innerText();
+    await page.getByTestId('robot-ik-x').fill('2.5');
+    await page.getByTestId('robot-ik-solve-btn').click();
+    await page.waitForSelector('[data-testid="robot-ik-status"]');
+    const ikWarn = await page.getByTestId('robot-ik-status').innerText();
+    const pumaFkAfterBad = await page.getByTestId('robot-fk-readout').innerText();
+    if (!ikWarn.includes('WORKSPACE WARNING') || pumaFkAfterBad !== pumaFkBeforeBad) {
+      throw new Error(`Expected out-of-reach PUMA IK warning without corrupting FK (${pumaFkBeforeBad} -> ${pumaFkAfterBad}), got "${ikWarn}"`);
+    }
+
+    // Reachable 6-DOF IK solve -> verifies FK readout matches target [0.350, 0.250, 0.350] + screenshot
+    await page.getByTestId('robot-ik-x').fill('0.35');
+    await page.getByTestId('robot-ik-y').fill('0.25');
+    await page.getByTestId('robot-ik-z').fill('0.35');
+    await page.getByTestId('robot-ik-solve-btn').click();
+    await page.waitForTimeout(150);
+    const ikOk = await page.getByTestId('robot-ik-status').innerText();
+    const pumaFkReached = await page.getByTestId('robot-fk-readout').innerText();
+    if (!ikOk.includes('REACHABLE') || !pumaFkReached.includes('EE = [0.350, 0.250, 0.350] m')) {
+      throw new Error(`Expected PUMA IK to converge & display [0.350, 0.250, 0.350], got "${ikOk}" / "${pumaFkReached}"`);
+    }
+    await page.getByTestId('robot-animate-btn').click();
+    await page.waitForTimeout(350);
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v11_amrd10_robot_puma.png` });
+    }
+
+    // AMRD-11 Coplanar Vector Programming Sandbox (+ sin/cos swap, radian angle, & div-by-zero KNOWN-BAD-RED)
+    await page.getByTestId('experiment-select').selectOption('AMRD-11');
+    await page.waitForSelector('[data-testid="panel-mech-code-vector"]');
+    await page.waitForTimeout(150);
+    const vecMatch1 = await page.getByTestId('code-vec-status').innerText();
+    if (!vecMatch1.includes('PARITY VERIFIED')) {
+      throw new Error(`Expected AMRD-11 initial C/Math parity, got "${vecMatch1}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v11_amrd11_code_vector.png` });
+    }
+    await page.getByTestId('code-vec-bug-preset').click();
+    const vecBug = await page.getByTestId('code-vec-status').innerText();
+    if (!vecBug.includes('ALGORITHM BUG')) {
+      throw new Error(`Expected Deg-Bug preset to trigger ALGORITHM BUG mismatch, got "${vecBug}"`);
+    }
+    await page.getByTestId('code-vec-valid-preset').click();
+    const vecRecovered = await page.getByTestId('code-vec-status').innerText();
+    if (!vecRecovered.includes('PARITY VERIFIED')) {
+      throw new Error(`Expected Valid preset to restore PARITY VERIFIED, got "${vecRecovered}"`);
+    }
+    await page.getByTestId('code-vec-angle-input').fill('atan2(sumFy, sumFx)');
+    const vecAngleBug = await page.getByTestId('code-vec-status').innerText();
+    if (!vecAngleBug.includes('ALGORITHM BUG')) {
+      throw new Error(`Expected radian angleExpr without deg() to fail parity, got "${vecAngleBug}"`);
+    }
+
+    // AMRD-12 Beam Support Reactions Programming Sandbox (+ div-by-zero & capture trial)
+    await page.getByTestId('experiment-select').selectOption('AMRD-12');
+    await page.waitForSelector('[data-testid="panel-mech-code-beam"]');
+    await page.waitForTimeout(150);
+    const beamMatch1 = await page.getByTestId('code-beam-status').innerText();
+    if (!beamMatch1.includes('PARITY VERIFIED')) {
+      throw new Error(`Expected AMRD-12 initial moment formula parity, got "${beamMatch1}"`);
+    }
+    await page.getByTestId('code-beam-x1-slider').fill('3.5');
+    const beamMoved = await page.getByTestId('code-beam-status').innerText();
+    if (!beamMoved.includes('PARITY VERIFIED') || beamMoved === beamMatch1) {
+      throw new Error(`Expected AMRD-12 slider change to update PARITY VERIFIED dynamically, got "${beamMoved}"`);
+    }
+    await page.getByTestId('mech-capture-btn').click();
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v11_amrd12_code_beam.png` });
+    }
+    await page.getByTestId('code-beam-bug-preset').click();
+    const beamBug = await page.getByTestId('code-beam-status').innerText();
+    if (!beamBug.includes('FORMULA BUG')) {
+      throw new Error(`Expected Moment-Bug preset to trigger FORMULA BUG mismatch, got "${beamBug}"`);
+    }
+    await page.getByTestId('code-beam-rb-input').fill('w1 / 0');
+    const beamDivZero = await page.getByTestId('code-beam-status').innerText();
+    if (!beamDivZero.includes('EVAL ERROR')) {
+      throw new Error(`Expected div-by-zero expression to trigger EVAL ERROR, got "${beamDivZero}"`);
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -1028,6 +1129,7 @@ async function run() {
             frSlipDown,
             restSteel,
           },
+          amrd10_12: { ikWarn, ikOk, vecMatch1, vecBug, beamMoved, beamBug },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

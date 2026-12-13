@@ -136,7 +136,7 @@
 
 ---
 
-## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..12`) 🟡
+## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..12`) ✅
 
 ### [x] Brick 16: Mechanics Statics & Dynamics Kernel (`packages/engine/src/mechanics/*.ts`) 🟢
 * **Target Files:** `packages/engine/src/mechanics/statics.ts`, `packages/engine/src/mechanics/beams.ts`, `packages/engine/src/mechanics/dynamics.ts`, `packages/engine/src/mechanics/kinematics.ts`, `packages/engine/src/index.ts`, `packages/engine/tests/mechanics.test.ts`
@@ -148,13 +148,14 @@
 * **Scope:** Circular 360° force table (`AMRD-01`), vertical polygon force board (`AMRD-02`), non-concurrent moment table (`AMRD-03`), Lami ring table (`AMRD-04`), Bell crank lever (`AMRD-05`), Jib crane boom+tie rig (`AMRD-06`), Load-cell Beam & SFD/BMD rig (`AMRD-07`), Crankable Inclined Plane (`AMRD-08`), and Restitution Drop/Impact tower (`AMRD-09`), paired with synchronized 2D FBD/polygon/SFD+BMD SVG twins and direct 3D interaction.
 * **Verification Gate:** `npm run typecheck` (`exit 0`), `npm test` (`49/49` engine + `4/4` web), `npm run build` (`10.66s`), `npm run build:offline` (`3,392.52 kB`), `npm run verify:docs` (`DOC PARITY OK`), and `npm run verify:e2e` (`ok: true`, `consoleErrors: 0`, `pageErrors: 0`) verifying `AMRD-01..09` live solvers, `KNOWN-BAD-RED` guards, trial capture into `ObservationDeck`, plus independent `Brick 17 Pro Verifier` audit & PNG inspection.
 
-### [ ] Brick 18: 3D D-H Robot Arm Workspace & Code-Driven Vector Sandbox (`AMRD-10..12`) 🔴
-* **Scope:** RobAnalyzer-inspired interactive 3D articulated manipulator displaying live local coordinate frames $(X_i, Y_i, Z_i)$, editable D-H table ($a, \alpha, d, \theta$), FK/IK animation (`AMRD-10`), AND an interactive C/JS expression panel visualizing resultant & beam-reaction algorithms (`AMRD-11, 12`) live on the 3D bench!
-* **Verification Gate:** Modifying any D-H row updates 3D link geometry & end-effector coordinates immediately; invalid joint reach triggers IK workspace boundary warning.
+### [x] Brick 18: 3D D-H Robot Arm Workspace & Code-Driven Vector Sandbox (`AMRD-10..12`) 🟢
+* **Target Files:** `packages/engine/src/mechanics/expr_eval.ts`, `packages/engine/src/mechanics/statics.ts`, `packages/engine/src/mechanics/beams.ts`, `packages/engine/tests/mechanics.test.ts`, `packages/benches/src/amrd/practicals.ts`, `apps/web/src/benches/MechanicsRobotBench.ts`, `apps/web/src/instruments/RobotKinematicsPanel.tsx`, `apps/web/src/instruments/CodeMechanicsPanel.tsx`, `apps/web/src/schematic/MechanicsSchematicTwin.tsx`, `apps/web/src/store/labStore.tsx`
+* **Scope:** RobAnalyzer-inspired 3D D-H articulated arm (`2R`, `3R`, `SCARA`, `Stanford`, `PUMA 6R`) with orthogonal $d_i/a_i$ links, live RGB $(X_i,Y_i,Z_i)$ triads, editable D-H table, smooth FK trajectory animation + end-effector trace, workspace-guarded IK (`AMRD-10`), and safe recursive-descent C/Math expression sandboxes verifying full resultant $(\Sigma F_x, \Sigma F_y, R, \theta_R)$ and beam $(R_A, R_B)$ parity (`AMRD-11, 12`).
+* **Verification Gate:** `npm run typecheck` (`exit 0`), `npm test` (`50/50` engine + `4/4` web), `npm run build` (`9.97s`), `npm run build:offline` (`3,448.47 kB`), `npm run verify:docs` (`DOC PARITY OK`), and `npm run verify:e2e` (`ok: true`, `0.86 µm` PUMA IK convergence, out-of-reach preservation, `Deg-Bug`/`Moment-Bug`/radian/div-by-zero rejection, `0` errors), plus independent `Brick 18 Pro Verifier` audit & `Object.hasOwn` security harden.
 
 ---
 
-## Phase 6: Open-Source Polish, Documentation, Packaging & Public Release ⏸️
+## Phase 6: Open-Source Polish, Documentation, Packaging & Public Release 🟡
 
 ### [ ] Brick 19: Community Experiment Schema, Export/Share & Faculty Presenter Pack 🔴
 * **Scope:** Declarative JSON experiment schema + docs (`CONTRIBUTING_EXPERIMENTS.md`) so other colleges/students can add new practicals via PR without touching 3D engine code; downloadable CSV/PDF lab observation sheet; offline single-bundle option (`vite-plugin-singlefile` mode or PWA cache) for unreliable college lab Wi-Fi!

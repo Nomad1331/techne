@@ -1,4 +1,4 @@
-import type { CircuitComponent, DmmMode, JumperWire, TerminalRef } from '@techne/engine';
+import type { CircuitComponent, DHRowInput, DmmMode, JumperWire, RobotPresetId, TerminalRef } from '@techne/engine';
 
 export type PracticalBenchId =
   | 'AP-01'
@@ -32,6 +32,9 @@ export type PracticalBenchId =
   | 'AMRD-07'
   | 'AMRD-08'
   | 'AMRD-09'
+  | 'AMRD-10'
+  | 'AMRD-11'
+  | 'AMRD-12'
   | 'FREESTYLE';
 
 export interface OpticsMicroscopePresetConfig {
@@ -168,7 +171,10 @@ export type BenchType =
   | 'mech_jib_crane'
   | 'mech_beam'
   | 'mech_friction'
-  | 'mech_restitution';
+  | 'mech_restitution'
+  | 'mech_robot_dh'
+  | 'mech_code_vector'
+  | 'mech_code_beam';
 
 export interface MechForceEntry {
   id: string;
@@ -235,6 +241,44 @@ export interface MechRestitutionPresetConfig {
   dropSeq: number;
 }
 
+export interface MechRobotPresetConfig {
+  presetId: RobotPresetId;
+  rows: DHRowInput[];
+  showFrames: boolean;
+  showTrace: boolean;
+  ikTarget: {
+    x: number;
+    y: number;
+    z: number;
+    rollDeg: number;
+    pitchDeg: number;
+    yawDeg: number;
+    useOrientation: boolean;
+  };
+  animSeq: number;
+}
+
+export interface MechCodeVectorPresetConfig {
+  forces: MechForceEntry[];
+  fxExpr: string;
+  fyExpr: string;
+  resultantExpr: string;
+  angleExpr: string;
+}
+
+export interface MechCodeBeamPresetConfig {
+  lengthM: number;
+  supportAXM: number;
+  supportBXM: number;
+  w1N: number;
+  x1M: number;
+  w2N: number;
+  x2M: number;
+  udlNpm: number;
+  rbExpr: string;
+  raExpr: string;
+}
+
 export interface PracticalBenchPreset {
   id: PracticalBenchId;
   shortCode: string;
@@ -273,6 +317,9 @@ export interface PracticalBenchPreset {
   initialMechBeam?: MechBeamPresetConfig;
   initialMechFriction?: MechFrictionPresetConfig;
   initialMechRestitution?: MechRestitutionPresetConfig;
+  initialMechRobot?: MechRobotPresetConfig;
+  initialMechCodeVector?: MechCodeVectorPresetConfig;
+  initialMechCodeBeam?: MechCodeBeamPresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;

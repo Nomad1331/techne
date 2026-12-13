@@ -5,6 +5,20 @@
 
 ---
 
+## [0.18.0] - 2026-12-13 17:23 IST (Brick 18 & Phase 5 Complete — AMRD-10 D-H Robot Arm & AMRD-11/12 Code Sandboxes)
+- **Safe Expression Evaluator & Parity Helpers (`packages/engine/src/mechanics/expr_eval.ts`, `statics.ts`, `beams.ts`):**
+  - Implemented zero-`eval` recursive-descent `evaluateMathExpression` supporting arithmetic, scientific unary/power precedence (`-2^2 = -4`, `2^-2 = 0.25`), trig, `rad`/`deg`, division-by-zero checks, and non-finite rejection.
+  - Added single-source `evaluateVectorAlgorithmParity` (`ΣFx`, `ΣFy`, `R`, cyclic `θ_R`) and `evaluateBeamAlgorithmParity` (`R_A`, `R_B`) helpers tested across Vitest (`50/50` engine tests).
+- **3D D-H Robot Manipulator, Editable D-H / IK UI & Code Sandboxes (`MechanicsRobotBench.ts`, `RobotKinematicsPanel.tsx`, `CodeMechanicsPanel.tsx`, `MechanicsSchematicTwin.tsx`, `MechanicsBench.ts`, `labStore.tsx`):**
+  - Built interactive 3D articulated manipulator (`2R`, `3R Planar`, `3R Spatial`, `SCARA`, `Stanford`, `PUMA 6R`) with orthogonal $d_i/a_i$ links, `Revolute`/`Prismatic` joint housings, RGB $(X_i,Y_i,Z_i)$ frame triads, animated FK trajectory trace, dual orthographic `X-Z`/`X-Y` 2D projection, editable D-H table, and workspace-guarded IK solver.
+  - Added live vector (`AMRD-11`) & beam reaction (`AMRD-12`) formula sandboxes with `Test Deg-Bug` and `Test Moment-Bug` injectors comparing user formulas directly against `@techne/engine`.
+- **Independent Verifier Audit & Fixes (`Brick 18 Pro Verifier`, logged as `[2026-12-13 · LOG-08]` in `I:\Career\IMPROVS.md`):**
+  - Hardened `expr_eval.ts` lookups with `Object.hasOwn` to block `Object.prototype` property access (`constructor(5)` / `toString`), unified vector/beam parity across 4 web callers to catch swapped `sin`/`cos` & missing `deg()`, cleared `T_0^n` glyph fallback, and verified exact failed-IK FK preservation + `[0.350, 0.250, 0.350]` target reach in E2E.
+- **Verification (directly observed after final edit):**
+  - `npm run typecheck`: exit `0`; `npm test`: `10/10` engine files (`50/50` tests) + `1/1` web file (`4/4` tests).
+  - `npm run build`: `9.97s`; `npm run build:offline`: `3,448.47 kB`; `npm run verify:docs`: `DOC PARITY OK`.
+  - `npm run verify:e2e`: `ok: true` across all **34/34 syllabus practicals** (`AP-01..11`, `BEEE-01..11*`, `AMRD-01..12` + `Freestyle`), `ikOk` (`0.86 µm`), `consoleErrors: 0`, `pageErrors: 0`.
+
 ## [0.17.0] - 2026-12-13 13:30 IST (Brick 17 — Interactive 3D Mechanics Rigs & 2D FBD Twins AMRD-01..09)
 - **Presets & Declarative Types (`packages/benches/src/types.ts`, `packages/benches/src/amrd/practicals.ts`, `packages/benches/src/index.ts`, `apps/web/src/data/experiments.ts`):**
   - Exported shared `BenchType` union and declarative configurations for `AMRD-01..09` (`AMRD-01` Force Table, `AMRD-02` Polygon Force Board, `AMRD-03` Non-Concurrent Moment Bar, `AMRD-04` Lami Universal Table, `AMRD-05` Bell Crank Lever, `AMRD-06` Jib Crane, `AMRD-07` Parallel-Force Beam, `AMRD-08` Inclined Friction Plane, `AMRD-09` Restitution Drop Tower & 1D Collision Track).

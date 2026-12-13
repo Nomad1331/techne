@@ -1,4 +1,5 @@
 import { DenseMatrixSystem } from '../circuit/linear_system.js';
+import { evaluateMathExpression } from './expr_eval.js';
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
@@ -547,5 +548,122 @@ export function solveJibCrane(input: JibCraneInput): JibCraneResult {
     tieTensionN,
     tieSignedForceN: tieTensionN,
     equilibriumResidualN,
+  };
+}
+
+export interface VectorAlgorithmParityResult {
+  codeOk: boolean;
+  error?: string;
+  userFxN: number;
+  userFyN: number;
+  userResultantN: number;
+  userAngleDeg: number;
+  engineFxN: number;
+  engineFyN: number;
+  engineResultantN: number;
+  engineAngleDeg: number;
+  matched: boolean;
+}
+
+/**
+ * Evaluates AMRD-11 user vector formulas and checks full parity against solveCoplanarSystem
+ * (ΣFx, ΣFy, resultant R, and cyclic resultant angle — catching sin/cos swaps & radian bugs).
+ */
+export function evaluateVectorAlgorithmParity(
+  forces: readonly CoplanarForceInput[],
+  exprs: { fxExpr: string; fyExpr: string; resultantExpr: string; angleExpr: string },
+): VectorAlgorithmParityResult {
+  const sys = solveCoplanarSystem(forces);
+  let userFxN = 0;
+  let userFyN = 0;
+  for (const f of forces) {
+    const ex = evaluateMathExpression(exprs.fxExpr, { F: f.magnitudeN, deg: f.angleDeg });
+    if (!ex.ok) {
+      return {
+        codeOk: false,
+        error: ex.error,
+        userFxN: 0,
+        userFyN: 0,
+        userResultantN: 0,
+        userAngleDeg: 0,
+        engineFxN: sys.sumFxN,
+        engineFyN: sys.sumFyN,
+        engineResultantN: sys.resultantN,
+        engineAngleDeg: sys.resultantAngleDeg,
+        matched: false,
+      };
+    }
+    const ey = evaluateMathExpression(exprs.fyExpr, { F: f.magnitudeN, deg: f.angleDeg });
+    if (!ey.ok) {
+      return {
+        codeOk: false,
+        error: ey.error,
+        userFxN: 0,
+        userFyN: 0,
+        userResultantN: 0,
+        userAngleDeg: 0,
+        engineFxN: sys.sumFxN,
+        engineFyN: sys.sumFyN,
+        engineResultantN: sys.resultantN,
+        engineAngleDeg: sys.resultantAngleDeg,
+        matched: false,
+      };
+    }
+    userFxN += ex.value;
+    userFyN += ey.value;
+  }
+
+  const rEval = evaluateMathExpression(exprs.resultantExpr, { sumFx: userFxN, sumFy: userFyN });
+  if (!rEval.ok) {
+    return {
+      codeOk: false,
+      error: rEval.error,
+      userFxN,
+      userFyN,
+      userResultantN: 0,
+      userAngleDeg: 0,
+      engineFxN: sys.sumFxN,
+      engineFyN: sys.sumFyN,
+      engineResultantN: sys.resultantN,
+      engineAngleDeg: sys.resultantAngleDeg,
+      matched: false,
+    };
+  }
+  const aEval = evaluateMathExpression(exprs.angleExpr, { sumFx: userFxN, sumFy: userFyN });
+  if (!aEval.ok) {
+    return {
+      codeOk: false,
+      error: aEval.error,
+      userFxN,
+      userFyN,
+      userResultantN: rEval.value,
+      userAngleDeg: 0,
+      engineFxN: sys.sumFxN,
+      engineFyN: sys.sumFyN,
+      engineResultantN: sys.resultantN,
+      engineAngleDeg: sys.resultantAngleDeg,
+      matched: false,
+    };
+  }
+
+  const angleDiff = Math.abs((((aEval.value - sys.resultantAngleDeg) % 360) + 540) % 360 - 180);
+  const angleOk = sys.resultantN < 1e-3 || angleDiff < 0.1;
+  const matched =
+    Math.abs(userFxN - sys.sumFxN) < 1e-3 &&
+    Math.abs(userFyN - sys.sumFyN) < 1e-3 &&
+    Math.abs(rEval.value - sys.resultantN) < 1e-3 &&
+    angleOk;
+
+  return {
+    codeOk: true,
+    userFxN,
+    userFyN,
+    userResultantN: rEval.value,
+    userAngleDeg: aEval.value,
+    engineFxN: sys.sumFxN,
+    engineFyN: sys.sumFyN,
+    engineResultantN: sys.resultantN,
+    engineAngleDeg: sys.resultantAngleDeg,
+    matched,
   };
 }

@@ -1,3 +1,4 @@
+import { ROBOT_DH_PRESETS } from '@techne/engine';
 import type { PracticalBenchPreset } from '../types.js';
 
 export const AMRD_01_FORCE_TABLE: PracticalBenchPreset = {
@@ -329,6 +330,126 @@ export const AMRD_09_RESTITUTION: PracticalBenchPreset = {
     title: 'First Rebound Height h₂ vs Drop Height h₁',
     xLabel: 'Initial Drop Height h₁ (m)',
     yLabel: 'First Rebound Height h₂ (m)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [],
+};
+
+export const AMRD_10_ROBOT_DH: PracticalBenchPreset = {
+  id: 'AMRD-10',
+  shortCode: 'AMRD-10',
+  title: 'AMRD-10 · D-H Robot Arm Kinematics (FK & IK Workspace)',
+  subject: 'AMRD',
+  benchType: 'mech_robot_dh',
+  defaultCamera: 'overview',
+  formulaNote:
+    'T_0^n = Prod R_z(θᵢ)·T_z(dᵢ)·T_x(aᵢ)·R_x(αᵢ)  |  Edit D-H table, inspect RGB joint frames {Xᵢ,Yᵢ,Zᵢ}, & solve/animate IK reach',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'OFF',
+  initialMechRobot: {
+    presetId: 'articulated_3r',
+    rows: ROBOT_DH_PRESETS.articulated_3r.rows.map((r) => ({ ...r })),
+    showFrames: true,
+    showTrace: true,
+    ikTarget: {
+      x: 0.35,
+      y: 0.25,
+      z: 0.35,
+      rollDeg: 0,
+      pitchDeg: 0,
+      yawDeg: 0,
+      useOrientation: false,
+    },
+    animSeq: 0,
+  },
+  components: [],
+  assistedWires: [],
+  schematicHints: [],
+  plotSpec: {
+    title: 'End-Effector Reach |p| vs Joint Variable',
+    xLabel: 'Joint Variable q₁ (deg)',
+    yLabel: 'End-Effector Radius |p| (m)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [],
+};
+
+export const AMRD_11_CODE_VECTOR: PracticalBenchPreset = {
+  id: 'AMRD-11',
+  shortCode: 'AMRD-11',
+  title: 'AMRD-11 · Algorithmic Coplanar Force Resultant Sandbox',
+  subject: 'AMRD',
+  benchType: 'mech_code_vector',
+  defaultCamera: 'overview',
+  formulaNote:
+    'Fxᵢ = Fᵢ·cos(θᵢ·π/180), R = √(ΣFx² + ΣFy²), θ_R = atan2(ΣFy, ΣFx)  |  Write & test vector expressions live against @techne/engine',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'OFF',
+  initialMechCodeVector: {
+    forces: [
+      { id: 'F1', label: 'F₁', magnitudeN: 15, angleDeg: 25, xM: 0, yM: 0 },
+      { id: 'F2', label: 'F₂', magnitudeN: 20, angleDeg: 110, xM: 0, yM: 0 },
+      { id: 'F3', label: 'F₃', magnitudeN: 12, angleDeg: 230, xM: 0, yM: 0 },
+    ],
+    fxExpr: 'F * cos(rad(deg))',
+    fyExpr: 'F * sin(rad(deg))',
+    resultantExpr: 'hypot(sumFx, sumFy)',
+    angleExpr: 'deg(atan2(sumFy, sumFx))',
+  },
+  components: [],
+  assistedWires: [],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Resultant Magnitude |R| vs Primary Force F₁',
+    xLabel: 'Primary Force F₁ (N)',
+    yLabel: 'Computed Resultant R (N)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [],
+};
+
+export const AMRD_12_CODE_BEAM: PracticalBenchPreset = {
+  id: 'AMRD-12',
+  shortCode: 'AMRD-12',
+  title: 'AMRD-12 · Algorithmic Beam Support Reactions Sandbox',
+  subject: 'AMRD',
+  benchType: 'mech_code_beam',
+  defaultCamera: 'overview',
+  formulaNote:
+    'R_B = [w₁(x₁−x_A) + w₂(x₂−x_A) + w·L(L/2−x_A)] / (x_B−x_A)  |  Verify user-entered reaction code against MNA/Statics solver & SFD/BMD',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'OFF',
+  initialMechCodeBeam: {
+    lengthM: 6.0,
+    supportAXM: 0.5,
+    supportBXM: 5.5,
+    w1N: 50,
+    x1M: 2.0,
+    w2N: 70,
+    x2M: 4.0,
+    udlNpm: 15,
+    rbExpr: '(w1 * (x1 - xA) + w2 * (x2 - xA) + udl * L * (L / 2 - xA)) / (xB - xA)',
+    raExpr: 'w1 + w2 + udl * L - Rb',
+  },
+  components: [],
+  assistedWires: [],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Support Reaction R_B vs Load Position x₁',
+    xLabel: 'Load x₁ (m)',
+    yLabel: 'Reaction R_B (N)',
     xKey: 'psuCh1V',
     yKey: 'dmmValue',
   },

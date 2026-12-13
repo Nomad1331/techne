@@ -1,3 +1,5 @@
+import { evaluateMathExpression } from './expr_eval.js';
+
 const DEG_TO_RAD = Math.PI / 180;
 
 export type BeamSupportKind = 'hinge' | 'pin' | 'roller' | 'fixed';
@@ -364,5 +366,88 @@ export function solveBeamReactions(
     maxAbsShearN,
     maxAbsMomentNm,
     diagram,
+  };
+}
+
+export interface BeamAlgorithmParityResult {
+  codeOk: boolean;
+  error?: string;
+  userRaN: number;
+  userRbN: number;
+  engineRaN: number;
+  engineRbN: number;
+  matched: boolean;
+}
+
+/**
+ * Shared AMRD-12 formula verifier checking user-authored Rb & Ra expressions
+ * strictly against solveBeamReactions().
+ */
+export function evaluateBeamAlgorithmParity(params: {
+  lengthM: number;
+  supportAXM: number;
+  supportBXM: number;
+  w1N: number;
+  x1M: number;
+  w2N: number;
+  x2M: number;
+  udlNpm: number;
+  rbExpr: string;
+  raExpr: string;
+}): BeamAlgorithmParityResult {
+  const sol = solveBeamReactions(
+    params.lengthM,
+    [
+      { id: 'A', kind: 'hinge', xM: params.supportAXM },
+      { id: 'B', kind: 'roller', xM: params.supportBXM },
+    ],
+    [
+      { id: 'W1', kind: 'point', magnitudeN: params.w1N, xM: params.x1M, angleDeg: -90 },
+      { id: 'W2', kind: 'point', magnitudeN: params.w2N, xM: params.x2M, angleDeg: -90 },
+      ...(params.udlNpm > 0
+        ? [{ kind: 'distributed' as const, startXM: 0, endXM: params.lengthM, startIntensityNpm: params.udlNpm, endIntensityNpm: params.udlNpm }]
+        : []),
+    ],
+  );
+  const engineRaN = sol.supports[0]?.ryN ?? 0;
+  const engineRbN = sol.supports[1]?.ryN ?? 0;
+  const scope = {
+    w1: params.w1N,
+    x1: params.x1M,
+    w2: params.w2N,
+    x2: params.x2M,
+    udl: params.udlNpm,
+    L: params.lengthM,
+    xA: params.supportAXM,
+    xB: params.supportBXM,
+  };
+  const rbEval = evaluateMathExpression(params.rbExpr, scope);
+  if (!rbEval.ok) {
+    return { codeOk: false, error: rbEval.error, userRaN: 0, userRbN: 0, engineRaN, engineRbN, matched: false };
+  }
+  const raEval = evaluateMathExpression(params.raExpr, { ...scope, Rb: rbEval.value });
+  if (!raEval.ok) {
+    return {
+      codeOk: false,
+      error: raEval.error,
+      userRaN: 0,
+      userRbN: rbEval.value,
+      engineRaN,
+      engineRbN,
+      matched: false,
+    };
+  }
+  const matched =
+    sol.valid &&
+    Math.abs(raEval.value - engineRaN) < 0.05 &&
+    Math.abs(rbEval.value - engineRbN) < 0.05;
+
+  return {
+    codeOk: true,
+    userRaN: raEval.value,
+    userRbN: rbEval.value,
+    engineRaN,
+    engineRbN,
+    matched,
   };
 }

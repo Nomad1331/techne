@@ -1,8 +1,10 @@
 import {
+  evaluateVectorAlgorithmParity,
   solveBeamReactions,
   solveBellCrankLever,
   solveCoplanarSystem,
   solveDirectCollision,
+  solveForwardKinematics,
   solveInclinedFriction,
   solveJibCrane,
   solveLamiTheorem,
@@ -70,6 +72,9 @@ export function MechanicsSchematicTwin() {
     mechBeam,
     mechFriction,
     mechRestitution,
+    mechRobot,
+    mechCodeVector,
+    mechCodeBeam,
   } = useLab();
 
   if (spec.benchType === 'mech_force_table' || spec.benchType === 'mech_force_board') {
@@ -320,34 +325,183 @@ export function MechanicsSchematicTwin() {
     );
   }
 
-  if (spec.benchType === 'mech_beam') {
-    const isCant = mechBeam.supportStyle === 'cantilever';
+  if (spec.benchType === 'mech_robot_dh') {
+    const fk = solveForwardKinematics(mechRobot.rows);
+    const maxR = Math.max(
+      0.5,
+      mechRobot.rows.reduce((acc, r) => acc + Math.abs(r.aM) + Math.abs(r.dM), 0),
+    );
+    const scalePx = 62 / maxR;
+    const xzOx = 110;
+    const xzOy = 128;
+    const xyOx = 320;
+    const xyOy = 86;
+
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Left: X-Z Side Elevation */}
+          <line x1={32} y1={xzOy} x2={190} y2={xzOy} stroke="#334155" />
+          <text x={110} y={20} textAnchor="middle" fill="#94a3b8" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">SIDE ELEVATION (X-Z)</text>
+          {fk.frames.slice(0, -1).map((f0, i) => {
+            const f1 = fk.frames[i + 1];
+            return (
+              <line
+                key={i}
+                x1={xzOx + f0.origin[0] * scalePx}
+                y1={xzOy - f0.origin[2] * scalePx}
+                x2={xzOx + f1.origin[0] * scalePx}
+                y2={xzOy - f1.origin[2] * scalePx}
+                stroke="#f97316"
+                strokeWidth={3}
+              />
+            );
+          })}
+          {fk.frames.map((f, i) => (
+            <circle key={i} cx={xzOx + f.origin[0] * scalePx} cy={xzOy - f.origin[2] * scalePx} r={3.5} fill={i === fk.frames.length - 1 ? '#22e56b' : '#38bdf8'} />
+          ))}
+          <circle cx={xzOx + mechRobot.ikTarget.x * scalePx} cy={xzOy - mechRobot.ikTarget.z * scalePx} r={4} fill="none" stroke="#3fe4ff" strokeDasharray="2 2" />
+
+          {/* Right: X-Y Top Reach Plan */}
+          <circle cx={xyOx} cy={xyOy} r={58} fill="none" stroke="#1e293b" strokeDasharray="3 3" />
+          <text x={320} y={20} textAnchor="middle" fill="#94a3b8" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">TOP PLAN (X-Y)</text>
+          {fk.frames.slice(0, -1).map((f0, i) => {
+            const f1 = fk.frames[i + 1];
+            return (
+              <line
+                key={i}
+                x1={xyOx + f0.origin[0] * scalePx}
+                y1={xyOy - f0.origin[1] * scalePx}
+                x2={xyOx + f1.origin[0] * scalePx}
+                y2={xyOy - f1.origin[1] * scalePx}
+                stroke="#f97316"
+                strokeWidth={3}
+              />
+            );
+          })}
+          {fk.frames.map((f, i) => (
+            <circle key={i} cx={xyOx + f.origin[0] * scalePx} cy={xyOy - f.origin[1] * scalePx} r={3.5} fill={i === fk.frames.length - 1 ? '#22e56b' : '#38bdf8'} />
+          ))}
+          <circle cx={xyOx + mechRobot.ikTarget.x * scalePx} cy={xyOy - mechRobot.ikTarget.y * scalePx} r={4} fill="none" stroke="#3fe4ff" strokeDasharray="2 2" />
+
+          <text x={215} y={170} textAnchor="middle" fill={fk.withinLimits ? '#22e56b' : '#ef4444'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            EE = [{fk.endEffectorPos.map((v) => v.toFixed(3)).join(', ')}] m · {mechRobot.presetId}
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>D-H Kinematic Orthographic Twin</span>
+          <span>{mechRobot.rows.length}-DOF</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'mech_code_vector') {
+    const pv = evaluateVectorAlgorithmParity(mechCodeVector.forces, mechCodeVector);
+    const cx = 125;
+    const cy = 88;
+    const maxV = Math.max(12, pv.engineResultantN, ...mechCodeVector.forces.map((f) => f.magnitudeN));
+    const scale = 58 / maxV;
+
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          <circle cx={cx} cy={cy} r={60} fill="none" stroke="#1e293b" strokeDasharray="3 3" />
+          {mechCodeVector.forces.map((f, i) => {
+            const rad = (f.angleDeg * Math.PI) / 180;
+            return (
+              <ArrowLine
+                key={f.id}
+                x1={cx}
+                y1={cy}
+                x2={cx + Math.cos(rad) * f.magnitudeN * scale}
+                y2={cy - Math.sin(rad) * f.magnitudeN * scale}
+                color={FORCE_PALETTE[i % FORCE_PALETTE.length]}
+                width={1.8}
+              />
+            );
+          })}
+          <ArrowLine x1={cx} y1={cy} x2={cx + pv.engineFxN * scale} y2={cy - pv.engineFyN * scale} color="#22e56b" width={2.8} />
+          {pv.codeOk && (
+            <ArrowLine
+              x1={cx}
+              y1={cy}
+              x2={cx + pv.userResultantN * Math.cos((pv.userAngleDeg * Math.PI) / 180) * scale}
+              y2={cy - pv.userResultantN * Math.sin((pv.userAngleDeg * Math.PI) / 180) * scale}
+              color={pv.matched ? '#3fe4ff' : '#ef4444'}
+              width={2}
+              dashed
+            />
+          )}
+          <rect x={222} y={24} width={192} height={116} rx={4} fill="#0a0f18" stroke="#1e293b" />
+          <text x={234} y={44} fill="#94a3b8" fontSize={9} fontFamily="IBM Plex Mono, monospace">CODE VS ENGINE</text>
+          <text x={234} y={66} fill="#22e56b" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">True R={pv.engineResultantN.toFixed(2)}N@{pv.engineAngleDeg.toFixed(1)}°</text>
+          <text x={234} y={86} fill={pv.matched ? '#3fe4ff' : '#ef4444'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            {pv.codeOk ? `Code R=${pv.userResultantN.toFixed(2)}N@${pv.userAngleDeg.toFixed(1)}°` : 'Syntax Error'}
+          </text>
+          <text x={234} y={114} fill={pv.matched ? '#22e56b' : '#ef4444'} fontSize={9} fontFamily="IBM Plex Mono, monospace">
+            {pv.matched ? 'EXACT PARITY' : 'MISMATCH'}
+          </text>
+          <text x={215} y={170} textAnchor="middle" fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            Green = @techne/engine · Dashed = User Formula
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>Coplanar Vector Code Verifier</span>
+          <span>{pv.matched ? 'PARITY OK' : 'BUG / EDIT'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'mech_beam' || spec.benchType === 'mech_code_beam') {
+    const activeBeam: typeof mechBeam =
+      spec.benchType === 'mech_code_beam'
+        ? {
+            lengthM: mechCodeBeam.lengthM,
+            supportStyle: 'simply_supported',
+            supportAXM: mechCodeBeam.supportAXM,
+            supportBXM: mechCodeBeam.supportBXM,
+            pointLoads: [
+              { id: 'W1', magnitudeN: mechCodeBeam.w1N, xM: mechCodeBeam.x1M, angleDeg: -90 },
+              { id: 'W2', magnitudeN: mechCodeBeam.w2N, xM: mechCodeBeam.x2M, angleDeg: -90 },
+            ],
+            udlEnabled: mechCodeBeam.udlNpm > 0,
+            udlStartM: 0,
+            udlEndM: mechCodeBeam.lengthM,
+            udlStartNpm: mechCodeBeam.udlNpm,
+            udlEndNpm: mechCodeBeam.udlNpm,
+            appliedMomentNm: 0,
+            appliedMomentXM: 0,
+          }
+        : mechBeam;
+    const isCant = activeBeam.supportStyle === 'cantilever';
     const supports = isCant
       ? [{ id: 'W', kind: 'fixed' as const, xM: 0 }]
       : [
-          { id: 'A', kind: 'hinge' as const, xM: mechBeam.supportAXM },
-          { id: 'B', kind: 'roller' as const, xM: mechBeam.supportBXM },
+          { id: 'A', kind: 'hinge' as const, xM: activeBeam.supportAXM },
+          { id: 'B', kind: 'roller' as const, xM: activeBeam.supportBXM },
         ];
-    const loads: BeamLoadInput[] = mechBeam.pointLoads.map((p) => ({
+    const loads: BeamLoadInput[] = activeBeam.pointLoads.map((p) => ({
       id: p.id,
       kind: 'point',
       magnitudeN: p.magnitudeN,
       xM: p.xM,
       angleDeg: p.angleDeg,
     }));
-    if (mechBeam.udlEnabled) {
+    if (activeBeam.udlEnabled) {
       loads.push({
         kind: 'distributed',
-        startXM: mechBeam.udlStartM,
-        endXM: mechBeam.udlEndM,
-        startIntensityNpm: mechBeam.udlStartNpm,
-        endIntensityNpm: mechBeam.udlEndNpm,
+        startXM: activeBeam.udlStartM,
+        endXM: activeBeam.udlEndM,
+        startIntensityNpm: activeBeam.udlStartNpm,
+        endIntensityNpm: activeBeam.udlEndNpm,
       });
     }
-    const sol = solveBeamReactions(mechBeam.lengthM, supports, loads, 45);
+    const sol = solveBeamReactions(activeBeam.lengthM, supports, loads, 45);
     const x0 = 42;
     const x1 = 392;
-    const mapX = (xm: number) => x0 + (xm / Math.max(1, mechBeam.lengthM)) * (x1 - x0);
+    const mapX = (xm: number) => x0 + (xm / Math.max(1, activeBeam.lengthM)) * (x1 - x0);
     const sfdBaseY = 104;
     const bmdBaseY = 148;
     const vMax = Math.max(10, sol.maxAbsShearN);
@@ -364,14 +518,14 @@ export function MechanicsSchematicTwin() {
         <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
           {/* Beam FBD Top Band */}
           <line x1={x0} y1={48} x2={x1} y2={48} stroke="#cbd5e1" strokeWidth={3.5} />
-          {mechBeam.udlEnabled && (
+          {activeBeam.udlEnabled && (
             <polygon
-              points={`${mapX(mechBeam.udlStartM)},48 ${mapX(mechBeam.udlStartM)},${48 - mechBeam.udlStartNpm * 0.25} ${mapX(mechBeam.udlEndM)},${48 - mechBeam.udlEndNpm * 0.25} ${mapX(mechBeam.udlEndM)},48`}
+              points={`${mapX(activeBeam.udlStartM)},48 ${mapX(activeBeam.udlStartM)},${48 - activeBeam.udlStartNpm * 0.25} ${mapX(activeBeam.udlEndM)},${48 - activeBeam.udlEndNpm * 0.25} ${mapX(activeBeam.udlEndM)},48`}
               fill="rgba(249,115,22,0.28)"
               stroke="#f97316"
             />
           )}
-          {mechBeam.pointLoads.map((p) => (
+          {activeBeam.pointLoads.map((p) => (
             <ArrowLine key={p.id} x1={mapX(p.xM)} y1={14} x2={mapX(p.xM)} y2={45} color="#f59e0b" width={2} />
           ))}
           {sol.supports.map((s) => (
@@ -393,7 +547,7 @@ export function MechanicsSchematicTwin() {
         </svg>
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
           <span>Beam FBD · SFD V(x) & BMD M(x)</span>
-          <span>L = {mechBeam.lengthM} m</span>
+          <span>L = {activeBeam.lengthM} m</span>
         </div>
       </div>
     );

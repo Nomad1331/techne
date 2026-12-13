@@ -3,6 +3,9 @@ import {
   FRICTION_SURFACE_PRESETS,
   RESTITUTION_PRESETS,
   ROBOT_DH_PRESETS,
+  evaluateBeamAlgorithmParity,
+  evaluateMathExpression,
+  evaluateVectorAlgorithmParity,
   inferRestitutionFromHeights,
   solve2RPlanarIK,
   solveBeamReactions,
@@ -428,5 +431,67 @@ describe('Brick 16 Mechanics Statics, Dynamics & Kinematics Kernel (AMRD-01..12)
     const overLimit = solveForwardKinematics(scara, [165, 0, 0.12, 0]);
     expect(overLimit.withinLimits).toBe(false);
     expect(overLimit.limitViolations.length).toBeGreaterThan(0);
+  });
+
+  it('evaluates AMRD-11/12 safe math expressions and rejects KNOWN-BAD-RED syntax/domain traps', () => {
+    const comp = evaluateMathExpression('F * cos(rad(deg))', { F: 20, deg: 60 });
+    expect(comp.ok).toBe(true);
+    expect(comp.value).toBeCloseTo(10, 10);
+
+    const rb = evaluateMathExpression('(w1 * (x1 - xA) + udl * L * (L / 2 - xA)) / (xB - xA)', {
+      w1: 40, x1: 2, udl: 20, L: 6, xA: 0.5, xB: 5.5,
+    });
+    expect(rb.ok).toBe(true);
+    expect(rb.value).toBeCloseTo((40 * 1.5 + 120 * 2.5) / 5.0, 10);
+
+    // Unary & negative exponent precedence: -2^2 = -4, 2^-2 = 0.25
+    expect(evaluateMathExpression('-2^2').value).toBeCloseTo(-4, 10);
+    expect(evaluateMathExpression('2^-2').value).toBeCloseTo(0.25, 10);
+
+    // KNOWN-BAD-RED: division by zero, unknown symbol, injection & prototype-chain escapes
+    expect(evaluateMathExpression('w1 / (xB - xA)', { w1: 40, xA: 2, xB: 2 }).ok).toBe(false);
+    expect(evaluateMathExpression('window_alert + 1', {}).ok).toBe(false);
+    expect(evaluateMathExpression('constructor(5) + 0', {}).ok).toBe(false);
+    expect(evaluateMathExpression('toString', {}).ok).toBe(false);
+    expect(evaluateMathExpression('', {}).ok).toBe(false);
+
+    // KNOWN-BAD-RED: Vector parity must reject sin/cos swaps & radian angle bugs even when |R| matches!
+    const validVec = evaluateVectorAlgorithmParity(
+      [{ magnitudeN: 10, angleDeg: 30 }],
+      {
+        fxExpr: 'F * cos(rad(deg))',
+        fyExpr: 'F * sin(rad(deg))',
+        resultantExpr: 'hypot(sumFx, sumFy)',
+        angleExpr: 'deg(atan2(sumFy, sumFx))',
+      },
+    );
+    expect(validVec.matched).toBe(true);
+    const swappedSinCos = evaluateVectorAlgorithmParity(
+      [{ magnitudeN: 10, angleDeg: 30 }],
+      {
+        fxExpr: 'F * sin(rad(deg))',
+        fyExpr: 'F * cos(rad(deg))',
+        resultantExpr: 'hypot(sumFx, sumFy)',
+        angleExpr: 'deg(atan2(sumFy, sumFx))',
+      },
+    );
+    expect(swappedSinCos.matched).toBe(false);
+    const radAngleBug = evaluateVectorAlgorithmParity(
+      [{ magnitudeN: 10, angleDeg: 30 }],
+      {
+        fxExpr: 'F * cos(rad(deg))',
+        fyExpr: 'F * sin(rad(deg))',
+        resultantExpr: 'hypot(sumFx, sumFy)',
+        angleExpr: 'atan2(sumFy, sumFx)',
+      },
+    );
+    expect(radAngleBug.matched).toBe(false);
+
+    const beamValid = evaluateBeamAlgorithmParity({
+      lengthM: 6, supportAXM: 0.5, supportBXM: 5.5, w1N: 50, x1M: 2, w2N: 70, x2M: 4, udlNpm: 15,
+      rbExpr: '(w1 * (x1 - xA) + w2 * (x2 - xA) + udl * L * (L / 2 - xA)) / (xB - xA)',
+      raExpr: 'w1 + w2 + udl * L - Rb',
+    });
+    expect(beamValid.matched).toBe(true);
   });
 });
