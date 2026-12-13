@@ -188,6 +188,7 @@ export function BenchViewport() {
       startY: number;
       startVal: number;
     } | null = null;
+    let planckKnobDrag: { startY: number; startVolts: number } | null = null;
 
     let wireDragStart: TerminalRef | null = null;
     let lastHoverLabel: string | null = null;
@@ -258,7 +259,8 @@ export function BenchViewport() {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
             }
-            return 'pointer';
+            const oAct = o2Hits[0].object.userData.optics2Action as Optics2PickAction | undefined;
+            return oAct?.kind === 'optics2-planck-voltage-drag' ? 'ns-resize' : 'pointer';
           }
         }
 
@@ -440,10 +442,44 @@ export function BenchViewport() {
                 curr.updateLaser({ wavelengthNm: order[(idx + 1) % order.length] });
                 return true;
               }
-              if (act.kind === 'optics2-planck-filter-cycle') {
-                const order = [405, 470, 525, 590, 635, 850];
-                const idx = order.indexOf(curr.planck.wavelengthNm);
-                curr.updatePlanck({ wavelengthNm: order[(idx + 1) % order.length] });
+              if (act.kind === 'optics2-planck-power-toggle') {
+                curr.updatePlanck({ powerOn: !curr.planck.powerOn });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-display-toggle') {
+                curr.updatePlanck({
+                  displayMode: curr.planck.displayMode === 'CURRENT' ? 'VOLTAGE' : 'CURRENT',
+                });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-multiplier-cycle') {
+                const ranges = [1, 0.1, 0.01, 0.001] as const;
+                const idx = ranges.indexOf(curr.planck.currentMultiplier);
+                curr.updatePlanck({ currentMultiplier: ranges[(idx + 1) % ranges.length] });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-intensity-cycle') {
+                const steps = [0, 25, 50, 75, 100];
+                const idx = steps.indexOf(curr.planck.lampIntensityPct);
+                curr.updatePlanck({ lampIntensityPct: steps[(idx + 1) % steps.length] });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-voltage-drag') {
+                planckKnobDrag = { startY: event.clientY, startVolts: curr.planck.retardingVoltsV };
+                return true;
+              }
+              if (act.kind === 'optics2-planck-polarity-toggle') {
+                curr.updatePlanck({
+                  voltageDirection: curr.planck.voltageDirection === 'reverse' ? 'forward' : 'reverse',
+                });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-filter-toggle') {
+                curr.updatePlanck({ filterInstalled: !curr.planck.filterInstalled });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-filter-set') {
+                curr.updatePlanck({ filterInstalled: true, wavelengthNm: act.wavelengthNm });
                 return true;
               }
             }
@@ -643,6 +679,12 @@ export function BenchViewport() {
       },
 
       onPointerDrag: (raycaster, _ndc, event) => {
+        if (planckKnobDrag) {
+          const dy = planckKnobDrag.startY - event.clientY;
+          const next = Number((Math.round(clamp(planckKnobDrag.startVolts + (dy / 160) * 2.5, 0, 2.5) / 0.01) * 0.01).toFixed(2));
+          labRef.current.updatePlanck({ retardingVoltsV: next });
+          return true;
+        }
         if (knobDrag) {
           const dy = knobDrag.startY - event.clientY;
           const { ch, param, startVal } = knobDrag;
@@ -688,6 +730,7 @@ export function BenchViewport() {
           }
         }
         knobDrag = null;
+        planckKnobDrag = null;
         wireDragStart = null;
       },
 

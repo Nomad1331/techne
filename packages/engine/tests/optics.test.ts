@@ -101,5 +101,26 @@ describe('Brick 13 Optics Physics Kernel (AP-01, AP-03, AP-04, AP-09, AP-10)', (
     const ir = solvePlanckPhotocell({ wavelengthNm: 850, retardingVoltsV: 0 });
     expect(ir.aboveThreshold).toBe(false);
     expect(ir.photocurrentUa).toBe(0);
+
+    // Physical LEAI-50 / PC-101 controls: inverse-square intensity scaling vs invariant V_s, multiplier overflow, forward polarity, & open drawtube
+    const nearBright = solvePlanckPhotocell({ wavelengthNm: 470, retardingVoltsV: 0, distanceCm: 20, currentMultiplier: 0.001 });
+    const farDim = solvePlanckPhotocell({ wavelengthNm: 470, retardingVoltsV: 0, distanceCm: 40, currentMultiplier: 1 });
+    expect(nearBright.displayOverflow).toBe(true);
+    expect(nearBright.displayString).toBe('1   ');
+    expect(nearBright.photocurrentUa / farDim.photocurrentUa).toBeCloseTo(4.0, 4);
+    expect(nearBright.thresholdStoppingV).toBeCloseTo(farDim.thresholdStoppingV, 6);
+
+    const forwardBias = solvePlanckPhotocell({ wavelengthNm: 470, retardingVoltsV: 1.5, voltageDirection: 'forward' });
+    expect(forwardBias.isNullPoint).toBe(false);
+    expect(forwardBias.photocurrentUa).toBeGreaterThan(0.5);
+
+    const openCap = solvePlanckPhotocell({ wavelengthNm: 850, filterInstalled: false, retardingVoltsV: 0 });
+    expect(openCap.aboveThreshold).toBe(true);
+    expect(openCap.photocurrentUa).toBeGreaterThan(0.5);
+
+    const powerOff = solvePlanckPhotocell({ wavelengthNm: 470, retardingVoltsV: 0, powerOn: false });
+    expect(powerOff.photocurrentUa).toBe(0);
+    expect(powerOff.displayString).toBe('');
+    expect(powerOff.isNullPoint).toBe(false);
   });
 });

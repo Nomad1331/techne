@@ -565,12 +565,35 @@ async function run() {
       throw new Error(`Expected PMMA ~0.467 & Silica ~0.216 NA, got "${pmmaNaText}" / "${silicaNaText}"`);
     }
 
-    // ── 15. AP-09 Planck Photocell Stopping Potential & Regression ─────────
+    // ── 15. AP-09 Planck's Constant Measuring Instrument (LEAI-50 Controls) ──
     await page.getByTestId('experiment-select').selectOption('AP-09');
     await page.waitForSelector('[data-testid="panel-optics-planck"]');
     await page.waitForTimeout(200);
 
-    // 850 nm IR must stay below work function and keep trial button disabled
+    // Check Current Multiplier overflow at 0.00V (470nm on x0.001 displays '1   (OVERFLOW)')
+    await page.getByTestId('planck-mult-0.001').click();
+    const ovfRead = await page.getByTestId('planck-7seg-readout').innerText();
+    if (!ovfRead.includes('OVERFLOW')) {
+      throw new Error(`Expected ×0.001 sensitivity overflow at 0.00V, got "${ovfRead}"`);
+    }
+
+    // Flipping Voltage Direction to (+) Forward must stay above zero and disable V_s capture (KNOWN-BAD-RED)
+    await page.getByTestId('planck-polarity-btn').click();
+    await page.getByTestId('planck-vstop-slider').fill('1.14');
+    const fwdBadge = await page.getByTestId('planck-null-badge').innerText();
+    const fwdDisabled = await page.getByTestId('planck-record-trial').isDisabled();
+    if (!fwdBadge.includes('FORWARD') || !fwdDisabled) {
+      throw new Error(`Expected Forward (+) polarity to block stopping capture, got "${fwdBadge}" disabled=${fwdDisabled}`);
+    }
+    await page.getByTestId('planck-polarity-btn').click();
+    await page.getByTestId('planck-vstop-slider').fill('0');
+
+    // Removing filter cap exposes broadband bulb; installing 850nm drops below threshold and disables capture
+    await page.getByTestId('planck-filter-remove').click();
+    const noCapBadge = await page.getByTestId('planck-null-badge').innerText();
+    if (!noCapBadge.includes('NO FILTER CAP')) {
+      throw new Error(`Expected open aperture NO FILTER CAP badge, got "${noCapBadge}"`);
+    }
     await page.getByTestId('planck-filter-850').click();
     await page.waitForTimeout(120);
     const irBadge = await page.getByTestId('planck-null-badge').innerText();
@@ -579,7 +602,7 @@ async function run() {
       throw new Error(`Expected 850nm below threshold & disabled capture, got "${irBadge}" disabled=${irDisabled}`);
     }
 
-    // Null 405nm (1.14V), 470nm (0.72V), 525nm (0.44V) and regress Planck's constant h
+    // Null 405nm (1.14V), 470nm (0.72V), 525nm (0.44V) on x0.001 multiplier, switch Display to VOLTAGE, & regress h
     for (const [nm, vs] of [
       [405, '1.14'],
       [470, '0.72'],
@@ -594,6 +617,12 @@ async function run() {
       }
       await page.getByTestId('planck-record-trial').click();
     }
+    await page.getByTestId('planck-display-btn').click();
+    const volt7Seg = await page.getByTestId('planck-7seg-readout').innerText();
+    if (!volt7Seg.includes('-0.44 V')) {
+      throw new Error(`Expected 7-segment VOLTAGE display to read -0.44 V, got "${volt7Seg}"`);
+    }
+    await page.getByTestId('planck-display-btn').click();
     const planckRegText = await page.getByTestId('planck-regression').innerText();
     const errMatch = planckRegText.match(/Error ([\d.]+)%/);
     const planckErr = errMatch ? Number(errMatch[1]) : 100;

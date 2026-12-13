@@ -940,13 +940,20 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         wavelengthNm: planck.wavelengthNm,
         retardingVoltsV: planck.retardingVoltsV,
         intensityMwCm2: planck.intensityMwCm2,
+        powerOn: planck.powerOn,
+        voltageDirection: planck.voltageDirection,
+        lampIntensityPct: planck.lampIntensityPct,
+        distanceCm: planck.distanceCm,
+        filterInstalled: planck.filterInstalled,
+        currentMultiplier: planck.currentMultiplier,
       });
+      if (!plk.isNullPoint) return;
       const freq1e14 = SPEED_OF_LIGHT_M_S / (planck.wavelengthNm * 1e-9) / 1e14;
       recordTrial({
         psuCh1V: Number(freq1e14.toFixed(2)),
         dmmValue: Number(planck.retardingVoltsV.toFixed(2)),
         dmmUnit: 'V',
-        wavelengthLabel: `${planck.wavelengthNm}nm (${plk.isNullPoint ? 'NULL' : `${plk.photocurrentUa.toFixed(2)}uA`})`,
+        wavelengthLabel: `${planck.wavelengthNm}nm (${plk.isNullPoint ? 'NULL' : `${plk.photocurrentUa.toFixed(3)}uA`})`,
       });
       return;
     }

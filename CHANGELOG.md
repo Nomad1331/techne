@@ -5,6 +5,18 @@
 
 ---
 
+## [0.15.1] - 2026-12-13 12:35 IST (AP-09 Hardware Upgrade — LEAI-50 / PC-101 Planck's Constant Measuring Instrument)
+- **Trigger & Root-Cause Log:** Talha identified that `AP-09` had collapsed into an abstract box + wavelength/voltage sliders rather than the real lab instrument; logged `[2026-12-13 · LOG-05]` in `I:\Career\IMPROVS.md` and replaced the rig with the **LEAI-50 / PC-101 Planck's Constant Measuring Instrument** matching [`https://www.youtube.com/watch?v=MJdZdlC6j8s`](https://www.youtube.com/watch?v=MJdZdlC6j8s) (`Plank's Constant`, Autonomous Academy, `412s`, verified via `verify_videos.mjs`).
+- **Physics & Preset Upgrade (`packages/engine/src/optics/interference.ts`, `packages/benches/src/types.ts`, `packages/benches/src/ap/practicals.ts`, `apps/web/src/data/experiments.ts`, `data/practicals_catalog.json`, `docs/LAB_VIDEOS.md`):**
+  - Extended `solvePlanckPhotocell` with inverse-square `(30/d)^2` lamp irradiance, `lampIntensityPct` scaling, open-aperture broadband `385 nm` emission when `filterInstalled === false`, `voltageDirection: 'forward'` saturation plateau (`isNullPoint: false`), `currentMultiplier` (`1 | 0.1 | 0.01 | 0.001`) `1.999` overrange detection (`displayOverflow`, `displayString = '1   '`), and `powerOn: false` meter zeroing; added regression tests in `packages/engine/tests/optics.test.ts`.
+- **3D Apparatus, 2D Mirror & Schematic Twin (`apps/web/src/benches/OpticsBench2.ts`, `apps/web/src/scene/BenchViewport.tsx`, `apps/web/src/instruments/PlanckPhotocellPanel.tsx`, `apps/web/src/schematic/SchematicSync.tsx`, `apps/web/src/store/labStore.tsx`):**
+  - Rebuilt the `planckGroup` 3D rig with sloped cream steel housing + silkscreen circuit faceplate, live 4-digit red 7-segment canvas (`CURRENT (uA)` / `VOLTAGE (V)` toggle), `CURRENT MULTIPLIER` rotary switch, `LIGHT INTENSITY` knob, draggable 3D `VOLTAGE ADJUSTOR` pot, `VOLTAGE DIRECTION` (`(-) Retarding` / `(+) Forward`) reversing switch, `POWER ON/OFF` rocker + amber pilot LED, `20–40 cm` millimeter scale, brass phototube drawtube with physically mountable/removable glass filter caps + 6-lens rack, and rear helical coiled-cord sliding lamp carriage.
+  - Resolved all 4 read-only Verifier geometry/silkscreen catches (chassis `-Math.PI / 2` front orientation + `faceHolder` `+Z` normal offset, dynamic helical coiled cable disposal/regeneration, widened `railBase`, and cleared faceplate schematic bounds).
+- **Verification (directly observed):**
+  - `npm test`: `9/9` engine test files (`42/42` tests) + `1/1` web test file (`4/4` tests) passed.
+  - `npm run typecheck`: exit `0`; `npm run build`: `10.80s`; `npm run build:offline`: `3,286.93 kB`; `npm run verify:docs`: `DOC PARITY OK`.
+  - `npm run verify:e2e`: `ok: true`, `planckErr: 0.03`, `consoleErrors: 0`, `pageErrors: 0`; visually inspected rendered screenshot `v7_ap09_planck.png`.
+
 ## [0.15.0] - 2026-12-13 12:24 IST (Brick 15 & Phase 4 Complete — AP-08 SEM & AP-11 TEM Electron Microscopy Simulator)
 ### Added / Changed
 - **Relativistic Electron Optics & SAED Physics (`packages/engine/src/sensors/electron_microscopy.ts`, `index.ts`, `tests/electron_microscopy.test.ts`):**

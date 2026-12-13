@@ -315,8 +315,15 @@ const DEFAULT_LASER: OpticsLaserConfig = {
 
 const DEFAULT_PLANCK: OpticsPlanckConfig = {
   wavelengthNm: 470,
-  retardingVoltsV: 0,
+  retardingVoltsV: 0.0,
   intensityMwCm2: 18,
+  powerOn: true,
+  displayMode: 'CURRENT',
+  currentMultiplier: 0.1,
+  lampIntensityPct: 75,
+  voltageDirection: 'reverse',
+  distanceCm: 30,
+  filterInstalled: true,
 };
 
 const DEFAULT_PT100: Pt100Config = {

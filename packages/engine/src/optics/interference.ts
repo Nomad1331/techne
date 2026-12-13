@@ -294,6 +294,12 @@ export interface PhotocellInput {
   workFunctionEv?: number;
   retardingVoltsV: number;
   intensityMwCm2?: number;
+  powerOn?: boolean;
+  voltageDirection?: 'reverse' | 'forward';
+  lampIntensityPct?: number;
+  distanceCm?: number;
+  filterInstalled?: boolean;
+  currentMultiplier?: 1 | 0.1 | 0.01 | 0.001;
 }
 
 export interface PhotocellResult {
@@ -303,23 +309,58 @@ export interface PhotocellResult {
   photocurrentUa: number;
   aboveThreshold: boolean;
   isNullPoint: boolean;
+  displayMultiplier: number;
+  displayScaledValue: number;
+  displayOverflow: boolean;
+  displayString: string;
+  irradianceFactor: number;
 }
 
 export function solvePlanckPhotocell(input: PhotocellInput): PhotocellResult {
   const phiEv = input.workFunctionEv ?? 1.92;
-  const lambdaM = Math.max(100, input.wavelengthNm) * 1e-9;
+  const filterInstalled = input.filterInstalled ?? true;
+  // Open unfiltered broadband halogen/mercury bulb emits UV-violet down to ~385 nm
+  const effLambdaNm = filterInstalled ? input.wavelengthNm : 385;
+  const lambdaM = Math.max(100, effLambdaNm) * 1e-9;
   const freqHz = SPEED_OF_LIGHT_M_S / lambdaM;
   const photonEnergyEv = (PLANCK_TRUE_J_S * freqHz) / ELEMENTARY_CHARGE_C;
   const thresholdStoppingV = Math.max(0, photonEnergyEv - phiEv);
   const aboveThreshold = photonEnergyEv > phiEv;
-  const intensity = input.intensityMwCm2 ?? 15;
+
+  const powerOn = input.powerOn ?? true;
+  const lampPct = input.lampIntensityPct ?? 100;
+  const distCm = Math.max(10, input.distanceCm ?? 30);
+  const baseIntensity = input.intensityMwCm2 ?? 18;
+  // Physical inverse-square irradiance scaling normalized around 30 cm baseline
+  const irradianceFactor = powerOn ? (lampPct / 100) * ((30 / distCm) * (30 / distCm)) : 0;
+  const satCurrentUa = baseIntensity * 0.065 * irradianceFactor; // ~1.17 uA max -> tests all 4 multiplier ranges!
+
+  const dir = input.voltageDirection ?? 'reverse';
+  const vMag = Math.max(0, input.retardingVoltsV);
 
   let photocurrentUa = 0;
-  if (aboveThreshold && input.retardingVoltsV < thresholdStoppingV) {
-    const frac = 1 - Math.max(0, input.retardingVoltsV) / thresholdStoppingV;
-    photocurrentUa = intensity * 1.4 * Math.pow(frac, 1.35);
+  if (powerOn && lampPct > 0 && aboveThreshold) {
+    if (dir === 'forward') {
+      // Accelerating polarity drives electrons toward saturation plateau (never drops to zero)
+      photocurrentUa = satCurrentUa * (1 + 0.18 * Math.tanh(vMag / 0.7));
+    } else if (vMag < thresholdStoppingV) {
+      const frac = 1 - vMag / thresholdStoppingV;
+      photocurrentUa = satCurrentUa * Math.pow(frac, 1.35);
+    }
   }
-  const isNullPoint = aboveThreshold && Math.abs(input.retardingVoltsV - thresholdStoppingV) <= 0.015;
+
+  const mult = input.currentMultiplier ?? 1;
+  const scaled = photocurrentUa / mult;
+  const overflow = powerOn && scaled > 1.999;
+  const displayString = !powerOn ? '' : overflow ? '1   ' : scaled.toFixed(3);
+
+  const isNullPoint =
+    powerOn &&
+    lampPct > 0 &&
+    filterInstalled &&
+    dir === 'reverse' &&
+    aboveThreshold &&
+    Math.abs(vMag - thresholdStoppingV) <= 0.015;
 
   return {
     frequencyHz: freqHz,
@@ -328,6 +369,11 @@ export function solvePlanckPhotocell(input: PhotocellInput): PhotocellResult {
     photocurrentUa,
     aboveThreshold,
     isNullPoint,
+    displayMultiplier: mult,
+    displayScaledValue: scaled,
+    displayOverflow: overflow,
+    displayString,
+    irradianceFactor,
   };
 }
 

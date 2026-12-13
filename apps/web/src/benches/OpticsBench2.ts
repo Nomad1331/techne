@@ -10,7 +10,14 @@ import type { OpticsLaserConfig, OpticsMicroscopeConfig, OpticsPlanckConfig } fr
 export type Optics2PickAction =
   | { kind: 'optics2-medium-cycle' }
   | { kind: 'optics2-laser-cycle' }
-  | { kind: 'optics2-planck-filter-cycle' };
+  | { kind: 'optics2-planck-power-toggle' }
+  | { kind: 'optics2-planck-display-toggle' }
+  | { kind: 'optics2-planck-multiplier-cycle' }
+  | { kind: 'optics2-planck-intensity-cycle' }
+  | { kind: 'optics2-planck-voltage-drag' }
+  | { kind: 'optics2-planck-polarity-toggle' }
+  | { kind: 'optics2-planck-filter-toggle' }
+  | { kind: 'optics2-planck-filter-set'; wavelengthNm: number };
 
 function wavelengthToColor(nm: number): number {
   if (nm < 440) return 0x8b5cf6;
@@ -26,32 +33,6 @@ function tagPick(obj: THREE.Object3D, action: Optics2PickAction, label: string) 
     child.userData.optics2Action = action;
     child.userData.hoverLabel = label;
   });
-}
-
-function drawCanvasCard(
-  canvas: HTMLCanvasElement,
-  title: string,
-  big: string,
-  sub: string,
-  accent: string,
-) {
-  const ctx = canvas.getContext('2d')!;
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.fillStyle = '#071016';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(3, 3, w - 6, h - 6);
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '700 17px "IBM Plex Mono", monospace';
-  ctx.fillText(title, 12, 28, w - 24);
-  ctx.fillStyle = accent;
-  ctx.font = '700 26px "IBM Plex Mono", monospace';
-  ctx.fillText(big, 12, 70, w - 24);
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 17px "IBM Plex Mono", monospace';
-  ctx.fillText(sub, 12, 108, w - 24);
 }
 
 /**
@@ -90,13 +71,26 @@ export class OpticsLabBench3D {
   private readonly screenCanvas: HTMLCanvasElement;
   private readonly screenTex: THREE.CanvasTexture;
 
-  // Planck bench objects
+  // Planck measuring instrument objects (LEAI-50 / PC-101 silhouette)
+  private readonly planckBeamMesh: THREE.Mesh;
   private readonly planckRayMat: THREE.MeshBasicMaterial;
+  private readonly planckLampCarriage = new THREE.Group();
+  private readonly planckCoilCable: THREE.Mesh;
+  private lastPlanckLampX = Number.NaN;
+  private readonly planckLampGlowMat: THREE.MeshStandardMaterial;
+  private readonly planckMountedFilter = new THREE.Group();
   private readonly planckFilterDiscMat: THREE.MeshStandardMaterial;
-  private readonly planckStopKnob: THREE.Object3D;
+  private readonly planckDisplaySwitch = new THREE.Group();
+  private readonly planckMultKnob = new THREE.Group();
+  private readonly planckIntensityKnob = new THREE.Group();
+  private readonly planckStopKnob = new THREE.Group();
+  private readonly planckPolaritySwitch = new THREE.Group();
+  private readonly planckPowerMat: THREE.MeshStandardMaterial;
   private readonly planckNullLedMat: THREE.MeshStandardMaterial;
   private readonly planckCanvas: HTMLCanvasElement;
   private readonly planckTex: THREE.CanvasTexture;
+  private readonly planckFaceTex: THREE.CanvasTexture;
+  private readonly planckTrackTex: THREE.CanvasTexture;
 
   private lastKey = '';
 
@@ -376,94 +370,351 @@ export class OpticsLabBench3D {
     this.laserGroup.add(this.screenGroup);
 
     // ═══════════════════════════════════════════════════════════════════════
-    // 3. AP-09 PLANCK'S CONSTANT VACUUM PHOTOCELL & STOPPING METER BENCH
+    // 3. AP-09 PLANCK'S CONSTANT MEASURING INSTRUMENT (LEAI-50 / PC-101 RIG)
     // ═══════════════════════════════════════════════════════════════════════
-    const pSource = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 1.5, 1.3),
-      new THREE.MeshStandardMaterial({ color: 0x1e2531, roughness: 0.45 }),
-    );
-    pSource.position.set(-3.4, 0.8, -0.15);
-    pSource.castShadow = true;
-    this.planckGroup.add(pSource);
+    const creamSteel = new THREE.MeshStandardMaterial({ color: 0xd9d6c6, roughness: 0.38, metalness: 0.14 });
+    const creamTopMat = new THREE.MeshStandardMaterial({ color: 0xcfcfbf, roughness: 0.44, metalness: 0.12 });
+    const chromeMetal = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.82, roughness: 0.24 });
+    const brassBarrelMat = new THREE.MeshStandardMaterial({ color: 0xb47b2b, metalness: 0.78, roughness: 0.26 });
+    const rubberFootMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.8 });
 
+    // Sloped trapezoidal steel console body (Extrude along X width = 6.4)
+    const slopeShape = new THREE.Shape();
+    slopeShape.moveTo(-1.05, 0.08);
+    slopeShape.lineTo(1.05, 0.08);
+    slopeShape.lineTo(0.76, 1.02);
+    slopeShape.lineTo(-1.05, 1.02);
+    slopeShape.closePath();
+    const chassisGeo = new THREE.ExtrudeGeometry(slopeShape, { depth: 6.4, bevelEnabled: false });
+    // rotateY(-PI/2) places Shape +X slope edge cleanly on front (+Z) facing camera
+    chassisGeo.rotateY(-Math.PI / 2);
+    chassisGeo.translate(3.2, 0, 0);
+    const chassisMesh = new THREE.Mesh(chassisGeo, creamSteel);
+    chassisMesh.castShadow = true;
+    chassisMesh.receiveShadow = true;
+    this.planckGroup.add(chassisMesh);
+
+    for (const fx of [-2.85, 2.85]) {
+      for (const fz of [-0.85, 0.85]) {
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.09, 14), rubberFootMat);
+        foot.position.set(fx, 0.045, fz);
+        this.planckGroup.add(foot);
+      }
+    }
+
+    // Silkscreened Sloped Front Faceplate (matches angle atan2(0.29, 0.94) ~ 17.15 deg from vertical)
+    const faceCanvas = document.createElement('canvas');
+    faceCanvas.width = 1024;
+    faceCanvas.height = 220;
+    const fCtx = faceCanvas.getContext('2d')!;
+    fCtx.fillStyle = '#dcd9c8';
+    fCtx.fillRect(0, 0, 1024, 220);
+    fCtx.strokeStyle = '#1e293b';
+    fCtx.lineWidth = 2;
+    fCtx.strokeRect(10, 10, 1004, 200);
+    fCtx.fillStyle = '#111827';
+    fCtx.font = '700 18px "IBM Plex Sans", sans-serif';
+    fCtx.fillText("PLANCK'S CONSTANT MEASURING INSTRUMENT", 408, 32);
+    fCtx.font = '600 11px "IBM Plex Mono", monospace';
+    fCtx.fillText('DISPLAY MODE', 94, 202);
+    fCtx.textAlign = 'right';
+    fCtx.fillText('CURRENT(uA)', 114, 174);
+    fCtx.textAlign = 'left';
+    fCtx.fillText('VOLTAGE(V)', 154, 174);
+    fCtx.fillText('CURRENT', 265, 184);
+    fCtx.fillText('MULTIPLIER', 256, 198);
+    fCtx.fillText('x0.001', 238, 106);
+    fCtx.fillText('x0.01', 268, 72);
+    fCtx.fillText('x0.1', 302, 72);
+    fCtx.fillText('x1', 324, 106);
+    fCtx.fillText('LIGHT', 376, 184);
+    fCtx.fillText('INTENSITY', 362, 198);
+    fCtx.fillText('OFF', 350, 142);
+    fCtx.fillText('VOLTAGE ADJUSTOR', 632, 194);
+    fCtx.fillText('VOLTAGE DIRECTION', 762, 194);
+    fCtx.fillText('(-)', 768, 134);
+    fCtx.fillText('(+)', 832, 134);
+    fCtx.fillText('INDICATOR', 882, 114);
+    fCtx.fillText('POWER', 896, 194);
+
+    // Silkscreened internal circuit schematic cleanly bounded inside [428..636] (clear of Voltage Adjustor at px=684)
+    fCtx.strokeStyle = '#1f2937';
+    fCtx.lineWidth = 2;
+    fCtx.strokeRect(428, 48, 208, 128);
+    fCtx.strokeRect(748, 48, 114, 128);
+    // Schematic symbols (photocell + opamp triangle + meter circles + wiper)
+    fCtx.beginPath();
+    fCtx.arc(462, 98, 14, 0, Math.PI * 2);
+    fCtx.moveTo(476, 98);
+    fCtx.lineTo(510, 98);
+    fCtx.moveTo(510, 78);
+    fCtx.lineTo(510, 118);
+    fCtx.lineTo(542, 98);
+    fCtx.closePath();
+    fCtx.moveTo(542, 98);
+    fCtx.lineTo(576, 98);
+    fCtx.lineTo(576, 148);
+    fCtx.lineTo(462, 148);
+    fCtx.lineTo(462, 112);
+    fCtx.moveTo(616, 72);
+    fCtx.lineTo(616, 150);
+    fCtx.stroke();
+    fCtx.beginPath();
+    fCtx.arc(526, 148, 10, 0, Math.PI * 2);
+    fCtx.arc(598, 122, 10, 0, Math.PI * 2);
+    fCtx.stroke();
+    fCtx.font = '700 10px "IBM Plex Mono", monospace';
+    fCtx.fillText('K', 518, 102);
+    fCtx.fillText('uA', 520, 151);
+    fCtx.fillText('V', 595, 126);
+
+    this.planckFaceTex = new THREE.CanvasTexture(faceCanvas);
+    this.planckFaceTex.colorSpace = THREE.SRGBColorSpace;
+    const faceTilt = Math.atan2(0.29, 0.94); // exact front slope normal tilt
+    const faceHolder = new THREE.Group();
+    // Offset slightly proud (+0.005 along normal) so faceplate never z-fights against extruded chassis slope
+    faceHolder.position.set(0, 0.552, 0.91);
+    faceHolder.rotation.x = -faceTilt;
+
+    const faceplatePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.32, 0.96),
+      new THREE.MeshBasicMaterial({ map: this.planckFaceTex }),
+    );
+    faceHolder.add(faceplatePlane);
+
+    // Inset Black Bezel Red 7-Segment LED Display (left side of sloped faceplate)
+    const ledBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.44, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x0f1117, roughness: 0.35 }),
+    );
+    ledBezel.position.set(-2.34, 0.06, 0.02);
+    faceHolder.add(ledBezel);
+
+    this.planckCanvas = document.createElement('canvas');
+    this.planckCanvas.width = 220;
+    this.planckCanvas.height = 88;
+    this.planckTex = new THREE.CanvasTexture(this.planckCanvas);
+    this.planckTex.colorSpace = THREE.SRGBColorSpace;
+    const ledFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.06, 0.34),
+      new THREE.MeshBasicMaterial({ map: this.planckTex }),
+    );
+    ledFace.position.set(-2.34, 0.06, 0.055);
+    faceHolder.add(ledFace);
+
+    // Helper for silver rotary knobs & toggle switches mounted orthogonally on sloped faceplate
+    const makePanelKnob = (radius: number, action: Optics2PickAction, label: string) => {
+      const grp = new THREE.Group();
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 1.08, 0.14, 22), chromeMetal);
+      cap.rotation.x = Math.PI / 2;
+      cap.position.z = 0.07;
+      const notch = new THREE.Mesh(
+        new THREE.BoxGeometry(0.026, radius * 0.85, 0.03),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a }),
+      );
+      notch.position.set(0, radius * 0.42, 0.145);
+      grp.add(cap, notch);
+      tagPick(grp, action, label);
+      this.interactiveObjects.push(grp);
+      return grp;
+    };
+
+    const makeBatSwitch = (action: Optics2PickAction, label: string) => {
+      const grp = new THREE.Group();
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12), chromeMetal);
+      nut.rotation.x = Math.PI / 2;
+      nut.position.z = 0.02;
+      const lever = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.16, 10), chromeMetal);
+      lever.rotation.x = Math.PI / 2;
+      lever.position.z = 0.09;
+      grp.add(nut, lever);
+      tagPick(grp, action, label);
+      this.interactiveObjects.push(grp);
+      return grp;
+    };
+
+    this.planckDisplaySwitch.add(makeBatSwitch({ kind: 'optics2-planck-display-toggle' }, 'Display Switch: Toggle CURRENT (uA) <-> VOLTAGE (V)'));
+    this.planckDisplaySwitch.position.set(-2.34, -0.26, 0.02);
+    faceHolder.add(this.planckDisplaySwitch);
+
+    this.planckMultKnob.add(makePanelKnob(0.125, { kind: 'optics2-planck-multiplier-cycle' }, 'Current Multiplier: Step x1 -> x0.1 -> x0.01 -> x0.001'));
+    this.planckMultKnob.position.set(-1.34, -0.05, 0.02);
+    faceHolder.add(this.planckMultKnob);
+
+    this.planckIntensityKnob.add(makePanelKnob(0.11, { kind: 'optics2-planck-intensity-cycle' }, 'Light Intensity Knob: Click to cycle intensity'));
+    this.planckIntensityKnob.position.set(-0.74, -0.05, 0.02);
+    faceHolder.add(this.planckIntensityKnob);
+
+    this.planckStopKnob.add(makePanelKnob(0.135, { kind: 'optics2-planck-voltage-drag' }, 'Voltage Adjustor: Drag vertically to turn bias voltage'));
+    this.planckStopKnob.position.set(1.06, -0.04, 0.02);
+    faceHolder.add(this.planckStopKnob);
+
+    this.planckPolaritySwitch.add(makeBatSwitch({ kind: 'optics2-planck-polarity-toggle' }, 'Voltage Direction: Toggle (-) Retarding / (+) Forward'));
+    this.planckPolaritySwitch.position.set(1.88, -0.04, 0.02);
+    faceHolder.add(this.planckPolaritySwitch);
+
+    this.planckNullLedMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xfacc15,
+      emissiveIntensity: 1.0,
+    });
+    const pilotLed = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), this.planckNullLedMat);
+    pilotLed.position.set(2.58, 0.14, 0.03);
+    faceHolder.add(pilotLed);
+
+    this.planckPowerMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      emissive: 0xdc2626,
+      emissiveIntensity: 1.2,
+    });
+    const pwrRocker = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.07), this.planckPowerMat);
+    pwrRocker.position.set(2.58, -0.18, 0.03);
+    tagPick(pwrRocker, { kind: 'optics2-planck-power-toggle' }, 'Mains Power Switch: ON / OFF');
+    this.interactiveObjects.push(pwrRocker);
+    faceHolder.add(pwrRocker);
+
+    this.planckGroup.add(faceHolder);
+
+    // Top Deck Millimeter Track Rail (x in [-1.45..+2.95], Z in [-0.60..+0.32] fully supporting pedestal & ruler)
+    const trackCanvas = document.createElement('canvas');
+    trackCanvas.width = 512;
+    trackCanvas.height = 48;
+    const tCtx = trackCanvas.getContext('2d')!;
+    tCtx.fillStyle = '#e5e7eb';
+    tCtx.fillRect(0, 0, 512, 48);
+    tCtx.strokeStyle = '#334155';
+    tCtx.fillStyle = '#0f172a';
+    tCtx.font = '700 14px "IBM Plex Mono", monospace';
+    // Track width 4.35 spans X in [-1.425, +2.925]; map cm = 15..45 cleanly so carriage 20..40 cm tracks ticks!
+    for (let cm = 15; cm <= 45; cm++) {
+      const px = ((cm - 15) / 30) * 512;
+      tCtx.beginPath();
+      tCtx.moveTo(px, 0);
+      tCtx.lineTo(px, cm % 5 === 0 ? 22 : 12);
+      tCtx.stroke();
+      if (cm % 5 === 0 && cm > 15 && cm < 45) tCtx.fillText(`${cm}`, px - 8, 39);
+    }
+    this.planckTrackTex = new THREE.CanvasTexture(trackCanvas);
+    this.planckTrackTex.colorSpace = THREE.SRGBColorSpace;
+    const railBase = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.08, 0.92), creamTopMat);
+    railBase.position.set(0.75, 1.06, -0.15);
+    const rulerPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.35, 0.18),
+      new THREE.MeshBasicMaterial({ map: this.planckTrackTex }),
+    );
+    rulerPlane.rotation.x = -Math.PI / 2;
+    rulerPlane.position.set(0.75, 1.104, 0.21);
+    const cordDeckSocket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.09, 0.06, 12),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a }),
+    );
+    cordDeckSocket.position.set(2.92, 1.05, -0.15);
+    this.planckGroup.add(railBase, rulerPlane, cordDeckSocket);
+
+    // Left Photocell Box Housing + Brass Cylindrical Collimator Drawtube
+    const photoHousing = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.18, 1.05), creamSteel);
+    photoHousing.position.set(-2.22, 1.61, -0.15);
+    photoHousing.castShadow = true;
+    const brassDrawtube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.28, 0.56, 24, 1, true),
+      brassBarrelMat,
+    );
+    brassDrawtube.material.side = THREE.DoubleSide;
+    brassDrawtube.rotation.z = Math.PI / 2;
+    brassDrawtube.position.set(-1.46, 1.84, -0.15);
+    const cavityDark = new THREE.Mesh(
+      new THREE.CircleGeometry(0.26, 20),
+      new THREE.MeshBasicMaterial({ color: 0x05080d }),
+    );
+    cavityDark.rotation.y = Math.PI / 2;
+    cavityDark.position.set(-1.62, 1.84, -0.15);
+    this.planckGroup.add(photoHousing, brassDrawtube, cavityDark);
+
+    // Swappable Color Filter Lens Cap snapped onto Drawtube Mouth (-1.18)
     this.planckFilterDiscMat = new THREE.MeshStandardMaterial({
       color: 0x3b82f6,
       emissive: 0x3b82f6,
-      emissiveIntensity: 0.9,
-      roughness: 0.18,
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.85,
+      roughness: 0.12,
     });
-    const filterWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.14, 24), this.planckFilterDiscMat);
-    filterWheel.rotation.z = Math.PI / 2;
-    filterWheel.position.set(-2.35, 1.0, -0.15);
-    tagPick(filterWheel, { kind: 'optics2-planck-filter-cycle' }, 'Filter Wheel: Click to swap wavelength filter');
-    this.interactiveObjects.push(filterWheel);
-    this.planckGroup.add(filterWheel);
-
-    this.planckRayMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.45 });
-    const pRay = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.85, 16), this.planckRayMat);
-    pRay.rotation.z = Math.PI / 2;
-    pRay.position.set(-1.35, 1.0, -0.15);
-    this.planckGroup.add(pRay);
-
-    // Vacuum Photocell Glass Dome
-    const domeBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.75, 0.85, 0.45, 24),
-      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }),
+    const capRim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.31, 0.31, 0.14, 24, 1, true),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, side: THREE.DoubleSide }),
     );
-    domeBase.position.set(0.0, 0.25, -0.15);
-    this.planckGroup.add(domeBase);
+    capRim.rotation.z = Math.PI / 2;
+    const capGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.06, 24), this.planckFilterDiscMat);
+    capGlass.rotation.z = Math.PI / 2;
+    capGlass.position.x = 0.04;
+    this.planckMountedFilter.add(capRim, capGlass);
+    this.planckMountedFilter.position.set(-1.16, 1.84, -0.15);
+    tagPick(this.planckMountedFilter, { kind: 'optics2-planck-filter-toggle' }, 'Mounted Filter Cap: Click to remove cap from brass drawtube');
+    this.interactiveObjects.push(this.planckMountedFilter);
+    this.planckGroup.add(this.planckMountedFilter);
 
-    const glassDome = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.55, 0.55, 1.25, 24),
-      new THREE.MeshPhysicalMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.34, roughness: 0.08 }),
+    // Side Bench Spare Filter Tray Rack (6 color caps waiting cleanly on tray)
+    const trayDeck = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.56), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+    trayDeck.position.set(-1.4, 0.05, 1.68);
+    this.planckGroup.add(trayDeck);
+    for (const [idx, wl] of [405, 470, 525, 590, 635, 850].entries()) {
+      const hex = wavelengthToColor(wl);
+      const stand = new THREE.Group();
+      const rim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.06, 16),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6 }),
+      );
+      rim.rotation.x = Math.PI / 2;
+      const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.07, 16),
+        new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.55 }),
+      );
+      glass.rotation.x = Math.PI / 2;
+      stand.add(rim, glass);
+      stand.position.set(-2.4 + idx * 0.4, 0.22, 1.68);
+      tagPick(stand, { kind: 'optics2-planck-filter-set', wavelengthNm: wl }, `Install ${wl} nm Filter Cap onto Drawtube`);
+      this.interactiveObjects.push(stand);
+      this.planckGroup.add(stand);
+    }
+
+    // Sliding Lamp Housing + Pedestal + Rear Dome + Helical Coiled Cable (anchored strictly behind lamp dome!)
+    const pedBase = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.28, 20), creamSteel);
+    pedBase.position.y = 0.14;
+    const pedArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 0.22), creamSteel);
+    pedArm.position.y = 0.45;
+    const lampHead = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.54, 0.56), creamSteel);
+    lampHead.position.y = 0.74;
+    const rearDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      chromeMetal,
     );
-    glassDome.position.set(0.0, 1.05, -0.15);
-    this.planckGroup.add(glassDome);
+    rearDome.rotation.z = -Math.PI / 2;
+    rearDome.position.set(0.32, 0.74, 0);
+    this.planckLampGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfde68a,
+      emissiveIntensity: 1.4,
+    });
+    const frontLens = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 18), this.planckLampGlowMat);
+    frontLens.rotation.z = Math.PI / 2;
+    frontLens.position.set(-0.33, 0.74, 0);
+    this.planckLampCarriage.add(pedBase, pedArm, lampHead, rearDome, frontLens);
+    this.planckLampCarriage.position.set(0.75, 1.1, -0.15);
+    this.planckGroup.add(this.planckLampCarriage);
 
-    const cathodePlate = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.38, 0.72, 16, 1, true, -Math.PI * 0.45, Math.PI * 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, side: THREE.DoubleSide }),
+    // Helical coiled black power cord from back of lamp housing to deck port (built dynamically per lampX)
+    this.planckCoilCable = new THREE.Mesh(
+      new THREE.BufferGeometry(),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 }),
     );
-    cathodePlate.position.set(0.0, 1.0, -0.15);
-    this.planckGroup.add(cathodePlate);
+    this.planckGroup.add(this.planckCoilCable);
 
-    // Stopping-Potential Control Console + Null Microammeter
-    const pMeter = new THREE.Mesh(
-      new THREE.BoxGeometry(2.75, 1.65, 1.65),
-      new THREE.MeshStandardMaterial({ color: 0x1e2531, roughness: 0.44, metalness: 0.22 }),
-    );
-    pMeter.position.set(3.25, 0.85, -0.15);
-    pMeter.castShadow = true;
-    this.planckGroup.add(pMeter);
-
-    this.planckCanvas = document.createElement('canvas');
-    this.planckCanvas.width = 340;
-    this.planckCanvas.height = 140;
-    this.planckTex = new THREE.CanvasTexture(this.planckCanvas);
-    this.planckTex.colorSpace = THREE.SRGBColorSpace;
-    const pScr = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.9, 0.76),
-      new THREE.MeshBasicMaterial({ map: this.planckTex }),
-    );
-    pScr.position.set(2.95, 1.12, 0.685);
-    this.planckGroup.add(pScr);
-
-    const kKnob = new THREE.Group();
-    const kb = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.14, 18), new THREE.MeshStandardMaterial({ color: 0x475569 }));
-    kb.rotation.x = Math.PI / 2;
-    kb.position.z = 0.07;
-    kKnob.add(kb);
-    const km = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.15, 0.03), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
-    km.position.set(0, 0.07, 0.15);
-    kKnob.add(km);
-    kKnob.position.set(4.18, 1.06, 0.685);
-    this.planckStopKnob = kKnob;
-    this.planckGroup.add(kKnob);
-
-    this.planckNullLedMat = new THREE.MeshStandardMaterial({ color: 0x22e56b, emissive: 0x22e56b, emissiveIntensity: 0.08 });
-    const nullLed = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), this.planckNullLedMat);
-    nullLed.position.set(4.18, 0.56, 0.7);
-    this.planckGroup.add(nullLed);
+    // Dynamic Collimated Optical Beam between Sliding Lamp and Photocell Mouth
+    this.planckRayMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.36 });
+    this.planckBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.0, 16), this.planckRayMat);
+    this.planckBeamMesh.rotation.z = Math.PI / 2;
+    this.planckBeamMesh.position.set(0.0, 1.84, -0.15);
+    this.planckGroup.add(this.planckBeamMesh);
   }
 
   setBenchMode(benchType: string) {
@@ -606,30 +857,113 @@ export class OpticsLabBench3D {
 
   syncPlanck(cfg: OpticsPlanckConfig) {
     if (!this.planckGroup.visible) return;
-    const hex = wavelengthToColor(cfg.wavelengthNm);
-    this.planckFilterDiscMat.color.setHex(hex);
-    this.planckFilterDiscMat.emissive.setHex(hex);
-    this.planckRayMat.color.setHex(hex);
+    const filterHex = wavelengthToColor(cfg.wavelengthNm);
+    this.planckMountedFilter.visible = cfg.filterInstalled;
+    this.planckFilterDiscMat.color.setHex(filterHex);
+    this.planckFilterDiscMat.emissive.setHex(filterHex);
+
+    const lampOn = cfg.powerOn && cfg.lampIntensityPct > 0;
+    this.planckPowerMat.emissiveIntensity = cfg.powerOn ? 1.5 : 0.05;
+    this.planckNullLedMat.emissiveIntensity = cfg.powerOn ? 1.4 : 0.05;
+    this.planckLampGlowMat.emissiveIntensity = lampOn ? 0.4 + (cfg.lampIntensityPct / 100) * 1.4 : 0.03;
+
+    // Position sliding lamp carriage strictly aligned to ruler scale (20..40 cm -> x in [-0.70..+2.20])
+    const distClamped = Math.max(20, Math.min(40, cfg.distanceCm));
+    const lampX = -1.425 + ((distClamped - 15) / 30) * 4.35;
+    this.planckLampCarriage.position.x = lampX;
+
+    if (Math.abs(lampX - this.lastPlanckLampX) > 1e-4) {
+      this.lastPlanckLampX = lampX;
+      const startX = lampX + 0.56; // strictly behind lamp rear dome
+      const endX = 2.92; // fixed cord socket on top-right deck
+      const coilPts: THREE.Vector3[] = [];
+      const coilTurns = 11;
+      for (let i = 0; i <= 72; i++) {
+        const t = i / 72;
+        const theta = t * coilTurns * Math.PI * 2;
+        const sx = startX + t * (endX - startX);
+        const sy = 1.8 - t * 0.74 - Math.sin(t * Math.PI) * 0.22 + Math.cos(theta) * 0.04;
+        const sz = -0.15 + Math.sin(theta) * 0.04;
+        coilPts.push(new THREE.Vector3(sx, sy, sz));
+      }
+      this.planckCoilCable.geometry.dispose();
+      this.planckCoilCable.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coilPts), 72, 0.026, 8, false);
+    }
+
+    const mouthX = cfg.filterInstalled ? -1.16 : -1.44;
+    const beamStart = lampX - 0.34;
+    const beamLen = Math.max(0.2, beamStart - mouthX);
+    this.planckBeamMesh.visible = lampOn;
+    this.planckBeamMesh.scale.y = beamLen;
+    this.planckBeamMesh.position.x = mouthX + beamLen * 0.5;
+    this.planckRayMat.color.setHex(cfg.filterInstalled ? filterHex : 0xfef3c7);
+    this.planckRayMat.opacity = 0.14 + (cfg.lampIntensityPct / 100) * 0.36;
+
+    // Physical switch toggles & rotary knob angles on sloped faceplate
+    this.planckDisplaySwitch.rotation.y = cfg.displayMode === 'CURRENT' ? -0.45 : 0.45;
+    this.planckPolaritySwitch.rotation.y = cfg.voltageDirection === 'reverse' ? -0.45 : 0.45;
+
+    const multSteps = [0.001, 0.01, 0.1, 1];
+    const multIdx = Math.max(0, multSteps.indexOf(cfg.currentMultiplier));
+    this.planckMultKnob.rotation.z = -((-58 + multIdx * 38) * Math.PI) / 180;
+    this.planckIntensityKnob.rotation.z = -((-135 + (cfg.lampIntensityPct / 100) * 270) * Math.PI) / 180;
+    const vNorm = Math.max(0, Math.min(1, cfg.retardingVoltsV / 2.5));
+    this.planckStopKnob.rotation.z = -((-135 + vNorm * 270) * Math.PI) / 180;
 
     const p = solvePlanckPhotocell({
       wavelengthNm: cfg.wavelengthNm,
       retardingVoltsV: cfg.retardingVoltsV,
       intensityMwCm2: cfg.intensityMwCm2,
+      powerOn: cfg.powerOn,
+      voltageDirection: cfg.voltageDirection,
+      lampIntensityPct: cfg.lampIntensityPct,
+      distanceCm: cfg.distanceCm,
+      filterInstalled: cfg.filterInstalled,
+      currentMultiplier: cfg.currentMultiplier,
     });
-    const norm = Math.max(0, Math.min(1, cfg.retardingVoltsV / 2.0));
-    this.planckStopKnob.rotation.z = -((-135 + norm * 270) * Math.PI) / 180;
-    this.planckNullLedMat.emissiveIntensity = p.isNullPoint ? 2.4 : 0.08;
 
-    const key = `plk|${cfg.wavelengthNm}|${cfg.retardingVoltsV.toFixed(2)}|${cfg.intensityMwCm2}`;
+    const key = [
+      cfg.powerOn,
+      cfg.displayMode,
+      cfg.currentMultiplier,
+      cfg.lampIntensityPct,
+      cfg.voltageDirection,
+      cfg.distanceCm,
+      cfg.filterInstalled,
+      cfg.wavelengthNm,
+      cfg.retardingVoltsV.toFixed(2),
+    ].join('|');
+
     if (key !== this.lastKey) {
       this.lastKey = key;
-      drawCanvasCard(
-        this.planckCanvas,
-        p.isNullPoint ? 'PHOTOCELL · NULL POINT!' : `PHOTOCELL (${cfg.wavelengthNm} nm)`,
-        `${p.photocurrentUa.toFixed(2)} uA`,
-        `V_stop = ${cfg.retardingVoltsV.toFixed(2)} V`,
-        p.isNullPoint ? '#22e56b' : '#38bdf8',
-      );
+      const ctx = this.planckCanvas.getContext('2d')!;
+      ctx.fillStyle = '#120606';
+      ctx.fillRect(0, 0, 220, 88);
+      if (cfg.powerOn) {
+        ctx.fillStyle = '#ff3b1f';
+        ctx.font = '700 44px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'right';
+        const txt =
+          cfg.displayMode === 'VOLTAGE'
+            ? `${cfg.voltageDirection === 'reverse' ? '-' : '+'}${cfg.retardingVoltsV.toFixed(2)}`
+            : p.displayString;
+        ctx.fillText(txt, 178, 56);
+        ctx.font = '700 16px "IBM Plex Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillText(cfg.displayMode === 'VOLTAGE' ? 'V' : 'uA', 184, 56);
+        ctx.font = '600 11px "IBM Plex Mono", monospace';
+        ctx.fillStyle = p.isNullPoint ? '#22e56b' : '#94a3b8';
+        ctx.fillText(
+          cfg.displayMode === 'VOLTAGE'
+            ? `BIAS ${cfg.voltageDirection === 'reverse' ? 'RETARD (-)' : 'ACCEL (+)'}`
+            : p.displayOverflow
+              ? `OVF (>1.999 x${cfg.currentMultiplier})`
+              : `RANGE x${cfg.currentMultiplier}`,
+          12,
+          79,
+        );
+      }
       this.planckTex.needsUpdate = true;
     }
   }
@@ -648,5 +982,8 @@ export class OpticsLabBench3D {
   dispose() {
     this.screenTex.dispose();
     this.planckTex.dispose();
+    this.planckFaceTex.dispose();
+    this.planckTrackTex.dispose();
+    this.planckCoilCable.geometry.dispose();
   }
 }

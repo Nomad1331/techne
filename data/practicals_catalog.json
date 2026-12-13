@@ -283,12 +283,12 @@
       "source": "manual_photo",
       "benchType": "optics",
       "manualTitle": "Determination of Planck's constant by photocell",
-      "videoUrl": "https://www.youtube.com/watch?v=gDFGj0Iodug",
-      "videoTitle": "Planck's Constant - Experiment | Photo Cell | Photo Vacuum Tube | Photoelectric Effect",
-      "channel": "All Lab Experiments",
-      "durationSec": 363,
-      "topicKeywords": ["planck", "photoelectric", "vacuum"],
-      "apparatusNotes": "Vacuum photocell enclosure with removable optical color filters, stopping-potential knob, and zero-current null meter."
+      "videoUrl": "https://www.youtube.com/watch?v=MJdZdlC6j8s",
+      "videoTitle": "Plank's Constant",
+      "channel": "Autonomous Academy",
+      "durationSec": 412,
+      "topicKeywords": ["planck", "constant", "photoelectric"],
+      "apparatusNotes": "Planck's Constant Measuring Instrument: sloped faceplate, red 7-seg CURRENT/VOLTAGE meter, ×0.001..×1 multiplier, polarity switch, millimeter rail sliding lamp, & removable drawtube filters."
     },
     {
       "id": "AP-10",

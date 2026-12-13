@@ -802,8 +802,14 @@ export function SchematicSync() {
       wavelengthNm: planck.wavelengthNm,
       retardingVoltsV: planck.retardingVoltsV,
       intensityMwCm2: planck.intensityMwCm2,
+      powerOn: planck.powerOn,
+      voltageDirection: planck.voltageDirection,
+      lampIntensityPct: planck.lampIntensityPct,
+      distanceCm: planck.distanceCm,
+      filterInstalled: planck.filterInstalled,
+      currentMultiplier: planck.currentMultiplier,
     });
-    const beamHex =
+    const filterHex =
       planck.wavelengthNm < 440
         ? '#8b5cf6'
         : planck.wavelengthNm < 500
@@ -812,33 +818,50 @@ export function SchematicSync() {
             ? '#22c55e'
             : planck.wavelengthNm < 610
               ? '#eab308'
-              : '#ef4444';
+              : planck.wavelengthNm > 700
+                ? '#991b1b'
+                : '#ef4444';
+    const beamHex = !planck.powerOn || planck.lampIntensityPct === 0
+      ? '#334155'
+      : !planck.filterInstalled
+        ? '#fef3c7'
+        : filterHex;
+    const polStroke = planck.voltageDirection === 'reverse' ? '#38bdf8' : '#f59e0b';
     return (
       <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
         <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
-          <rect x={22} y={56} width={52} height={34} rx={3} fill="#0f172a" stroke="#cbd5e1" strokeWidth={1.6} />
-          <text x={48} y={77} textAnchor="middle" fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">Lamp</text>
-          <rect x={92} y={48} width={10} height={50} rx={2} fill={beamHex} />
-          <line x1={74} y1={73} x2={156} y2={73} stroke={beamHex} strokeWidth={2.5} />
-          {/* Vacuum Phototube */}
-          <circle cx={194} cy={73} r={34} fill="rgba(15,23,42,0.75)" stroke="#64748b" strokeWidth={2} />
-          <path d="M 210 52 A 22 22 0 0 1 210 94" fill="none" stroke="#c084fc" strokeWidth={3} />
-          <line x1={174} y1={60} x2={174} y2={86} stroke="#38bdf8" strokeWidth={2.5} />
-          {/* Retarding Loop */}
-          <polyline points="212,73 340,73 340,136 174,136 174,86" fill="none" stroke={res.isNullPoint ? '#22e56b' : '#38bdf8'} strokeWidth={1.9} />
-          <circle cx={340} cy={104} r={14} fill="#0f141c" stroke={res.isNullPoint ? '#22e56b' : '#38bdf8'} strokeWidth={2} />
-          <text x={340} y={108} textAnchor="middle" fill={res.isNullPoint ? '#22e56b' : '#38bdf8'} fontSize={9.5} fontWeight="700" fontFamily="IBM Plex Mono, monospace">μA</text>
-          <rect x={228} y={125} width={54} height={20} rx={3} fill="#0f141c" stroke="#f59e0b" strokeWidth={1.6} />
-          <text x={255} y={139} textAnchor="middle" fill="#f59e0b" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
-            {planck.retardingVoltsV.toFixed(2)}V
+          {/* Lamp on Rail -> Removable Filter -> Photocell -> Amp K -> uA/V -> Reversing Potentiometer */}
+          <rect x={16} y={56} width={44} height={32} rx={3} fill="#0f172a" stroke="#cbd5e1" strokeWidth={1.6} />
+          <text x={38} y={76} textAnchor="middle" fill="#cbd5e1" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">d={planck.distanceCm}</text>
+          <line x1={60} y1={72} x2={122} y2={72} stroke={beamHex} strokeWidth={2.4} opacity={planck.lampIntensityPct / 100 || 0.25} />
+          {planck.filterInstalled && <rect x={82} y={48} width={9} height={48} rx={2} fill={filterHex} />}
+          {/* Phototube */}
+          <circle cx={148} cy={72} r={25} fill="rgba(15,23,42,0.8)" stroke="#64748b" strokeWidth={1.8} />
+          <path d="M 160 55 A 18 18 0 0 1 160 89" fill="none" stroke="#c084fc" strokeWidth={2.5} />
+          <line x1={134} y1={61} x2={134} y2={83} stroke="#38bdf8" strokeWidth={2.2} />
+          {/* Amplifier Triangle K + uA/V Meters */}
+          <line x1={173} y1={72} x2={208} y2={72} stroke={polStroke} strokeWidth={1.8} />
+          <polygon points="208,56 208,88 238,72" fill="#0f141c" stroke="#cbd5e1" strokeWidth={1.6} />
+          <text x={218} y={76} fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">K</text>
+          <polyline points="238,72 346,72 346,136 134,136 134,83" fill="none" stroke={res.isNullPoint ? '#22e56b' : polStroke} strokeWidth={1.8} />
+          <circle cx={278} cy={72} r={12} fill="#0f141c" stroke={res.isNullPoint ? '#22e56b' : '#ff3b1f'} strokeWidth={1.8} />
+          <text x={278} y={76} textAnchor="middle" fill={res.isNullPoint ? '#22e56b' : '#ff3b1f'} fontSize={8.5} fontWeight="700" fontFamily="IBM Plex Mono, monospace">
+            {planck.displayMode === 'VOLTAGE' ? 'V' : 'μA'}
           </text>
-          <text x={215} y={170} textAnchor="middle" fill={res.isNullPoint ? '#22e56b' : '#cbd5e1'} fontSize={10} fontFamily="IBM Plex Mono, monospace">
-            {planck.wavelengthNm}nm (hν={res.photonEnergyEv.toFixed(2)}eV) · I_ph={res.photocurrentUa.toFixed(2)}μA {res.isNullPoint ? '· NULL' : ''}
+          <rect x={212} y={125} width={68} height={20} rx={3} fill="#0f141c" stroke={polStroke} strokeWidth={1.5} />
+          <text x={246} y={139} textAnchor="middle" fill={polStroke} fontSize={9} fontFamily="IBM Plex Mono, monospace">
+            {planck.voltageDirection === 'reverse' ? '-' : '+'}{planck.retardingVoltsV.toFixed(2)}V
+          </text>
+          <text x={320} y={128} fill={polStroke} fontSize={8.5} fontFamily="IBM Plex Mono, monospace">
+            ×{planck.currentMultiplier}
+          </text>
+          <text x={215} y={168} textAnchor="middle" fill={res.isNullPoint ? '#22e56b' : '#cbd5e1'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            {!planck.powerOn ? 'POWER OFF' : !planck.filterInstalled ? 'No Filter (Broadband)' : `${planck.wavelengthNm}nm · I=${res.photocurrentUa.toFixed(3)}μA`} {res.isNullPoint ? '· NULL' : ''}
           </text>
         </svg>
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
-          <span>Vacuum Photocell Retarding Circuit</span>
-          <span>hν - φ₀ = eV_s</span>
+          <span>LEAI-50 / PC-101 Instrument Schematic</span>
+          <span>Dir: {planck.voltageDirection === 'reverse' ? '(-) Retard' : '(+) Accel'}</span>
         </div>
       </div>
     );

@@ -49,6 +49,13 @@ export interface OpticsPlanckPresetConfig {
   wavelengthNm: number;
   retardingVoltsV: number;
   intensityMwCm2: number;
+  powerOn: boolean;
+  displayMode: 'CURRENT' | 'VOLTAGE';
+  currentMultiplier: 1 | 0.1 | 0.01 | 0.001;
+  lampIntensityPct: number;
+  voltageDirection: 'reverse' | 'forward';
+  distanceCm: number;
+  filterInstalled: boolean;
 }
 
 export interface Pt100PresetConfig {
