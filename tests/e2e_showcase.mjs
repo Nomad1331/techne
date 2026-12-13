@@ -6,7 +6,12 @@ const { chromium } = require('playwright-core');
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const LAUNCH_OPTIONS = {
   headless: true,
-  args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: [
+    '--enable-webgl',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+  ],
   ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
     ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
     : fs.existsSync(EDGE)

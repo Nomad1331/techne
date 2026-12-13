@@ -11,7 +11,7 @@ You can test any JSON file directly in the running Techne web workbench via **Im
 | Field | Required | Description |
 | :--- | :--- | :--- |
 | `schemaVersion` | Yes | Must be `"1.0"`. |
-| `id` | Yes | Unique alphanumeric ID (`A-Z`, `0-9`, `_`, `.`, `*`, `-`), max 48 chars (e.g. `COMM-VDIV-01`). |
+| `id` | Yes | Unique alphanumeric ID starting with `[A-Za-z0-9]`, followed by `A-Z`, `a-z`, `0-9`, `_`, `.`, `*`, `-` (`2–48` chars total, e.g. `COMM-VDIV-01`). |
 | `shortCode` | Yes | Compact chip label shown in the switcher (e.g. `CUSTOM-01`). |
 | `title` | Yes | Practical title displayed in the header and printable lab sheet. |
 | `subject` | Yes | One of `"AP"`, `"BEEE"`, `"AMRD"`, `"SANDBOX"`. |
@@ -39,6 +39,7 @@ Every pin in `components[].pins` and endpoint in `assistedWires[]` is verified b
   - Digital Multimeter (DMM): `DMM:VOmA`, `DMM:10A`, `DMM:COM`
   - Function Generator & CRO: `FGEN:SIG+`, `FGEN:GND`, `CRO:CH1`, `CRO:CH2`, `CRO:GND`
   - Photodiode Rail: `OPTICS:PD_ANODE`, `OPTICS:PD_CATHODE`
+  - AC / 3-Phase / Transformer Rigs: `AC:*`, `3P:*`, `XF:*` (exported by `createDefaultBenchRegistry()`)
 
 ---
 
@@ -93,7 +94,7 @@ Every pin in `components[].pins` and endpoint in `assistedWires[]` is verified b
 When specifying a domain `benchType`, include its matching `initial*` configuration object:
 
 - Electrical / AC / Machines: `ac_rlc` (`initialAcRlc`), `three_phase` (`initialThreePhase`), `transformer` (`initialTransformer`), `dc_machine` (`initialDcMachine`)
-- Applied Physics: `optics` / `optics_microscope` (`initialMicroscope`), `optics_laser` (`initialLaser`), `optics_planck` (`initialPlanck`), `sensor_pt100` (`initialPt100`), `sensor_hall` (`initialHall`), `sensor_ultrasonic` (`initialUltrasonic`), `em_sem` / `em_tem` (`initialElectronScope`)
+- Applied Physics: `optics` (`initialOptics` optional), `optics_microscope` (`initialMicroscope`), `optics_laser` (`initialLaser`), `optics_planck` (`initialPlanck`), `sensor_pt100` (`initialPt100`), `sensor_hall` (`initialHall`), `sensor_ultrasonic` (`initialUltrasonic`), `em_sem` / `em_tem` (`initialElectronScope`)
 - Applied Mechanics & Robotics: `mech_force_table` / `mech_force_board` / `mech_nonconcurrent` (`initialMechForceRig`), `mech_bell_crank` (`initialMechBellCrank`), `mech_jib_crane` (`initialMechJibCrane`), `mech_beam` (`initialMechBeam`), `mech_friction` (`initialMechFriction`), `mech_restitution` (`initialMechRestitution`), `mech_robot_dh` (`initialMechRobot`), `mech_code_vector` (`initialMechCodeVector`), `mech_code_beam` (`initialMechCodeBeam`)
 
 Export any built-in lab via **Export JSON** in the web toolbar to get an exact schema template for that domain bench.

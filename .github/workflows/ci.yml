@@ -1,0 +1,99 @@
+name: Techne CI & GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Typecheck, Unit Tests, Docs Parity, Build & Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies cleanly
+        run: npm ci
+
+      - name: Workspace typecheck
+        run: npm run typecheck
+
+      - name: Unit test suites (engine, benches, web)
+        run: npm test
+
+      - name: Verify lab video documentation parity
+        run: npm run verify:docs
+
+      - name: Build production web app and offline single-file bundle
+        run: npm run build && npm run build:offline
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright-core install chromium --with-deps
+
+      - name: Run Playwright E2E (34 practicals + Freestyle) and offline bundle checks
+        run: |
+          npm --workspace @techne/web run preview &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+          node -e '
+            const wait = async () => {
+              for (let i = 0; i < 60; i++) {
+                try {
+                  const res = await fetch("http://127.0.0.1:4173/");
+                  if (res.ok) return;
+                } catch {}
+                await new Promise((r) => setTimeout(r, 500));
+              }
+              throw new Error("Timed out waiting for preview server on port 4173");
+            };
+            wait().catch((err) => { console.error(err); process.exit(1); });
+          '
+          TECHNE_URL=http://127.0.0.1:4173/ npm run verify:e2e
+          npm run verify:offline
+
+      - name: Upload offline faculty single-file bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: techne-offline-bundle
+          path: apps/web/dist-offline/index.html
+
+      - name: Configure GitHub Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/configure-pages@v5
+
+      - name: Stage GitHub Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v4

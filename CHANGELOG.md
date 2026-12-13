@@ -5,6 +5,22 @@
 
 ---
 
+## [1.0.0] - 2026-12-13 17:59 IST (Brick 20 & Phase 6 Complete — CI Pipeline, Verified Showcase README, Claims Audit & Public Launch)
+- **GitHub Actions CI & Pages Deployment (`.github/workflows/ci.yml`, `tests/e2e_showcase.mjs`, `tests/verify_offline.mjs`):**
+  - Added full CI workflow running `npm ci`, `npm run typecheck`, `npm test`, `npm run verify:docs`, `npm run build`, `npm run build:offline`, Playwright Chromium preview verification (`vite preview` on `127.0.0.1:4173`), `npm run verify:offline`, offline HTML artifact upload, and `main` branch GitHub Pages deployment.
+  - Added Linux `--no-sandbox` WebGL launch flag in Playwright runners for `ubuntu-latest` compatibility.
+- **Showcase Renders & Grounded Documentation (`README.md`, `docs/screenshots/*.png`, `docs/CONTRIBUTING_EXPERIMENTS.md`, `apps/web/src/styles/lab.css`):**
+  - Captured and visually inspected 6 showcase renders (`ap07_photodiode.png`, `beee01_breadboard.png`, `beee08_dc_machine.png`, `ap09_planck_photocell.png`, `ap11_tem_saed.png`, `amrd10_robot_dh.png`) embedded cleanly into a factual overhaul of [`README.md`](file:///I:/Career/techne/README.md).
+- **Independent Blind `verify-claims` Audit (`881f420f-383e-4d5c-b90b-ca7547767af8`, logged as `[2026-12-13 · LOG-10]` in `I:\Career\IMPROVS.md`):**
+  - Checker caught `3/3` planted false claims (`C-09` test count, `C-10` Workbox/`/techne/` base, `C-11` `BEEE-08` filter cap misattribution), verified `8/8` true claims with zero false positives, and surfaced 4 doc/CSS drifts that were fixed immediately (`@page { size: A4; margin: 14mm; }` added in `lab.css`, accurate DMM `AC_VOLTS` / `DMM_SOCKET_MODE_MISMATCH` descriptions, `verify:e2e` server prerequisite note, and `CONTRIBUTING_EXPERIMENTS.md` `optics`/`AC:*`/`3P:*`/`XF:*`/`2–48` char constraints).
+- **Verification (directly observed after final code/doc edit):**
+  - `npm run typecheck`: exit `0`; `npm test`: `50/50` engine (`10` files) + `9/9` benches (`1` file) + `8/8` web (`2` files) = `67/67` tests passing.
+  - `npm run verify:docs`: `DOC PARITY OK`; `npm run verify:videos`: `SELF-TEST OK: 1 PASS, 4 KNOWN-BAD-RED` + all live catalog checks exited `0`.
+  - `npm run build`: `10.76s`; `npm run build:offline`: `3,496.89 kB` (`dist-offline/index.html`).
+  - Production `vite preview` + `npm run verify:e2e`: `ok: true`, all `34` practicals + `Freestyle` + Community JSON/CSV/Presenter verified, `consoleErrors: 0`, `pageErrors: 0`.
+  - `npm run verify:offline`: `ok: true`, `bundleBytes: 3496885`, `externalRequests: 0`, `consoleErrors: 0`, `pageErrors: 0`.
+  - Live dev server `http://127.0.0.1:5173/`: `HTTP 200`.
+
 ## [0.19.0] - 2026-12-13 17:48 IST (Brick 19 Complete — Community Experiment Schema, Export/Share, Offline Single-Bundle & Presenter Mode)
 - **Declarative Schema Validator & Contribution Docs (`packages/engine/src/circuit/breadboard.ts`, `packages/benches/src/schema.ts`, `docs/CONTRIBUTING_EXPERIMENTS.md`):**
   - Exported `isValidBenchTerminal` from `@techne/engine` and built `validateCommunityPreset` / `exportPresetToJson` (`schemaVersion: "1.0"`) with iterative prototype-key scan, reserved ID guards, `https:`/`http:` URL checks, breadboard terminal + component pin/bound validation, field-level domain block checks across all 25 `BenchType` rigs, and compact single-domain serialization.

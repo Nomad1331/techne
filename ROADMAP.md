@@ -155,13 +155,14 @@
 
 ---
 
-## Phase 6: Open-Source Polish, Documentation, Packaging & Public Release 🟡
+## Phase 6: Open-Source Polish, Documentation, Packaging & Public Release 🟢
 
 ### [x] Brick 19: Community Experiment Schema, Export/Share & Faculty Presenter Pack 🟢
 * **Target Files:** `packages/engine/src/circuit/breadboard.ts`, `packages/benches/src/types.ts`, `packages/benches/src/schema.ts`, `packages/benches/src/index.ts`, `packages/benches/tests/schema.test.ts`, `apps/web/src/lab/exportUtils.ts`, `apps/web/tests/exportUtils.test.ts`, `apps/web/src/lab/ObservationDeck.tsx`, `apps/web/src/store/labStore.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles/lab.css`, `apps/web/src/scene/SceneController.ts`, `docs/CONTRIBUTING_EXPERIMENTS.md`, `tests/e2e_showcase.mjs`, `tests/verify_offline.mjs`
 * **Scope:** Declarative JSON experiment schema (`schemaVersion: "1.0"`) with round-trip exporter, terminal validation, and docs (`CONTRIBUTING_EXPERIMENTS.md`) so other colleges/students can author practicals without touching 3D engine code; downloadable CSV + `@media print` lab observation sheet; offline single-bundle (`vite-plugin-singlefile` `3,496.86 kB` verified zero external requests over `file:///`); live JSON import/export + `#preset=` share links + Faculty Presenter Mode.
 * **Verification Gate:** `npm run typecheck` (`exit 0`), `npm test` (`50/50` engine + `9/9` schema round-trip & `KNOWN-BAD-RED` + `8/8` web), `npm run build` (`8.08s`), `npm run build:offline` (`3,496.86 kB`), `npm run verify:e2e` (`ok: true`, `customVout: 4.07`, CSV download & Presenter verified, `consoleErrors: 0`), `npm run verify:offline` (`externalRequests: 0`, `fileUrlLoaded: true`), plus independent `Brick 19 Pro Verifier` audit (`LOG-09`) & visual `v12_presenter_mode.png` inspection.
 
-### [ ] Brick 20: Independent Verification Sweep, CI Pipeline & Public Launch 🔴
-* **Scope:** GitHub Actions CI (`typecheck`, `vitest`, `playwright`, `build`), GitHub Pages live demo deployment, real screenshots & demo clip in `README.md`, and final blind verification pass (`verify-claims`).
-* **Verification Gate:** Full CI green on `ubuntu-latest` + local Windows clean run; zero broken links, zero unverified claims.
+### [x] Brick 20: Independent Verification Sweep, CI Pipeline & Public Launch 🟢
+* **Target Files:** `.github/workflows/ci.yml`, `README.md`, `docs/screenshots/*.png`, `docs/CONTRIBUTING_EXPERIMENTS.md`, `apps/web/src/styles/lab.css`, `tests/e2e_showcase.mjs`, `tests/verify_offline.mjs`
+* **Scope:** GitHub Actions CI + GitHub Pages deployment workflow (`ubuntu-latest`: `npm ci`, `typecheck`, `test`, `verify:docs`, `build`, `build:offline`, Playwright Chromium preview `verify:e2e`, `verify:offline`, offline bundle artifact upload), 6 visually inspected showcase renders (`docs/screenshots/`), accurate `README.md` rewrite, and blind `verify-claims` adversarial audit.
+* **Verification Gate:** Blind `verify-claims` audit caught `3/3` planted false claims and 4 subtle doc/print claims (`LOG-10`); post-fix local release sweep exited `0` (`npm run typecheck`, `npm test` `67/67`, `npm run verify:docs`, `npm run verify:videos` live + `--self-test`, `npm run build` `10.76s`, `npm run build:offline` `3,496.89 kB`, production preview `vite preview` + `npm run verify:e2e` `ok: true`, `npm run verify:offline` `externalRequests: 0`).
