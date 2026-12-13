@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "build:offline": "tsc --noEmit && vite build --mode offline",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

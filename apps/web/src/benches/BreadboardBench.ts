@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import {
   resolveBreadboardStrip,
   type CircuitComponent,
-  type JumperWire,
   type TerminalRef,
 } from '@techne/engine';
+import type { ChassisObstacle, WireTerminalPose } from '../scene/wireRouter.js';
 
 export interface BreadboardPickResult {
-  kind: 'hole' | 'wire' | 'component';
+  kind: 'hole' | 'component';
   id: string;
   label: string;
 }
@@ -18,8 +18,8 @@ const BOARD_W = (COLS + 3) * PITCH; // ~6.07
 const BOARD_H = 0.22;
 const BOARD_D = 2.15;
 
-// Breadboard positioned center-front on bench
-export const BREADBOARD_CENTER = new THREE.Vector3(0.3, 0, 1.35);
+// Breadboard positioned cleanly center-front on bench when Breadboard experiments run
+export const BREADBOARD_CENTER = new THREE.Vector3(0.2, 0, 0.95);
 
 // 10 matrix rows (E..A upper, F..J lower) + 4 rails (TOP+, TOP-, BOT+, BOT-)
 const MATRIX_ROWS = ['E', 'D', 'C', 'B', 'A'] as const;
@@ -167,18 +167,16 @@ export class BreadboardBench3D {
   private readonly originBeacon: THREE.Mesh;
 
   private readonly componentsGroup = new THREE.Group();
-  private readonly wiresGroup = new THREE.Group();
   private readonly holeGlowColor = new THREE.Color(0x3fe4ff);
   private readonly originGlowColor = new THREE.Color(0x22e56b);
 
-  private wireMeshes: THREE.Object3D[] = [];
   private componentMeshes: THREE.Object3D[] = [];
 
   private lastHoveredStrip: string | null = null;
   private lastSelectedHole: TerminalRef | null = null;
   private lastCompSig = '';
-  private lastWireSig = '';
   private lastHoverId: string | null = null;
+  private lastSelectedCompId: string | null = null;
 
   constructor() {
     this.group.name = 'Breadboard830';
@@ -263,23 +261,47 @@ export class BreadboardBench3D {
     this.topPickPlane.rotation.x = -Math.PI / 2;
     this.topPickPlane.position.y = BOARD_H + 0.01;
     this.group.add(this.topPickPlane);
-
     this.group.add(this.componentsGroup);
-    this.group.add(this.wiresGroup);
   }
 
-  private holeToWorld(ref: TerminalRef, externalAnchors: Map<TerminalRef, THREE.Object3D>): THREE.Vector3 | null {
-    const ext = externalAnchors.get(ref);
-    if (ext) {
-      ext.updateWorldMatrix(true, false);
-      return ext.getWorldPosition(new THREE.Vector3());
+  getHolePoses(): Map<TerminalRef, WireTerminalPose> {
+    const out = new Map<TerminalRef, WireTerminalPose>();
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const h of this.holeMap) {
+      out.set(h.ref, {
+        position: h.pos.clone().add(BREADBOARD_CENTER),
+        normal: up.clone(),
+        isBreadboard: true,
+      });
     }
-    const local = holeLocalPos(ref);
-    if (!local) return null;
-    return local.clone().add(BREADBOARD_CENTER);
+    return out;
+  }
+
+  getObstacles(): ChassisObstacle[] {
+    if (!this.group.visible) return [];
+    return [
+      {
+        id: 'BREADBOARD_830',
+        box: new THREE.Box3(
+          new THREE.Vector3(
+            BREADBOARD_CENTER.x - BOARD_W * 0.5,
+            0,
+            BREADBOARD_CENTER.z - BOARD_D * 0.5,
+          ),
+          new THREE.Vector3(
+            BREADBOARD_CENTER.x + BOARD_W * 0.5,
+            BOARD_H + 0.16,
+            BREADBOARD_CENTER.z + BOARD_D * 0.5,
+          ),
+        ),
+        allowTopPass: true,
+      },
+    ];
   }
 
   pick(raycaster: THREE.Raycaster): BreadboardPickResult | null {
+    if (!this.group.visible) return null;
+
     // Priority 1: hovered component body
     const compHits = raycaster.intersectObjects(this.componentMeshes, true);
     if (compHits.length > 0) {
@@ -289,16 +311,7 @@ export class BreadboardBench3D {
       }
     }
 
-    // Priority 2: existing wire click (remove/inspect)
-    const wireHits = raycaster.intersectObjects(this.wireMeshes, true);
-    if (wireHits.length > 0) {
-      const d = wireHits[0].object.userData;
-      if (d.pickWireId) {
-        return { kind: 'wire', id: d.pickWireId, label: d.pickLabel ?? d.pickWireId };
-      }
-    }
-
-    // Priority 3: snap to closest breadboard hole in O(1)
+    // Priority 2: snap to closest breadboard hole in O(1)
     const planeHits = raycaster.intersectObject(this.topPickPlane, false);
     if (planeHits.length > 0) {
       const localPt = planeHits[0].point.clone().sub(BREADBOARD_CENTER);
@@ -322,10 +335,9 @@ export class BreadboardBench3D {
 
   sync(
     components: CircuitComponent[],
-    wires: JumperWire[],
-    externalAnchors: Map<TerminalRef, THREE.Object3D>,
     selectedHole: TerminalRef | null,
     hoveredId: string | null,
+    selectedComponentId: string | null,
   ) {
     // 1. Update selected hole beacon
     if (selectedHole !== this.lastSelectedHole) {
@@ -350,7 +362,6 @@ export class BreadboardBench3D {
         const m = new THREE.Matrix4();
         for (const h of this.holeMap) {
           if (h.strip === hoveredStrip && count < 64) {
-            // Note hoverGlowInstances has rotation.x = -PI/2 so instance X -> local X, instance Y -> -local Z!
             m.makeTranslation(h.pos.x, -h.pos.z, 0);
             this.hoverGlowInstances.setMatrixAt(count, m);
             this.hoverGlowInstances.setColorAt(count, this.holeGlowColor);
@@ -365,25 +376,36 @@ export class BreadboardBench3D {
       }
     }
 
-    // 3. Rebuild 3D pluggable breadboard components when changed or hover highlights switch
+    // 3. Rebuild 3D pluggable breadboard components when values/pins/selection change
     const compSig = JSON.stringify(
-      components.map((c) => [c.id, c.kind, c.pins, 'resistanceOhms' in c ? c.resistanceOhms : 0]),
+      components.map((c) => [
+        c.id,
+        c.kind,
+        c.pins,
+        'resistanceOhms' in c ? c.resistanceOhms : 0,
+        'capacitanceF' in c ? c.capacitanceF : 0,
+        'inductanceH' in c ? c.inductanceH : 0,
+        'zenerVoltageV' in c ? c.zenerVoltageV : 0,
+        'closed' in c ? c.closed : false,
+      ]),
     );
-    if (compSig !== this.lastCompSig || hoveredId !== this.lastHoverId) {
+    if (
+      compSig !== this.lastCompSig ||
+      hoveredId !== this.lastHoverId ||
+      selectedComponentId !== this.lastSelectedCompId
+    ) {
       this.lastCompSig = compSig;
       this.lastHoverId = hoveredId;
-      this.rebuildComponents(components, hoveredId);
-    }
-
-    // 4. Rebuild 3D curved jumper wires & instrument test leads when changed
-    const wireSig = JSON.stringify(wires.map((w) => [w.id, w.from, w.to, w.color])) + `|${hoveredId ?? ''}`;
-    if (wireSig !== this.lastWireSig) {
-      this.lastWireSig = wireSig;
-      this.rebuildWires(wires, externalAnchors, hoveredId);
+      this.lastSelectedCompId = selectedComponentId;
+      this.rebuildComponents(components, hoveredId, selectedComponentId);
     }
   }
 
-  private rebuildComponents(components: CircuitComponent[], hoveredId: string | null) {
+  private rebuildComponents(
+    components: CircuitComponent[],
+    hoveredId: string | null,
+    selectedCompId: string | null,
+  ) {
     this.componentsGroup.clear();
     this.componentMeshes = [];
 
@@ -392,16 +414,22 @@ export class BreadboardBench3D {
     for (const comp of components) {
       const p0 = holeLocalPos(comp.pins[0]);
       const p1 = holeLocalPos(comp.pins[1]);
-      if (!p0 || !p1) continue; // External components (e.g. PD1) handled by OpticalBench
+      if (!p0 || !p1) continue; // External components handled by OpticalBench
 
-      const isHovered = hoveredId === comp.id;
+      const isActive = hoveredId === comp.id || selectedCompId === comp.id;
       const compGroup = new THREE.Group();
       const label =
         comp.kind === 'resistor'
           ? `${comp.id} (${comp.resistanceOhms} Ω)`
-          : comp.kind === 'zener'
-            ? `${comp.id} (Zener ${comp.zenerVoltageV}V)`
-            : `${comp.id} (${comp.kind})`;
+          : comp.kind === 'capacitor'
+            ? `${comp.id} (${(comp.capacitanceF * 1e6).toFixed(2)} μF)`
+            : comp.kind === 'inductor'
+              ? `${comp.id} (${(comp.inductanceH * 1e3).toFixed(1)} mH)`
+              : comp.kind === 'zener'
+                ? `${comp.id} (Zener ${comp.zenerVoltageV}V)`
+                : comp.kind === 'switch'
+                  ? `${comp.id} (${comp.closed ? 'CLOSED' : 'OPEN'})`
+                  : `${comp.id} (${comp.kind})`;
 
       const dir = p1.clone().sub(p0);
       const len = dir.length();
@@ -409,7 +437,6 @@ export class BreadboardBench3D {
       const yaw = Math.atan2(dir.x, dir.z);
       const bodyY = BOARD_H + 0.13;
 
-      // Vertical pins down into breadboard
       const addPinLead = (p: THREE.Vector3) => {
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.13, 8), leadMat);
         leg.position.set(p.x, BOARD_H + 0.065, p.z);
@@ -435,15 +462,14 @@ export class BreadboardBench3D {
         const resMat = new THREE.MeshStandardMaterial({
           color: comp.id === 'RL' ? 0x60a5fa : 0xd6b585,
           roughness: 0.42,
-          emissive: isHovered ? 0x3fe4ff : 0x000000,
-          emissiveIntensity: isHovered ? 0.35 : 0,
+          emissive: isActive ? 0x3fe4ff : 0x000000,
+          emissiveIntensity: isActive ? 0.4 : 0,
         });
         const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.24, 14), resMat);
         cyl.rotation.x = Math.PI / 2;
         cyl.castShadow = true;
         bodyHolder.add(cyl);
 
-        // 4 EIA Color Bands
         const bands = resistorBands(comp.resistanceOhms);
         const offsets = [-0.08, -0.03, 0.02, 0.075];
         bands.forEach((col, idx) => {
@@ -455,21 +481,65 @@ export class BreadboardBench3D {
           band.position.z = offsets[idx];
           bodyHolder.add(band);
         });
+      } else if (comp.kind === 'capacitor') {
+        const capBody = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.062, 0.062, 0.2, 16),
+          new THREE.MeshStandardMaterial({
+            color: 0x2563eb,
+            roughness: 0.32,
+            emissive: isActive ? 0x3fe4ff : 0x000000,
+            emissiveIntensity: isActive ? 0.35 : 0,
+          }),
+        );
+        capBody.rotation.x = Math.PI / 2;
+        capBody.castShadow = true;
+        bodyHolder.add(capBody);
+
+        const stripe = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.064, 0.064, 0.035, 16),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 }),
+        );
+        stripe.rotation.x = Math.PI / 2;
+        stripe.position.z = 0.065;
+        bodyHolder.add(stripe);
+      } else if (comp.kind === 'inductor') {
+        const coil = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.058, 0.058, 0.22, 16),
+          new THREE.MeshStandardMaterial({
+            color: 0xd97706,
+            roughness: 0.28,
+            metalness: 0.72,
+            emissive: isActive ? 0x3fe4ff : 0x000000,
+            emissiveIntensity: isActive ? 0.35 : 0,
+          }),
+        );
+        coil.rotation.x = Math.PI / 2;
+        coil.castShadow = true;
+        bodyHolder.add(coil);
+
+        for (const endZ of [-0.1, 0.1]) {
+          const cap = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.068, 0.068, 0.025, 16),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 }),
+          );
+          cap.rotation.x = Math.PI / 2;
+          cap.position.z = endZ;
+          bodyHolder.add(cap);
+        }
       } else if (comp.kind === 'zener' || comp.kind === 'diode') {
         const diodeBody = new THREE.Mesh(
           new THREE.CylinderGeometry(0.042, 0.042, 0.22, 14),
           new THREE.MeshStandardMaterial({
             color: comp.kind === 'zener' ? 0xea580c : 0x1e293b,
             roughness: 0.35,
-            emissive: isHovered ? 0x3fe4ff : 0x000000,
-            emissiveIntensity: isHovered ? 0.4 : 0,
+            emissive: isActive ? 0x3fe4ff : 0x000000,
+            emissiveIntensity: isActive ? 0.4 : 0,
           }),
         );
         diodeBody.rotation.x = Math.PI / 2;
         diodeBody.castShadow = true;
         bodyHolder.add(diodeBody);
 
-        // Cathode polarity ring towards pins[1] (+z in local rotation)
         const cathodeRing = new THREE.Mesh(
           new THREE.CylinderGeometry(0.045, 0.045, 0.04, 14),
           new THREE.MeshStandardMaterial({ color: comp.kind === 'zener' ? 0x0f172a : 0xe2e8f0, roughness: 0.3 }),
@@ -477,15 +547,41 @@ export class BreadboardBench3D {
         cathodeRing.rotation.x = Math.PI / 2;
         cathodeRing.position.z = 0.072;
         bodyHolder.add(cathodeRing);
-      } else if (comp.kind === 'bjt_npn' && comp.pins[2]) {
+      } else if ((comp.kind === 'bjt_npn' || comp.kind === 'mosfet_n') && comp.pins[2]) {
         const p2 = holeLocalPos(comp.pins[2]);
         if (p2) addPinLead(p2);
-        const to92 = new THREE.Mesh(
+        const pkg = new THREE.Mesh(
           new THREE.CylinderGeometry(0.068, 0.068, 0.14, 12, 1, false, 0, Math.PI),
-          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 }),
+          new THREE.MeshStandardMaterial({
+            color: comp.kind === 'mosfet_n' ? 0x334155 : 0x111827,
+            roughness: 0.45,
+            emissive: isActive ? 0x3fe4ff : 0x000000,
+            emissiveIntensity: isActive ? 0.4 : 0,
+          }),
         );
-        to92.position.y = 0.06;
-        bodyHolder.add(to92);
+        pkg.position.y = 0.06;
+        bodyHolder.add(pkg);
+      } else if (comp.kind === 'switch') {
+        const housing = new THREE.Mesh(
+          new THREE.BoxGeometry(0.11, 0.09, 0.22),
+          new THREE.MeshStandardMaterial({
+            color: 0x0f172a,
+            roughness: 0.4,
+            emissive: isActive ? 0x3fe4ff : 0x000000,
+            emissiveIntensity: isActive ? 0.3 : 0,
+          }),
+        );
+        bodyHolder.add(housing);
+
+        const slider = new THREE.Mesh(
+          new THREE.BoxGeometry(0.055, 0.065, 0.08),
+          new THREE.MeshStandardMaterial({
+            color: comp.closed ? 0x22e56b : 0xef4444,
+            roughness: 0.3,
+          }),
+        );
+        slider.position.set(0, 0.06, comp.closed ? -0.05 : 0.05);
+        bodyHolder.add(slider);
       } else {
         const box = new THREE.Mesh(
           new THREE.BoxGeometry(0.11, 0.11, 0.18),
@@ -503,49 +599,6 @@ export class BreadboardBench3D {
       this.componentsGroup.add(compGroup);
       this.componentMeshes.push(compGroup);
     }
-  }
-
-  private rebuildWires(
-    wires: JumperWire[],
-    externalAnchors: Map<TerminalRef, THREE.Object3D>,
-    hoveredId: string | null,
-  ) {
-    this.wiresGroup.clear();
-    this.wireMeshes = [];
-
-    wires.forEach((w, idx) => {
-      const wp0 = this.holeToWorld(w.from, externalAnchors);
-      const wp1 = this.holeToWorld(w.to, externalAnchors);
-      if (!wp0 || !wp1) return;
-
-      // Express curves in Breadboard local space because wiresGroup is child of group!
-      const lp0 = wp0.clone().sub(BREADBOARD_CENTER);
-      const lp1 = wp1.clone().sub(BREADBOARD_CENTER);
-      const dist = lp0.distanceTo(lp1);
-      const archH = Math.min(1.65, 0.24 + dist * 0.16 + (idx % 4) * 0.045);
-
-      const c1 = new THREE.Vector3(lp0.x, Math.max(lp0.y, BOARD_H) + archH, lp0.z);
-      const c2 = new THREE.Vector3(lp1.x, Math.max(lp1.y, BOARD_H) + archH, lp1.z);
-      const curve = new THREE.CubicBezierCurve3(lp0, c1, c2, lp1);
-
-      const isHovered = hoveredId === w.id;
-      const baseColor = new THREE.Color(w.color ?? '#3fe4ff');
-      const mat = new THREE.MeshStandardMaterial({
-        color: isHovered ? 0x3fe4ff : baseColor,
-        roughness: 0.42,
-        metalness: 0.08,
-        emissive: isHovered ? 0x3fe4ff : 0x000000,
-        emissiveIntensity: isHovered ? 0.5 : 0,
-      });
-
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.022, 8, false), mat);
-      tube.castShadow = true;
-      tube.userData.pickWireId = w.id;
-      tube.userData.pickLabel = `Wire ${w.from} → ${w.to} (Click to disconnect)`;
-
-      this.wiresGroup.add(tube);
-      this.wireMeshes.push(tube);
-    });
   }
 
   dispose() {

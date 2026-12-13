@@ -10,9 +10,10 @@ import {
   SceneController,
   type CameraPresetId,
 } from './SceneController.js';
+import { WireHarness3D } from './WireHarness3D.js';
+import type { ChassisObstacle, WireTerminalPose } from './wireRouter.js';
 import { useLab } from '../store/labStore.js';
 
-const PRESET_ORDER: CameraPresetId[] = ['overview', 'breadboard', 'psu', 'optics', 'dmm'];
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export function BenchViewport() {
@@ -21,12 +22,29 @@ export function BenchViewport() {
   const instrumentsRef = useRef<HardwareInstruments3D | null>(null);
   const breadboardRef = useRef<BreadboardBench3D | null>(null);
   const opticsRef = useRef<OpticalBench3D | null>(null);
+  const harnessRef = useRef<WireHarness3D | null>(null);
 
   const lab = useLab();
   const labRef = useRef(lab);
   labRef.current = lab;
 
-  const { activeCamera, setActiveCamera, selectedHole, setSelectedHole, hoveredId, resetBench, solved } = lab;
+  const {
+    spec,
+    activeCamera,
+    setActiveCamera,
+    selectedHole,
+    setSelectedHole,
+    placingPart,
+    startPlacingPart,
+    hoveredId,
+    resetBench,
+    solved,
+  } = lab;
+
+  const presetOrder: CameraPresetId[] =
+    spec.benchType === 'optics'
+      ? ['overview', 'optics', 'psu', 'dmm']
+      : ['overview', 'breadboard', 'psu', 'dmm'];
 
   useEffect(() => {
     const container = hostRef.current;
@@ -47,27 +65,43 @@ export function BenchViewport() {
     breadboardRef.current = bb3d;
     controller.benchRoot.add(bb3d.group);
 
-    const mergedAnchors = new Map<TerminalRef, THREE.Object3D>([
-      ...hw3d.terminalAnchors,
-      ...opt3d.terminalAnchors,
-    ]);
+    const harness = new WireHarness3D();
+    harnessRef.current = harness;
+    controller.benchRoot.add(harness.group);
 
-    controller.scene.updateMatrixWorld(true);
-    hw3d.sync(
-      labRef.current.psu,
-      labRef.current.dmm,
-      labRef.current.solved.ch1State,
-      labRef.current.solved.ch2State,
-      labRef.current.solved.dmmReading,
-    );
-    opt3d.sync(labRef.current.optics);
-    bb3d.sync(
-      labRef.current.components,
-      labRef.current.wires,
-      mergedAnchors,
-      labRef.current.selectedHole,
-      labRef.current.hoveredId,
-    );
+    const syncSceneNow = () => {
+      const curr = labRef.current;
+      const isOptics = curr.spec.benchType === 'optics';
+      opt3d.group.visible = isOptics;
+      bb3d.group.visible = !isOptics;
+      hw3d.setStageLayout(curr.spec.benchType);
+
+      if (isOptics) opt3d.sync(curr.optics);
+      controller.scene.updateMatrixWorld(true);
+
+      hw3d.sync(
+        curr.psu,
+        curr.dmm,
+        curr.solved.ch1State,
+        curr.solved.ch2State,
+        curr.solved.dmmReading,
+      );
+      if (!isOptics) {
+        bb3d.sync(curr.components, curr.selectedHole, curr.hoveredId, curr.selectedComponentId);
+      }
+
+      const poses = new Map<TerminalRef, WireTerminalPose>([
+        ...hw3d.getTerminalPoses(),
+        ...(isOptics ? opt3d.getTerminalPoses() : bb3d.getHolePoses()),
+      ]);
+      const obstacles: ChassisObstacle[] = [
+        ...hw3d.getObstacles(),
+        ...(isOptics ? opt3d.getObstacles() : bb3d.getObstacles()),
+      ];
+      harness.sync(curr.wires, poses, obstacles, curr.hoveredId);
+    };
+
+    syncSceneNow();
 
     let knobDrag: {
       ch: 'ch1' | 'ch2';
@@ -85,10 +119,12 @@ export function BenchViewport() {
         const act = hwHits[0].object.userData.instrumentAction as InstrumentControlAction | undefined;
         if (act?.kind === 'terminal') return act.terminal;
       }
-      const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
-      if (optHits.length > 0) {
-        const act = optHits[0].object.userData.opticalAction as OpticalPickAction | undefined;
-        if (act?.kind === 'terminal') return act.terminal;
+      if (opt3d.group.visible) {
+        const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
+        if (optHits.length > 0) {
+          const act = optHits[0].object.userData.opticalAction as OpticalPickAction | undefined;
+          if (act?.kind === 'terminal') return act.terminal;
+        }
       }
       const bbHit = bb3d.pick(raycaster);
       if (bbHit?.kind === 'hole') return bbHit.id;
@@ -109,19 +145,31 @@ export function BenchViewport() {
           return act?.kind === 'psu-knob' ? 'ns-resize' : 'pointer';
         }
 
-        const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
-        if (optHits.length > 0) {
-          const label = (optHits[0].object.userData.hoverLabel as string | undefined) ?? null;
-          if (label !== lastHoverLabel) {
-            lastHoverLabel = label;
-            labRef.current.setHoveredId(label);
+        if (opt3d.group.visible) {
+          const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
+          if (optHits.length > 0) {
+            const label = (optHits[0].object.userData.hoverLabel as string | undefined) ?? null;
+            if (label !== lastHoverLabel) {
+              lastHoverLabel = label;
+              labRef.current.setHoveredId(label);
+            }
+            return 'pointer';
+          }
+        }
+
+        const wireHits = raycaster.intersectObjects(harness.wireMeshes, false);
+        if (wireHits.length > 0) {
+          const wireId = (wireHits[0].object.userData.pickWireId as string | undefined) ?? null;
+          if (wireId !== lastHoverLabel) {
+            lastHoverLabel = wireId;
+            labRef.current.setHoveredId(wireId);
           }
           return 'pointer';
         }
 
         const bbHit = bb3d.pick(raycaster);
         if (bbHit) {
-          const nextHover = bbHit.kind === 'component' ? bbHit.id : bbHit.kind === 'wire' ? bbHit.id : bbHit.label;
+          const nextHover = bbHit.kind === 'component' ? bbHit.id : bbHit.label;
           if (nextHover !== lastHoverLabel) {
             lastHoverLabel = nextHover;
             labRef.current.setHoveredId(nextHover);
@@ -188,48 +236,61 @@ export function BenchViewport() {
           }
         }
 
-        const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
-        if (optHits.length > 0) {
-          const act = optHits[0].object.userData.opticalAction as OpticalPickAction | undefined;
-          if (act) {
-            switch (act.kind) {
-              case 'lamp-toggle':
-                curr.updateOptics({ lampOn: !curr.optics.lampOn });
-                return true;
-              case 'mounted-lens-remove':
-                curr.removeFilterLens();
-                return true;
-              case 'tray-lens-install':
-                curr.installFilterLens(act.filterId);
-                return true;
-              case 'terminal': {
-                const t = act.terminal;
-                if (curr.selectedHole && curr.selectedHole !== t) {
-                  curr.addWire(curr.selectedHole, t, '#f59e0b');
-                  curr.setSelectedHole(null);
-                  wireDragStart = null;
-                } else {
-                  curr.setSelectedHole(t);
-                  wireDragStart = t;
+        if (opt3d.group.visible) {
+          const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
+          if (optHits.length > 0) {
+            const act = optHits[0].object.userData.opticalAction as OpticalPickAction | undefined;
+            if (act) {
+              switch (act.kind) {
+                case 'lamp-toggle':
+                  curr.updateOptics({ lampOn: !curr.optics.lampOn });
+                  return true;
+                case 'mounted-lens-remove':
+                  curr.removeFilterLens();
+                  return true;
+                case 'tray-lens-install':
+                  curr.installFilterLens(act.filterId);
+                  return true;
+                case 'terminal': {
+                  const t = act.terminal;
+                  if (curr.selectedHole && curr.selectedHole !== t) {
+                    curr.addWire(curr.selectedHole, t, '#f59e0b');
+                    curr.setSelectedHole(null);
+                    wireDragStart = null;
+                  } else {
+                    curr.setSelectedHole(t);
+                    wireDragStart = t;
+                  }
+                  return true;
                 }
-                return true;
+                case 'pd-carriage':
+                  return true;
               }
-              case 'pd-carriage':
-                return true;
             }
+          }
+        }
+
+        // Click wire to unplug it cleanly
+        const wireHits = raycaster.intersectObjects(harness.wireMeshes, false);
+        if (wireHits.length > 0) {
+          const wireId = wireHits[0].object.userData.pickWireId as string | undefined;
+          if (wireId) {
+            curr.removeWire(wireId);
+            curr.setHoveredId(null);
+            return true;
           }
         }
 
         const bbHit = bb3d.pick(raycaster);
         if (!bbHit) return false;
 
-        if (bbHit.kind === 'wire') {
-          curr.removeWire(bbHit.id);
-          curr.setHoveredId(null);
-          return true;
-        }
         if (bbHit.kind === 'hole') {
           const t = bbHit.id;
+          // If placing custom component via 3D holes, route click into placing state!
+          if (curr.placingPart) {
+            curr.pickHoleForPlacing(t);
+            return true;
+          }
           if (curr.selectedHole && curr.selectedHole !== t) {
             curr.addWire(curr.selectedHole, t, t.includes('-') ? '#1e293b' : '#3fe4ff');
             curr.setSelectedHole(null);
@@ -240,7 +301,13 @@ export function BenchViewport() {
           }
           return true;
         }
+
         if (bbHit.kind === 'component') {
+          const clickedComp = curr.components.find((c) => c.id === bbHit.id);
+          if (clickedComp?.kind === 'switch') {
+            curr.toggleSwitchComponent(clickedComp.id);
+          }
+          curr.setSelectedComponentId(bbHit.id);
           curr.setHoveredId(bbHit.id);
           return true;
         }
@@ -279,7 +346,7 @@ export function BenchViewport() {
       },
 
       onPointerUp: (event) => {
-        if (wireDragStart && controllerRef.current) {
+        if (wireDragStart && controllerRef.current && !labRef.current.placingPart) {
           const rect = controllerRef.current.renderer.domElement.getBoundingClientRect();
           const ndc = new THREE.Vector2(
             ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1,
@@ -306,41 +373,57 @@ export function BenchViewport() {
       instrumentsRef.current = null;
       opticsRef.current = null;
       breadboardRef.current = null;
+      harnessRef.current = null;
       controller.dispose();
       controllerRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    opticsRef.current?.sync(lab.optics);
-    controllerRef.current?.scene.updateMatrixWorld(true);
-    instrumentsRef.current?.sync(
+    const hw3d = instrumentsRef.current;
+    const opt3d = opticsRef.current;
+    const bb3d = breadboardRef.current;
+    const harness = harnessRef.current;
+    const controller = controllerRef.current;
+    if (!hw3d || !opt3d || !bb3d || !harness || !controller) return;
+
+    const isOptics = spec.benchType === 'optics';
+    opt3d.group.visible = isOptics;
+    bb3d.group.visible = !isOptics;
+    hw3d.setStageLayout(spec.benchType);
+
+    if (isOptics) opt3d.sync(lab.optics);
+    controller.scene.updateMatrixWorld(true);
+
+    hw3d.sync(
       lab.psu,
       lab.dmm,
       lab.solved.ch1State,
       lab.solved.ch2State,
       lab.solved.dmmReading,
     );
-    if (instrumentsRef.current && opticsRef.current && breadboardRef.current) {
-      const mergedAnchors = new Map<TerminalRef, THREE.Object3D>([
-        ...instrumentsRef.current.terminalAnchors,
-        ...opticsRef.current.terminalAnchors,
-      ]);
-      breadboardRef.current.sync(
-        lab.components,
-        lab.wires,
-        mergedAnchors,
-        lab.selectedHole,
-        lab.hoveredId,
-      );
+    if (!isOptics) {
+      bb3d.sync(lab.components, lab.selectedHole, lab.hoveredId, lab.selectedComponentId);
     }
+
+    const poses = new Map<TerminalRef, WireTerminalPose>([
+      ...hw3d.getTerminalPoses(),
+      ...(isOptics ? opt3d.getTerminalPoses() : bb3d.getHolePoses()),
+    ]);
+    const obstacles: ChassisObstacle[] = [
+      ...hw3d.getObstacles(),
+      ...(isOptics ? opt3d.getObstacles() : bb3d.getObstacles()),
+    ];
+    harness.sync(lab.wires, poses, obstacles, lab.hoveredId);
   }, [
+    spec.benchType,
     lab.psu,
     lab.dmm,
     lab.optics,
     lab.components,
     lab.wires,
     lab.selectedHole,
+    lab.selectedComponentId,
     lab.hoveredId,
     lab.solved.ch1State,
     lab.solved.ch2State,
@@ -363,7 +446,7 @@ export function BenchViewport() {
 
       <div className="viewport-hud-top">
         <div className="camera-bar" role="toolbar" aria-label="Camera Presets">
-          {PRESET_ORDER.map((presetId) => (
+          {presetOrder.map((presetId) => (
             <button
               key={presetId}
               type="button"
@@ -378,7 +461,19 @@ export function BenchViewport() {
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <div className="viewport-hint mono" data-testid="viewport-hint">
-            {selectedHole ? (
+            {placingPart ? (
+              <span style={{ color: 'var(--led-green)' }}>
+                Placing {placingPart.kind} ({placingPart.pinsPicked.length}/
+                {placingPart.kind === 'bjt_npn' || placingPart.kind === 'mosfet_n' ? 3 : 2} holes){' '}
+                <button
+                  type="button"
+                  onClick={() => startPlacingPart(null)}
+                  style={{ background: 'none', border: 0, color: 'var(--trace)', cursor: 'pointer', fontFamily: 'var(--mono)' }}
+                >
+                  [cancel]
+                </button>
+              </span>
+            ) : selectedHole ? (
               <span>
                 Origin: <strong>{selectedHole}</strong>{' '}
                 <button
@@ -399,7 +494,7 @@ export function BenchViewport() {
             ) : hoveredId ? (
               <span>{hoveredId}</span>
             ) : (
-              <span>Orbit · Click lenses/knobs · DMM: {dmmLabel}</span>
+              <span>Orbit · Click parts/holes · DMM: {dmmLabel}</span>
             )}
           </div>
 

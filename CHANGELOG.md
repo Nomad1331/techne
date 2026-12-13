@@ -5,6 +5,23 @@
 
 ---
 
+## [0.8.1] - 2026-12-13 07:03 IST (Phase 2 Polish — Obstacle-Aware 3D Wire Routing, Per-Experiment Stage Organization & Universal Parts Builder)
+### Added / Changed
+- **Obstacle-Aware 3D Cable Routing (`apps/web/src/scene/wireRouter.ts`, `WireHarness3D.ts`, `instruments3d.ts`, `OpticalBench.ts`):**
+  - Eliminated wire-through-chassis clipping (reported via live inspection photo) by moving both `OPTICS:PD_ANODE` and `OPTICS:PD_CATHODE` posts to the front `+Z` face of the photodiode carriage, adding normal-aligned banana stems (`s0`/`s1`), front-corridor obstacle `Box3` avoidance, direct breadboard-to-instrument catenary arcs, and a multi-pass floor-undershoot guard (`y >= 0.055`).
+  - Added automated 3D geometry test suite (`apps/web/tests/wireRouter.test.ts`, `npm test`) verifying `0` obstacle hits and `minY >= 0.04` across `AP-07`, plus `KNOWN-BAD-RED` catching naive Bezier intersections through `PHY 8240D`.
+- **Per-Experiment Organized Bench & Dynamic Presets (`BenchViewport.tsx`, `SceneController.ts`, `OpticalBench.ts`, `BreadboardBench.ts`):**
+  - Hid inactive rigs per workspace (`Optical Bench` hides breadboard & preset; `Breadboard Labs` hide optical rail/lens tray & preset) and arranged active equipment in an ergonomic semi-circle.
+- **Universal Custom Component Builder & Reorganized UI (`apps/web/src/lab/PartsTray.tsx`, `labStore.tsx`, `SchematicSync.tsx`, `App.tsx`, `PhysitechPHY8240D.tsx`):**
+  - Enabled free component building (`Resistor` with E12 quick chips + custom Ω, `Capacitor`, `Inductor`, `PN Diode`, `Zener Diode`, `NPN BJT`, `NMOSFET`, `Switch`) via both **Click 3D Holes** and auto-advancing quick slots across ALL breadboard practicals + Freestyle, with live 3D EIA bands / package meshes, interactive 3D switch toggling, live part inspector/editor, and auto-fit `ELK` SVG viewBox with non-overlapping footer.
+  - Separated right-hand UI cleanly into `Controls`, `Parts/Wires`, and `Data & Plot`, collapsing unused `CH2` panel cleanly via `+ Expand CH2` on single-supply labs.
+### Verification (`post-final-edit`)
+- `npm test`: `20/20` `@techne/engine` tests (`640ms`) + `2/2` `@techne/web` `wireRouter.test.ts` checks (`6ms`) passed.
+- `npm run typecheck`, `npm run build` (`9.27s`), `npm run build:offline` (`2,986.83 kB` in `9.36s`), and `npm run verify:e2e` passed (`0` console/page errors; confirmed custom capacitor/switch/resistor-edit inside `BEEE-02`, 3D placing HUD prompt, and clean optical bench framing).
+- Visually inspected `v2_ap07_optics.png`, `v2_ap07_overview.png`, `v2_beee02_parts.png`, `v2_beee04_mpt.png` via `read_file`.
+
+---
+
 ## [0.8.0] - 2026-12-12 22:59 IST (Brick 08 & Phase 2 Complete — AP-07 Photodiode Optical Bench Showcase, 4 BEEE Flagship Labs & Verifier Hardening)
 ### Added / Changed
 - **3D Interactive Optical Bench (`apps/web/src/benches/OpticalBench.ts`, `BenchViewport.tsx`):**

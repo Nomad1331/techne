@@ -11,11 +11,11 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
-  overview: { id: 'overview', label: 'Bench', position: [-0.05, 10.6, 15.2], target: [0.15, 0.55, -0.4] },
-  breadboard: { id: 'breadboard', label: 'Breadboard', position: [0.3, 6.7, 5.2], target: [0.3, 0.22, 1.35] },
-  psu: { id: 'psu', label: 'PHY 8240D', position: [-4.6, 2.55, 5.1], target: [-4.6, 1.25, -2.1] },
-  optics: { id: 'optics', label: 'Optical Rail', position: [0.85, 3.6, 3.7], target: [0.85, 0.72, -1.8] },
-  dmm: { id: 'dmm', label: 'DMM', position: [5.4, 4.4, 4.2], target: [5.3, 0.65, 0.7] },
+  overview: { id: 'overview', label: 'Bench', position: [0.2, 9.6, 15.6], target: [0.3, 0.65, -0.05] },
+  breadboard: { id: 'breadboard', label: 'Breadboard', position: [0.2, 6.4, 4.9], target: [0.2, 0.22, 0.95] },
+  psu: { id: 'psu', label: 'PHY 8240D', position: [-3.9, 2.55, 5.2], target: [-3.9, 1.2, -0.65] },
+  optics: { id: 'optics', label: 'Optical Rail', position: [0.45, 3.35, 4.7], target: [0.45, 0.68, -0.3] },
+  dmm: { id: 'dmm', label: 'DMM', position: [4.6, 4.3, 3.8], target: [4.6, 0.45, 0.4] },
 };
 
 export interface InteractivePickHandler {

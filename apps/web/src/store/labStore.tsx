@@ -58,6 +58,12 @@ export interface GuidedStepStatus {
   completed: boolean;
 }
 
+export interface PlacingPartDraft {
+  kind: 'resistor' | 'capacitor' | 'inductor' | 'diode' | 'zener' | 'bjt_npn' | 'mosfet_n' | 'switch';
+  value: number; // ohms for R, uF for C, mH for L, Vz for Zener
+  pinsPicked: TerminalRef[];
+}
+
 export interface LabContextValue {
   experimentId: ExperimentId;
   spec: ExperimentSpec;
@@ -69,6 +75,8 @@ export interface LabContextValue {
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
+  selectedComponentId: string | null;
+  placingPart: PlacingPartDraft | null;
   hoveredId: string | null;
   observations: ObservationRow[];
   solved: SolvedLabState;
@@ -89,11 +97,16 @@ export interface LabContextValue {
   removeFilterLens: () => void;
 
   setSelectedHole: (ref: TerminalRef | null) => void;
+  setSelectedComponentId: (id: string | null) => void;
+  startPlacingPart: (draft: Omit<PlacingPartDraft, 'pinsPicked'> | null) => void;
+  pickHoleForPlacing: (hole: TerminalRef) => boolean;
   setHoveredId: (id: string | null) => void;
   addWire: (from: TerminalRef, to: TerminalRef, color?: string) => void;
   removeWire: (wireId: string) => void;
   setVariableLoadOhms: (ohms: number) => void;
   addComponent: (comp: CircuitComponent) => void;
+  updateComponentValue: (compId: string, nextValue: number) => void;
+  toggleSwitchComponent: (compId: string) => void;
   removeComponent: (compId: string) => void;
   toggleComponentPresent: (compId: string) => void;
 
@@ -191,10 +204,13 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
+  const [selectedComponentId, setSelectedComponentId] = useState<string | null>(null);
+  const [placingPart, setPlacingPart] = useState<PlacingPartDraft | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [observations, setObservations] = useState<ObservationRow[]>([]);
 
   const wireSeqRef = useRef(100);
+  const compSeqRef = useRef(10);
   const rowSeqRef = useRef(1);
 
   const spec = EXPERIMENTS[experimentId];
@@ -275,6 +291,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
+    setSelectedComponentId(null);
+    setPlacingPart(null);
     setHoveredId(null);
     setObservations([]);
   };
@@ -375,10 +393,87 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const addComponent = (comp: CircuitComponent) => {
     setComponents((prev) => [...prev, comp]);
+    setSelectedComponentId(comp.id);
+  };
+
+  const makePlacedComponent = (
+    draft: PlacingPartDraft,
+    pins: TerminalRef[],
+  ): CircuitComponent => {
+    compSeqRef.current += 1;
+    const prefixMap: Record<PlacingPartDraft['kind'], string> = {
+      resistor: 'R',
+      capacitor: 'C',
+      inductor: 'L',
+      diode: 'D',
+      zener: 'DZ',
+      bjt_npn: 'Q',
+      mosfet_n: 'M',
+      switch: 'SW',
+    };
+    const id = `${prefixMap[draft.kind]}${compSeqRef.current}`;
+    switch (draft.kind) {
+      case 'resistor':
+        return { id, kind: 'resistor', pins: [pins[0], pins[1]], resistanceOhms: Math.max(1, draft.value) };
+      case 'capacitor':
+        return { id, kind: 'capacitor', pins: [pins[0], pins[1]], capacitanceF: Math.max(1e-12, draft.value * 1e-6) };
+      case 'inductor':
+        return { id, kind: 'inductor', pins: [pins[0], pins[1]], inductanceH: Math.max(1e-9, draft.value * 1e-3) };
+      case 'diode':
+        return { id, kind: 'diode', pins: [pins[0], pins[1]] };
+      case 'zener':
+        return { id, kind: 'zener', pins: [pins[0], pins[1]], zenerVoltageV: Math.max(1.8, draft.value), zenerResistanceOhms: 5 };
+      case 'bjt_npn':
+        return { id, kind: 'bjt_npn', pins: [pins[0], pins[1], pins[2]], betaF: 100 };
+      case 'mosfet_n':
+        return { id, kind: 'mosfet_n', pins: [pins[0], pins[1], pins[2]], thresholdV: 1.5, kN: 0.02 };
+      case 'switch':
+        return { id, kind: 'switch', pins: [pins[0], pins[1]], closed: true };
+    }
+  };
+
+  const startPlacingPart = (draft: Omit<PlacingPartDraft, 'pinsPicked'> | null) => {
+    setSelectedHole(null);
+    setPlacingPart(draft ? { ...draft, pinsPicked: [] } : null);
+  };
+
+  const pickHoleForPlacing = (hole: TerminalRef): boolean => {
+    if (!placingPart) return false;
+    if (placingPart.pinsPicked.includes(hole)) return true;
+    const needed = placingPart.kind === 'bjt_npn' || placingPart.kind === 'mosfet_n' ? 3 : 2;
+    const nextPins = [...placingPart.pinsPicked, hole];
+    if (nextPins.length >= needed) {
+      addComponent(makePlacedComponent(placingPart, nextPins));
+      setPlacingPart(null);
+    } else {
+      setPlacingPart({ ...placingPart, pinsPicked: nextPins });
+    }
+    return true;
+  };
+
+  const updateComponentValue = (compId: string, nextValue: number) => {
+    if (!Number.isFinite(nextValue) || nextValue <= 0) return;
+    setComponents((prev) =>
+      prev.map((c) => {
+        if (c.id !== compId) return c;
+        if (c.kind === 'resistor') return { ...c, resistanceOhms: nextValue };
+        if (c.kind === 'capacitor') return { ...c, capacitanceF: nextValue * 1e-6 };
+        if (c.kind === 'inductor') return { ...c, inductanceH: nextValue * 1e-3 };
+        if (c.kind === 'zener') return { ...c, zenerVoltageV: Math.max(1.8, nextValue) };
+        return c;
+      }),
+    );
+  };
+
+  const toggleSwitchComponent = (compId: string) => {
+    setComponents((prev) =>
+      prev.map((c) => (c.id === compId && c.kind === 'switch' ? { ...c, closed: !c.closed } : c)),
+    );
   };
 
   const removeComponent = (compId: string) => {
     setComponents((prev) => prev.filter((c) => c.id !== compId));
+    setSelectedComponentId((curr) => (curr === compId ? null : curr));
   };
 
   const toggleComponentPresent = (compId: string) => {
@@ -442,6 +537,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     components,
     wires,
     selectedHole,
+    selectedComponentId,
+    placingPart,
     hoveredId,
     observations,
     solved,
@@ -459,11 +556,16 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     installFilterLens,
     removeFilterLens,
     setSelectedHole,
+    setSelectedComponentId,
+    startPlacingPart,
+    pickHoleForPlacing,
     setHoveredId,
     addWire,
     removeWire,
     setVariableLoadOhms,
     addComponent,
+    updateComponentValue,
+    toggleSwitchComponent,
     removeComponent,
     toggleComponentPresent,
     recordObservation,

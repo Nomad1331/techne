@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { DmmMode, DmmReading, SupplyState, TerminalRef } from '@techne/engine';
 import type { DmmConfig, PsuConfig } from '../data/experiments.js';
+import type { ChassisObstacle, WireTerminalPose } from './wireRouter.js';
 
 export type InstrumentControlAction =
   | { kind: 'psu-power'; ch: 'ch1' | 'ch2' }
@@ -246,6 +247,12 @@ export class HardwareInstruments3D {
   readonly group = new THREE.Group();
   readonly interactiveObjects: THREE.Object3D[] = [];
   readonly terminalAnchors = new Map<TerminalRef, THREE.Object3D>();
+  private readonly terminalKind = new Map<TerminalRef, 'psu' | 'dmm'>();
+
+  private readonly psuRoot = new THREE.Group();
+  private readonly dmmRoot = new THREE.Group();
+  private readonly psuBodyBox: THREE.Mesh;
+  private readonly dmmHolsterBox: THREE.Mesh;
 
   private readonly psuFaceTex: THREE.CanvasTexture;
   private readonly psuLouverTex: THREE.CanvasTexture;
@@ -273,9 +280,10 @@ export class HardwareInstruments3D {
   constructor() {
     this.group.name = 'BenchInstruments3D';
 
-    // ── 1. Physitech PHY 8240D Dual DC Power Supply (-4.6, 0, -2.1) ──────
-    const psuRoot = new THREE.Group();
-    psuRoot.position.set(-4.6, 0, -2.1);
+    // ── 1. Physitech PHY 8240D Dual DC Power Supply ──────────────────────
+    const psuRoot = this.psuRoot;
+    psuRoot.position.set(-4.1, 0, -0.95);
+    psuRoot.rotation.y = 0.24;
     this.group.add(psuRoot);
 
     const chassisW = 3.9;
@@ -289,6 +297,7 @@ export class HardwareInstruments3D {
       metalness: 0.25,
     });
     const bodyBox = new THREE.Mesh(new THREE.BoxGeometry(chassisW, chassisH, chassisD), coverMat);
+    this.psuBodyBox = bodyBox;
     bodyBox.position.set(0, chassisH * 0.5 + 0.08, 0);
     bodyBox.castShadow = true;
     bodyBox.receiveShadow = true;
@@ -425,6 +434,7 @@ export class HardwareInstruments3D {
       negAnchor.position.set(0, 0, 0.17);
       negPost.add(negAnchor);
       this.terminalAnchors.set(negTerm, negAnchor);
+      this.terminalKind.set(negTerm, 'psu');
 
       const posPost = makeBindingPost(0xdc2626);
       posPost.position.set(mapX(x0Px + 186), mapY(512), zFront);
@@ -435,6 +445,7 @@ export class HardwareInstruments3D {
       posAnchor.position.set(0, 0, 0.17);
       posPost.add(posAnchor);
       this.terminalAnchors.set(posTerm, posAnchor);
+      this.terminalKind.set(posTerm, 'psu');
 
       return { dispSwitch, kCoarse, kFine, kLimit };
     };
@@ -448,16 +459,17 @@ export class HardwareInstruments3D {
       ch2: { coarseV: ch2Hw.kCoarse, fineV: ch2Hw.kFine, currentLimitA: ch2Hw.kLimit },
     };
 
-    // ── 2. Digital Multimeter Twin (5.2, 0, 0.7) ──────────────────────────
-    const dmmRoot = new THREE.Group();
-    dmmRoot.position.set(5.2, 0.02, 0.7);
-    dmmRoot.rotation.y = -0.32;
+    // ── 2. Digital Multimeter Twin ────────────────────────────────────────
+    const dmmRoot = this.dmmRoot;
+    dmmRoot.position.set(4.65, 0.02, 0.55);
+    dmmRoot.rotation.y = -0.28;
     this.group.add(dmmRoot);
 
     const holster = new THREE.Mesh(
       new THREE.BoxGeometry(1.92, 0.44, 2.86),
       new THREE.MeshStandardMaterial({ color: 0xe58e09, roughness: 0.68, metalness: 0.05 }),
     );
+    this.dmmHolsterBox = holster;
     holster.position.set(0, 0.22, 0);
     holster.castShadow = true;
     holster.receiveShadow = true;
@@ -536,6 +548,7 @@ export class HardwareInstruments3D {
       anchor.position.set(0, 0.05, 0);
       g.add(anchor);
       this.terminalAnchors.set(term, anchor);
+      this.terminalKind.set(term, 'dmm');
     };
 
     makeDmmJack(-0.48, 0xdc2626, 'DMM:10A', 'DMM 10A Fused Socket');
@@ -630,6 +643,57 @@ export class HardwareInstruments3D {
       );
       this.dmmLcdTex.needsUpdate = true;
     }
+  }
+
+  setStageLayout(benchType: 'optics' | 'breadboard') {
+    if (benchType === 'optics') {
+      this.psuRoot.position.set(-3.75, 0, -0.35);
+      this.psuRoot.rotation.y = 0.22;
+      this.dmmRoot.position.set(4.55, 0.02, 0.25);
+      this.dmmRoot.rotation.y = -0.28;
+    } else {
+      this.psuRoot.position.set(-4.1, 0, -0.95);
+      this.psuRoot.rotation.y = 0.24;
+      this.dmmRoot.position.set(4.65, 0.02, 0.55);
+      this.dmmRoot.rotation.y = -0.28;
+    }
+    this.group.updateMatrixWorld(true);
+  }
+
+  getTerminalPoses(): Map<TerminalRef, WireTerminalPose> {
+    this.group.updateMatrixWorld(true);
+    const out = new Map<TerminalRef, WireTerminalPose>();
+    const psuQuat = new THREE.Quaternion();
+    const dmmQuat = new THREE.Quaternion();
+    this.psuRoot.getWorldQuaternion(psuQuat);
+    this.dmmRoot.getWorldQuaternion(dmmQuat);
+
+    this.terminalAnchors.forEach((anchor, term) => {
+      const pos = anchor.getWorldPosition(new THREE.Vector3());
+      const kind = this.terminalKind.get(term);
+      const normal =
+        kind === 'psu'
+          ? new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize()
+          : new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(dmmQuat).normalize();
+      out.set(term, { position: pos, normal, isBreadboard: false });
+    });
+    return out;
+  }
+
+  getObstacles(): ChassisObstacle[] {
+    this.group.updateMatrixWorld(true);
+    return [
+      {
+        id: 'PHY8240D',
+        box: new THREE.Box3().setFromObject(this.psuBodyBox),
+        allowTopPass: false,
+      },
+      {
+        id: 'DMM',
+        box: new THREE.Box3().setFromObject(this.dmmHolsterBox),
+        allowTopPass: false,
+      },
+    ];
   }
 
   getTerminalWorldPosition(term: TerminalRef, target = new THREE.Vector3()): THREE.Vector3 | null {

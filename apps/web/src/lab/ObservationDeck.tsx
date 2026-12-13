@@ -1,6 +1,4 @@
-import { useState } from 'react';
-import { AlertTriangle, Plus, ShieldCheck, Trash2 } from 'lucide-react';
-import type { CircuitComponent } from '@techne/engine';
+import { Trash2 } from 'lucide-react';
 import { WAVELENGTH_FILTERS } from '../data/experiments.js';
 import { useLab } from '../store/labStore.js';
 
@@ -16,7 +14,7 @@ function PlotChart({
   points: Array<{ x: number; y: number; label: string }>;
 }) {
   const W = 380;
-  const H = 152;
+  const H = 160;
   const padL = 44;
   const padR = 14;
   const padT = 18;
@@ -38,7 +36,7 @@ function PlotChart({
   const polyPoints = sorted.map((p) => `${mapX(p.x).toFixed(1)},${mapY(p.y).toFixed(1)}`).join(' ');
 
   return (
-    <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#070a0f', padding: 6 }}>
+    <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#070a0f', padding: 8 }}>
       <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-dim)', marginBottom: 4 }}>
         {title}
       </div>
@@ -96,47 +94,7 @@ function PlotChart({
 }
 
 export function ObservationDeck() {
-  const {
-    spec,
-    mode,
-    dmm,
-    components,
-    observations,
-    solved,
-    guidedProgress,
-    setVariableLoadOhms,
-    toggleComponentPresent,
-    addComponent,
-    clearObservations,
-  } = useLab();
-
-  const [newKind, setNewKind] = useState<'resistor' | 'zener' | 'diode'>('resistor');
-  const [newOhms, setNewOhms] = useState(1000);
-  const [pinA, setPinA] = useState('B30');
-  const [pinB, setPinB] = useState('B38');
-
-  // Explicit Parallel Ammeter Mistake Check
-  const isAmmeterMode = dmm.mode === 'DC_UA' || dmm.mode === 'DC_MA' || dmm.mode === 'DC_10A';
-  const dmmNetPos = solved.netlist.terminalToNet[dmm.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA'];
-  const dmmNetNeg = solved.netlist.terminalToNet['DMM:COM'];
-  const ch1Pos = solved.netlist.terminalToNet['PHY8240D:CH1+'];
-  const ch1Neg = solved.netlist.terminalToNet['PHY8240D:CH1-'];
-  const ch2Pos = solved.netlist.terminalToNet['PHY8240D:CH2+'];
-  const ch2Neg = solved.netlist.terminalToNet['PHY8240D:CH2-'];
-
-  const parallelAmmeterViolation =
-    isAmmeterMode &&
-    dmmNetPos !== undefined &&
-    dmmNetNeg !== undefined &&
-    (((dmmNetPos === ch1Pos && dmmNetNeg === ch1Neg) ||
-      (dmmNetPos === ch1Neg && dmmNetNeg === ch1Pos)) ||
-      ((dmmNetPos === ch2Pos && dmmNetNeg === ch2Neg) ||
-        (dmmNetPos === ch2Neg && dmmNetNeg === ch2Pos)) ||
-      solved.dmmReading?.fuseBlown);
-
-  const loadComp = spec.variableLoadId
-    ? components.find((c) => c.id === spec.variableLoadId)
-    : undefined;
+  const { spec, observations, clearObservations } = useLab();
 
   const plotPoints = observations.map((row) => {
     let x = row.psuCh1V;
@@ -149,189 +107,8 @@ export function ObservationDeck() {
     return { x, y, label: row.wavelengthLabel };
   });
 
-  const handleAddFreestylePart = () => {
-    const id = `${newKind === 'resistor' ? 'R' : newKind === 'zener' ? 'DZ' : 'D'}${components.length + 1}`;
-    const comp: CircuitComponent =
-      newKind === 'resistor'
-        ? { id, kind: 'resistor', pins: [pinA.toUpperCase(), pinB.toUpperCase()], resistanceOhms: newOhms }
-        : newKind === 'zener'
-          ? { id, kind: 'zener', pins: [pinA.toUpperCase(), pinB.toUpperCase()], zenerVoltageV: 5.1, zenerResistanceOhms: 5 }
-          : { id, kind: 'diode', pins: [pinA.toUpperCase(), pinB.toUpperCase()] };
-    addComponent(comp);
-  };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {parallelAmmeterViolation && (
-        <div
-          className="mono"
-          data-testid="parallel-ammeter-warning"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '7px 10px',
-            borderRadius: 4,
-            border: '1px solid rgba(255,56,92,0.55)',
-            background: 'rgba(255,56,92,0.12)',
-            color: '#fca5a5',
-            fontSize: 11,
-          }}
-        >
-          <AlertTriangle size={15} />
-          <span>
-            Parallel Ammeter Rejected: Never place DMM in {dmm.mode} across a supply rail — wire ammeters strictly IN SERIES!
-          </span>
-        </div>
-      )}
-
-      {/* Variable Load Control (BEEE-03 / BEEE-04 / BEEE-09) */}
-      {spec.variableLoadId && (
-        <div
-          style={{
-            border: '1px solid var(--rule-soft)',
-            borderRadius: 4,
-            background: 'var(--bg-inset)',
-            padding: '8px 10px',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span className="mono" style={{ fontSize: 11, color: '#60a5fa' }}>
-              Load {spec.variableLoadId}:{' '}
-              {loadComp && loadComp.kind === 'resistor' ? `${loadComp.resistanceOhms} Ω` : 'REMOVED (Open)'}
-            </span>
-            {loadComp && loadComp.kind === 'resistor' && (
-              <input
-                type="range"
-                min={100}
-                max={2200}
-                step={20}
-                data-testid="load-resistance-slider"
-                value={loadComp.resistanceOhms}
-                onChange={(e) => setVariableLoadOhms(Number(e.target.value))}
-              />
-            )}
-          </div>
-          <button
-            type="button"
-            className="btn mono"
-            style={{ fontSize: 10.5, padding: '3px 8px' }}
-            data-testid="toggle-load-btn"
-            onClick={() => toggleComponentPresent(spec.variableLoadId!)}
-          >
-            {loadComp ? `Pull ${spec.variableLoadId} (Voc/Isc)` : `Re-seat ${spec.variableLoadId}`}
-          </button>
-        </div>
-      )}
-
-      {/* Guided Step Validation */}
-      {mode === 'guided' && guidedProgress.length > 0 && (
-        <div
-          style={{
-            border: '1px solid var(--rule-soft)',
-            borderRadius: 4,
-            padding: '8px 10px',
-            background: 'var(--bg-inset)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 5,
-          }}
-        >
-          <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-mute)' }}>
-            GUIDED WIRING CHECKLIST (Click 3D Breadboard Holes or Terminal Posts to Wire)
-          </div>
-          {guidedProgress.map((st, idx) => (
-            <div
-              key={st.id}
-              data-testid={`guided-step-${st.id}`}
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 6,
-                fontSize: 11.5,
-                color: st.completed ? 'var(--led-green)' : 'var(--ink)',
-              }}
-            >
-              <ShieldCheck size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-              <div>
-                <strong>
-                  Step {idx + 1}: {st.title}
-                </strong>
-                <div style={{ fontSize: 10.5, color: 'var(--ink-dim)' }}>{st.detail}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Freestyle Component Spawner */}
-      {mode === 'freestyle' && (
-        <div
-          style={{
-            border: '1px solid var(--rule-soft)',
-            borderRadius: 4,
-            padding: '8px 10px',
-            background: 'var(--bg-inset)',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 6,
-          }}
-          data-testid="freestyle-builder"
-        >
-          <select
-            className="exp-select"
-            style={{ maxWidth: 110 }}
-            value={newKind}
-            onChange={(e) => setNewKind(e.target.value as 'resistor' | 'zener' | 'diode')}
-          >
-            <option value="resistor">Resistor</option>
-            <option value="zener">Zener 5.1V</option>
-            <option value="diode">PN Diode</option>
-          </select>
-          {newKind === 'resistor' && (
-            <input
-              type="number"
-              min={10}
-              max={1000000}
-              value={newOhms}
-              onChange={(e) => setNewOhms(Number(e.target.value))}
-              className="exp-select mono"
-              style={{ width: 82 }}
-            />
-          )}
-          <input
-            value={pinA}
-            onChange={(e) => setPinA(e.target.value)}
-            className="exp-select mono"
-            style={{ width: 64 }}
-            placeholder="Pin A"
-          />
-          <input
-            value={pinB}
-            onChange={(e) => setPinB(e.target.value)}
-            className="exp-select mono"
-            style={{ width: 64 }}
-            placeholder="Pin B"
-          />
-          <button
-            type="button"
-            className="btn btn-primary mono"
-            style={{ padding: '4px 9px', fontSize: 11 }}
-            data-testid="add-component-btn"
-            onClick={handleAddFreestylePart}
-          >
-            <Plus size={12} /> Place on Board
-          </button>
-        </div>
-      )}
-
-      {/* Plot + Observation Table */}
       <PlotChart
         title={spec.plotSpec.title}
         xLabel={spec.plotSpec.xLabel}
@@ -355,7 +132,11 @@ export function ObservationDeck() {
         )}
       </div>
 
-      {observations.length > 0 && (
+      {observations.length === 0 ? (
+        <div className="mono" style={{ fontSize: 11, color: 'var(--ink-mute)' }}>
+          Click &quot;Record Reading&quot; at the top right of this deck after adjusting voltages, filters, or load R_L.
+        </div>
+      ) : (
         <table
           style={{
             width: '100%',

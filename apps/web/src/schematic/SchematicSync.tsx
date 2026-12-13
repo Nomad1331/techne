@@ -152,7 +152,54 @@ function ComponentSymbol({
           </g>
         )}
 
+        {comp.kind === 'capacitor' && (
+          <g>
+            <line x1={-16} y1={0} x2={-4} y2={0} stroke={stroke} strokeWidth={1.8} />
+            <line x1={-4} y1={-9} x2={-4} y2={9} stroke="#60a5fa" strokeWidth={2.2} />
+            <line x1={4} y1={-9} x2={4} y2={9} stroke="#60a5fa" strokeWidth={2.2} />
+            <line x1={4} y1={0} x2={16} y2={0} stroke={stroke} strokeWidth={1.8} />
+          </g>
+        )}
+
+        {comp.kind === 'inductor' && (
+          <path
+            d="M -16 0 A 4 4 0 0 1 -8 0 A 4 4 0 0 1 0 0 A 4 4 0 0 1 8 0 A 4 4 0 0 1 16 0"
+            fill="none"
+            stroke="#f59e0b"
+            strokeWidth={2}
+          />
+        )}
+
+        {comp.kind === 'switch' && (
+          <g>
+            <circle cx={-10} cy={0} r={2.3} fill={stroke} />
+            <circle cx={10} cy={0} r={2.3} fill={stroke} />
+            <line
+              x1={-10}
+              y1={0}
+              x2={comp.closed ? 10 : 7}
+              y2={comp.closed ? 0 : -9}
+              stroke={comp.closed ? '#22e56b' : '#ef4444'}
+              strokeWidth={2.2}
+            />
+          </g>
+        )}
+
+        {(comp.kind === 'bjt_npn' || comp.kind === 'mosfet_n') && (
+          <g>
+            <circle cx={0} cy={0} r={14} fill={fill} stroke={stroke} strokeWidth={1.7} />
+            <line x1={-4} y1={-8} x2={-4} y2={8} stroke={stroke} strokeWidth={2.2} />
+            <line x1={-4} y1={-4} x2={7} y2={-9} stroke={stroke} strokeWidth={1.8} />
+            <line x1={-4} y1={4} x2={7} y2={9} stroke="#22e56b" strokeWidth={1.8} />
+          </g>
+        )}
+
         {comp.kind !== 'resistor' &&
+          comp.kind !== 'capacitor' &&
+          comp.kind !== 'inductor' &&
+          comp.kind !== 'switch' &&
+          comp.kind !== 'bjt_npn' &&
+          comp.kind !== 'mosfet_n' &&
           comp.kind !== 'zener' &&
           comp.kind !== 'diode' &&
           comp.kind !== 'photodiode' &&
@@ -325,7 +372,13 @@ export function SchematicSync() {
             label:
               found.component.kind === 'resistor'
                 ? `${found.component.id} ${found.component.resistanceOhms}Ω`
-                : found.component.id,
+                : found.component.kind === 'capacitor'
+                  ? `${found.component.id} ${(found.component.capacitanceF * 1e6).toFixed(1)}μF`
+                  : found.component.kind === 'inductor'
+                    ? `${found.component.id} ${(found.component.inductanceH * 1e3).toFixed(1)}mH`
+                    : found.component.kind === 'zener'
+                      ? `${found.component.id} ${found.component.zenerVoltageV}V`
+                      : found.component.id,
             pins: [
               { x: cx - 28, y: cy, net: found.nets[0] },
               { x: cx + 28, y: cy, net: found.nets[1] },
@@ -372,21 +425,32 @@ export function SchematicSync() {
         ? '#f8fafc'
         : WAVELENGTH_FILTERS.find((f) => f.id === optics.filterId)?.colorHex ?? '#3fe4ff';
 
+  // Auto-fit ELK dynamic bounding box cleanly inside SVG canvas when not using fixed declarative hints
+  let viewBox = '0 0 430 220';
+  if (!useDeclarative && nodes.length > 0) {
+    const xs = nodes.map((n) => n.x);
+    const ys = nodes.map((n) => n.y);
+    const minX = Math.min(...xs) - 55;
+    const minY = Math.min(...ys) - 42;
+    const w = Math.max(430, Math.max(...xs) - minX + 65);
+    const h = Math.max(220, Math.max(...ys) - minY + 52);
+    viewBox = `${minX.toFixed(0)} ${minY.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}`;
+  }
+
   return (
     <div
       style={{
         border: '1px solid var(--rule-soft)',
         borderRadius: 4,
         background: '#06080c',
-        position: 'relative',
         overflow: 'hidden',
       }}
       data-testid="schematic-svg-container"
     >
       <svg
-        viewBox="0 0 430 220"
+        viewBox={viewBox}
         width="100%"
-        height="196"
+        height="182"
         style={{ display: 'block', background: '#070a0f' }}
         data-testid="schematic-svg"
       >
@@ -395,7 +459,7 @@ export function SchematicSync() {
             <path d="M 20 0 L 0 0 0 20" fill="none" stroke="rgba(255,255,255,0.035)" strokeWidth="1" />
           </pattern>
         </defs>
-        <rect width="430" height="220" fill="url(#sch-grid)" />
+        <rect x="-500" y="-500" width="2000" height="2000" fill="url(#sch-grid)" />
 
         {/* Live copper/cyan schematic wires derived strictly from MNA NetIds */}
         {edges.map((e) => (
@@ -447,19 +511,17 @@ export function SchematicSync() {
       <div
         className="mono"
         style={{
-          position: 'absolute',
-          bottom: 5,
-          left: 8,
-          right: 8,
+          padding: '4px 9px',
+          borderTop: '1px solid var(--rule-soft)',
+          background: '#080b10',
           display: 'flex',
           justifyContent: 'space-between',
           fontSize: 10,
           color: 'var(--ink-mute)',
-          pointerEvents: 'none',
         }}
       >
         <span>{useDeclarative ? 'Synced Schematic Twin' : 'Freestyle ELK Orthogonal Layout'}</span>
-        <span>{edges.length} net traces · hover any symbol to highlight in 3D</span>
+        <span>{edges.length} net traces · hover symbol to inspect</span>
       </div>
     </div>
   );

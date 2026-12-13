@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { TerminalRef } from '@techne/engine';
 import { WAVELENGTH_FILTERS, type OpticalConfig, type WavelengthFilterId } from '../data/experiments.js';
+import type { ChassisObstacle, WireTerminalPose } from '../scene/wireRouter.js';
 
 export type OpticalPickAction =
   | { kind: 'lamp-toggle' }
@@ -9,7 +10,7 @@ export type OpticalPickAction =
   | { kind: 'pd-carriage' }
   | { kind: 'terminal'; terminal: TerminalRef };
 
-const RAIL_ORIGIN = new THREE.Vector3(0.85, 0, -2.2);
+const RAIL_ORIGIN = new THREE.Vector3(0.45, 0, -0.65);
 const RAIL_LEN = 5.6;
 const LAMP_X = -2.25;
 const LENS_X = -0.85;
@@ -204,19 +205,19 @@ export class OpticalBench3D {
     this.mountedLensSlot.position.set(0, 0.82, 0);
     holderGroup.add(this.mountedLensSlot);
 
-    // 4. Removable Spare Lens Rack right in front of optical rail (z = +0.86)
+    // 4. Removable Spare Lens Rack cleanly staged along left/center front of optical rail
     const rack = new THREE.Mesh(
-      new THREE.BoxGeometry(4.45, 0.12, 0.56),
+      new THREE.BoxGeometry(3.85, 0.12, 0.54),
       new THREE.MeshStandardMaterial({ color: 0x161c24, roughness: 0.6 }),
     );
-    rack.position.set(0.05, 0.06, 0.86);
+    rack.position.set(-0.78, 0.06, 0.86);
     rack.receiveShadow = true;
     this.group.add(rack);
 
     WAVELENGTH_FILTERS.forEach((opt, i) => {
-      const slotX = -1.78 + i * 0.61;
-      const trayItem = makeLensMesh(opt.colorHex, opt.id === 'dark', 0.92);
-      trayItem.position.set(slotX, 0.36, 0.86);
+      const slotX = -2.34 + i * 0.52;
+      const trayItem = makeLensMesh(opt.colorHex, opt.id === 'dark', 0.88);
+      trayItem.position.set(slotX, 0.35, 0.86);
       trayItem.rotation.y = Math.PI / 2;
       tagPick(
         trayItem,
@@ -262,29 +263,29 @@ export class OpticalBench3D {
     pdWindow.position.set(-0.22, 0.82, 0);
     this.pdCarriage.add(pdWindow);
 
-    // Anode (-) and Cathode (+) External Terminal Posts on Photodiode Box
-    const makePdPost = (zOff: number, color: number, term: TerminalRef, label: string) => {
+    // Anode (-) and Cathode (+) BOTH on front (+Z) face skirt of Photodiode Box
+    const makePdPost = (xOff: number, color: number, term: TerminalRef, label: string) => {
       const pGroup = new THREE.Group();
-      pGroup.position.set(0.04, 0.52, zOff);
+      pGroup.position.set(xOff, 0.62, 0.28);
       const col = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.068, 0.14, 12),
+        new THREE.CylinderGeometry(0.056, 0.064, 0.14, 12),
         new THREE.MeshStandardMaterial({ color, roughness: 0.35 }),
       );
       col.rotation.x = Math.PI / 2;
-      col.position.z = zOff > 0 ? 0.06 : -0.06;
+      col.position.z = 0.06;
       pGroup.add(col);
       tagPick(pGroup, { kind: 'terminal', terminal: term }, label);
       this.interactiveObjects.push(pGroup);
       this.pdCarriage.add(pGroup);
 
       const anchor = new THREE.Object3D();
-      anchor.position.set(0, 0, zOff > 0 ? 0.14 : -0.14);
+      anchor.position.set(0, 0, 0.14);
       pGroup.add(anchor);
       this.terminalAnchors.set(term, anchor);
     };
 
-    makePdPost(0.28, 0xdc2626, 'OPTICS:PD_CATHODE', 'OPTICS:PD_CATHODE (Red)');
-    makePdPost(-0.28, 0x111827, 'OPTICS:PD_ANODE', 'OPTICS:PD_ANODE (Black)');
+    makePdPost(-0.14, 0x111827, 'OPTICS:PD_ANODE', 'OPTICS:PD_ANODE (Black)');
+    makePdPost(0.14, 0xdc2626, 'OPTICS:PD_CATHODE', 'OPTICS:PD_CATHODE (Red)');
 
     // 6. Dual Volumetric Beam Cones (Pre-lens broadband + Post-lens filtered!)
     this.preBeamMat = new THREE.MeshBasicMaterial({
@@ -360,6 +361,45 @@ export class OpticalBench3D {
         grp.visible = !isInHolder;
       });
     }
+  }
+
+  getTerminalPoses(): Map<TerminalRef, WireTerminalPose> {
+    this.group.updateMatrixWorld(true);
+    const out = new Map<TerminalRef, WireTerminalPose>();
+    const normal = new THREE.Vector3(0, -0.08, 1).normalize();
+    this.terminalAnchors.forEach((anchor, term) => {
+      out.set(term, {
+        position: anchor.getWorldPosition(new THREE.Vector3()),
+        normal: normal.clone(),
+        isBreadboard: false,
+      });
+    });
+    return out;
+  }
+
+  getObstacles(): ChassisObstacle[] {
+    this.group.updateMatrixWorld(true);
+    const ox = RAIL_ORIGIN.x;
+    const oy = RAIL_ORIGIN.y;
+    const oz = RAIL_ORIGIN.z;
+    return [
+      {
+        id: 'OPTICAL_RAIL_AND_BEAM',
+        box: new THREE.Box3(
+          new THREE.Vector3(ox - RAIL_LEN * 0.5, oy, oz - 0.45),
+          new THREE.Vector3(ox + RAIL_LEN * 0.5, oy + 1.45, oz + 0.38),
+        ),
+        allowTopPass: false,
+      },
+      {
+        id: 'OPTICAL_LENS_TRAY',
+        box: new THREE.Box3(
+          new THREE.Vector3(ox - 2.75, oy, oz + 0.52),
+          new THREE.Vector3(ox + 1.15, oy + 0.62, oz + 1.18),
+        ),
+        allowTopPass: true,
+      },
+    ];
   }
 
   getInteractiveTargets(): THREE.Object3D[] {

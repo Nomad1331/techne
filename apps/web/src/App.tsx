@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, ExternalLink, ShieldCheck } from 'lucide-react';
 import {
   EXPERIMENT_ORDER,
   EXPERIMENTS,
@@ -10,6 +10,7 @@ import {
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
 import { ObservationDeck } from './lab/ObservationDeck.js';
+import { PartsTray } from './lab/PartsTray.js';
 import { BenchViewport } from './scene/BenchViewport.js';
 import { SchematicSync } from './schematic/SchematicSync.js';
 import { LabProvider, useLab } from './store/labStore.js';
@@ -20,7 +21,7 @@ const MODES: Array<{ id: LabMode; label: string }> = [
   { id: 'freestyle', label: 'Freestyle' },
 ];
 
-type DeckTab = 'instruments' | 'observations' | 'guide';
+type DeckTab = 'controls' | 'parts' | 'observations';
 
 function formatCompact(val: number, unit: string, fallback = '--'): string {
   if (!Number.isFinite(val)) return fallback;
@@ -39,17 +40,25 @@ function WorkbenchInner() {
     components,
     observations,
     solved,
+    guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
     setMode,
     updateOptics,
     installFilterLens,
     removeFilterLens,
+    setVariableLoadOhms,
+    toggleComponentPresent,
     recordObservation,
-    removeWire,
   } = useLab();
 
-  const [deckTab, setDeckTab] = useState<DeckTab>('instruments');
+  const [deckTab, setDeckTab] = useState<DeckTab>('controls');
+  const [expandCh2, setExpandCh2] = useState<boolean>(false);
+
+  // Automatically expand CH2 only when experiment actually uses dual supply (BEEE-02) or Freestyle
+  useEffect(() => {
+    setExpandCh2(spec.initialPsu.ch2.powerOn || spec.id === 'FREESTYLE');
+  }, [spec.id, spec.initialPsu.ch2.powerOn]);
 
   const dmmText = solved.dmmReading
     ? solved.dmmReading.fuseBlown
@@ -66,6 +75,28 @@ function WorkbenchInner() {
       : `${(solved.ch1State?.terminalVoltageV ?? psu.ch1.coarseV + psu.ch1.fineV).toFixed(2)} V · ${(
           Math.abs(solved.ch1State?.outputCurrentA ?? 0) * 1000
         ).toFixed(2)} mA (${solved.ch1State?.mode ?? 'CV'})`;
+
+  const isAmmeterMode = dmm.mode === 'DC_UA' || dmm.mode === 'DC_MA' || dmm.mode === 'DC_10A';
+  const dmmNetPos = solved.netlist.terminalToNet[dmm.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA'];
+  const dmmNetNeg = solved.netlist.terminalToNet['DMM:COM'];
+  const ch1Pos = solved.netlist.terminalToNet['PHY8240D:CH1+'];
+  const ch1Neg = solved.netlist.terminalToNet['PHY8240D:CH1-'];
+  const ch2Pos = solved.netlist.terminalToNet['PHY8240D:CH2+'];
+  const ch2Neg = solved.netlist.terminalToNet['PHY8240D:CH2-'];
+
+  const parallelAmmeterViolation =
+    isAmmeterMode &&
+    dmmNetPos !== undefined &&
+    dmmNetNeg !== undefined &&
+    (((dmmNetPos === ch1Pos && dmmNetNeg === ch1Neg) ||
+      (dmmNetPos === ch1Neg && dmmNetNeg === ch1Pos)) ||
+      ((dmmNetPos === ch2Pos && dmmNetNeg === ch2Neg) ||
+        (dmmNetPos === ch2Neg && dmmNetNeg === ch2Pos)) ||
+      solved.dmmReading?.fuseBlown);
+
+  const loadComp = spec.variableLoadId
+    ? components.find((c) => c.id === spec.variableLoadId)
+    : undefined;
 
   const hasErrors =
     solved.solution.diagnostics.some((d) => d.severity === 'error') ||
@@ -132,10 +163,11 @@ function WorkbenchInner() {
       <main className="stage-grid">
         <BenchViewport />
 
-        <aside className="twin-deck" aria-label="2D Schematic and Instruments Deck">
+        <aside className="twin-deck" aria-label="2D Schematic and Workbench Controls">
+          {/* Top-Right: Clean 2D Schematic Twin + Critical Inline Guided/Fault Bar */}
           <section className="deck-section">
             <div className="section-header">
-              <span className="section-title">2D Schematic Twin</span>
+              <span className="section-title">2D Circuit Twin</span>
               <div className="mono" style={{ fontSize: 11, display: 'flex', gap: 10 }}>
                 <span style={{ color: 'var(--led-green)' }} data-testid="readout-psu-ch1">
                   {ch1Text}
@@ -149,7 +181,7 @@ function WorkbenchInner() {
               </div>
             </div>
 
-            <div className="section-body" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className="section-body" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
               <SchematicSync />
 
               <div
@@ -169,120 +201,87 @@ function WorkbenchInner() {
                 </span>
               </div>
 
-              {spec.benchType === 'optics' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                    {WAVELENGTH_FILTERS.map((f) => {
-                      const active = optics.lensInstalled && optics.filterId === f.id;
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          className="btn mono"
-                          data-testid={`filter-${f.id}`}
-                          style={{
-                            padding: '3px 7px',
-                            fontSize: 10.5,
-                            borderColor: active ? f.colorHex : 'var(--rule)',
-                            background: active ? 'rgba(255,255,255,0.08)' : 'var(--bg-elevated)',
-                          }}
-                          onClick={() => installFilterLens(f.id)}
-                        >
-                          <span
-                            style={{
-                              width: 7,
-                              height: 7,
-                              borderRadius: '50%',
-                              background: f.colorHex,
-                            }}
-                          />
-                          {f.id === 'dark' ? 'Dark Cap' : `${f.id}nm`}
-                        </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      className="btn mono"
-                      data-testid="filter-remove"
+              {parallelAmmeterViolation && (
+                <div
+                  className="mono"
+                  data-testid="parallel-ammeter-warning"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '5px 8px',
+                    borderRadius: 4,
+                    border: '1px solid rgba(255,56,92,0.55)',
+                    background: 'rgba(255,56,92,0.12)',
+                    color: '#fca5a5',
+                    fontSize: 10.5,
+                  }}
+                >
+                  <AlertTriangle size={14} />
+                  <span>
+                    Parallel Ammeter Rejected: Never place DMM in {dmm.mode} across a supply rail — wire strictly IN SERIES!
+                  </span>
+                </div>
+              )}
+
+              {mode === 'guided' && guidedProgress.length > 0 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 3,
+                    padding: '5px 8px',
+                    borderRadius: 4,
+                    border: '1px solid var(--rule-soft)',
+                    background: 'var(--bg-inset)',
+                  }}
+                >
+                  {guidedProgress.map((st, idx) => (
+                    <div
+                      key={st.id}
+                      data-testid={`guided-step-${st.id}`}
                       style={{
-                        padding: '3px 7px',
-                        fontSize: 10.5,
-                        borderColor: !optics.lensInstalled ? 'var(--trace)' : 'var(--rule)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 11,
+                        color: st.completed ? 'var(--led-green)' : 'var(--ink-dim)',
                       }}
-                      onClick={removeFilterLens}
                     >
-                      Remove Lens
-                    </button>
-                  </div>
-
-                  <div
-                    className="mono"
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      gap: 10,
-                      fontSize: 10.5,
-                      color: 'var(--ink-dim)',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      className="btn mono"
-                      data-testid="lamp-toggle-btn"
-                      style={{
-                        padding: '2px 7px',
-                        fontSize: 10,
-                        color: optics.lampOn ? '#fde047' : 'var(--ink-mute)',
-                      }}
-                      onClick={() => updateOptics({ lampOn: !optics.lampOn })}
-                    >
-                      Lamp {optics.lampOn ? 'ON' : 'OFF'}
-                    </button>
-
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <span>Intensity {optics.irradianceMwCm2} mW/cm²</span>
-                      <input
-                        type="range"
-                        min={2}
-                        max={30}
-                        step={1}
-                        data-testid="optics-intensity-slider"
-                        value={optics.irradianceMwCm2}
-                        onChange={(e) => updateOptics({ irradianceMwCm2: Number(e.target.value) })}
-                      />
-                    </label>
-
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <span>Dist {optics.distanceCm} cm</span>
-                      <input
-                        type="range"
-                        min={8}
-                        max={35}
-                        step={1}
-                        data-testid="optics-distance-slider"
-                        value={optics.distanceCm}
-                        onChange={(e) => updateOptics({ distanceCm: Number(e.target.value) })}
-                      />
-                    </label>
-                  </div>
+                      <ShieldCheck size={12} />
+                      <span>
+                        Step {idx + 1}: {st.title}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           </section>
 
+          {/* Bottom-Right: Purpose-Separated Workbench Tabs */}
           <section className="deck-section">
             <div className="section-header" style={{ gap: 8 }}>
-              <div className="seg-group" role="tablist" aria-label="Bench Instrument Panel">
+              <div className="seg-group" role="tablist" aria-label="Workbench Panel">
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={deckTab === 'instruments'}
-                  className={`seg-btn ${deckTab === 'instruments' ? 'active' : ''}`}
+                  aria-selected={deckTab === 'controls'}
+                  className={`seg-btn ${deckTab === 'controls' ? 'active' : ''}`}
                   data-testid="tab-instruments"
-                  onClick={() => setDeckTab('instruments')}
+                  onClick={() => setDeckTab('controls')}
                 >
-                  PHY 8240D & DMM
+                  Controls
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={deckTab === 'parts'}
+                  className={`seg-btn ${deckTab === 'parts' ? 'active' : ''}`}
+                  data-testid="tab-parts"
+                  onClick={() => setDeckTab('parts')}
+                >
+                  {spec.benchType === 'optics' ? `Wires (${wires.length})` : `Parts (${components.length})`}
                 </button>
                 <button
                   type="button"
@@ -292,17 +291,7 @@ function WorkbenchInner() {
                   data-testid="tab-observations"
                   onClick={() => setDeckTab('observations')}
                 >
-                  Lab Deck & Plot ({observations.length})
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={deckTab === 'guide'}
-                  className={`seg-btn ${deckTab === 'guide' ? 'active' : ''}`}
-                  data-testid="tab-guide"
-                  onClick={() => setDeckTab('guide')}
-                >
-                  Wires & Faults
+                  Data & Plot ({observations.length})
                 </button>
               </div>
 
@@ -316,58 +305,211 @@ function WorkbenchInner() {
               </button>
             </div>
 
-            <div className="section-body" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {deckTab === 'instruments' && (
+            <div className="section-body" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {deckTab === 'controls' && (
                 <>
-                  <PhysitechPHY8240D />
+                  {/* Optical Bench Controls ONLY when Optical Bench experiment active */}
+                  {spec.benchType === 'optics' && (
+                    <div
+                      style={{
+                        border: '1px solid rgba(63,228,255,0.28)',
+                        borderRadius: 5,
+                        background: '#0d131a',
+                        padding: 9,
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 7,
+                      }}
+                      data-testid="panel-optical-rail"
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span className="mono" style={{ fontSize: 11, fontWeight: 600, color: 'var(--trace)' }}>
+                          OPTICAL RAIL · FILTER LENSES & CARRIAGE
+                        </span>
+                        <button
+                          type="button"
+                          className="btn mono"
+                          data-testid="lamp-toggle-btn"
+                          style={{
+                            padding: '2px 8px',
+                            fontSize: 10,
+                            color: optics.lampOn ? '#fde047' : 'var(--ink-mute)',
+                          }}
+                          onClick={() => updateOptics({ lampOn: !optics.lampOn })}
+                        >
+                          Lamp {optics.lampOn ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                        {WAVELENGTH_FILTERS.map((f) => {
+                          const active = optics.lensInstalled && optics.filterId === f.id;
+                          return (
+                            <button
+                              key={f.id}
+                              type="button"
+                              className="btn mono"
+                              data-testid={`filter-${f.id}`}
+                              style={{
+                                padding: '3px 7px',
+                                fontSize: 10.5,
+                                borderColor: active ? f.colorHex : 'var(--rule)',
+                                background: active ? 'rgba(255,255,255,0.09)' : 'var(--bg-elevated)',
+                              }}
+                              onClick={() => installFilterLens(f.id)}
+                            >
+                              <span
+                                style={{
+                                  width: 7,
+                                  height: 7,
+                                  borderRadius: '50%',
+                                  background: f.colorHex,
+                                }}
+                              />
+                              {f.id === 'dark' ? 'Dark Cap' : `${f.id}nm`}
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          className="btn mono"
+                          data-testid="filter-remove"
+                          style={{
+                            padding: '3px 7px',
+                            fontSize: 10.5,
+                            borderColor: !optics.lensInstalled ? 'var(--trace)' : 'var(--rule)',
+                          }}
+                          onClick={removeFilterLens}
+                        >
+                          Remove Lens
+                        </button>
+                      </div>
+
+                      <div
+                        className="mono"
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: 12,
+                          fontSize: 10.5,
+                          color: 'var(--ink-dim)',
+                        }}
+                      >
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <span>Intensity {optics.irradianceMwCm2} mW/cm²</span>
+                          <input
+                            type="range"
+                            min={2}
+                            max={30}
+                            step={1}
+                            data-testid="optics-intensity-slider"
+                            value={optics.irradianceMwCm2}
+                            onChange={(e) => updateOptics({ irradianceMwCm2: Number(e.target.value) })}
+                          />
+                        </label>
+
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                          <span>Distance {optics.distanceCm} cm</span>
+                          <input
+                            type="range"
+                            min={8}
+                            max={35}
+                            step={1}
+                            data-testid="optics-distance-slider"
+                            value={optics.distanceCm}
+                            onChange={(e) => updateOptics({ distanceCm: Number(e.target.value) })}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Variable Load Quick Bar when preset has variable load RL */}
+                  {spec.variableLoadId && (
+                    <div
+                      style={{
+                        border: '1px solid var(--rule-soft)',
+                        borderRadius: 4,
+                        background: 'var(--bg-inset)',
+                        padding: '6px 10px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span className="mono" style={{ fontSize: 11, color: '#60a5fa' }}>
+                          Load {spec.variableLoadId}:{' '}
+                          {loadComp && loadComp.kind === 'resistor' ? `${loadComp.resistanceOhms} Ω` : 'PULLED'}
+                        </span>
+                        {loadComp && loadComp.kind === 'resistor' && (
+                          <input
+                            type="range"
+                            min={100}
+                            max={2200}
+                            step={20}
+                            data-testid="load-resistance-slider"
+                            value={loadComp.resistanceOhms}
+                            onChange={(e) => setVariableLoadOhms(Number(e.target.value))}
+                          />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn mono"
+                        style={{ fontSize: 10.5, padding: '2px 8px' }}
+                        data-testid="toggle-load-btn"
+                        onClick={() => toggleComponentPresent(spec.variableLoadId!)}
+                      >
+                        {loadComp ? `Pull ${spec.variableLoadId} (Voc/Isc)` : `Re-seat ${spec.variableLoadId}`}
+                      </button>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <PhysitechPHY8240D showCh2={expandCh2} />
+                    {!expandCh2 && (
+                      <button
+                        type="button"
+                        className="btn mono"
+                        style={{ alignSelf: 'flex-end', fontSize: 10, padding: '2px 7px', color: 'var(--ink-mute)' }}
+                        onClick={() => setExpandCh2(true)}
+                      >
+                        + Expand CH2
+                      </button>
+                    )}
+                  </div>
+
                   <DigitalMultimeter />
                 </>
               )}
 
+              {deckTab === 'parts' && <PartsTray />}
+
               {deckTab === 'observations' && <ObservationDeck />}
 
-              {deckTab === 'guide' && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {solved.solution.diagnostics.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {solved.solution.diagnostics.map((d, idx) => (
-                        <div
-                          key={`${d.code}-${idx}`}
-                          className="mono"
-                          data-testid={`diag-${d.code}`}
-                          style={{
-                            fontSize: 11,
-                            padding: '5px 8px',
-                            borderRadius: 4,
-                            border: '1px solid rgba(255,56,92,0.35)',
-                            background: 'rgba(255,56,92,0.1)',
-                            color: d.severity === 'error' ? '#fca5a5' : '#fde68a',
-                          }}
-                        >
-                          [{d.code}] {d.message}
-                        </div>
-                      ))}
+              {solved.solution.diagnostics.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {solved.solution.diagnostics.map((d, idx) => (
+                    <div
+                      key={`${d.code}-${idx}`}
+                      className="mono"
+                      data-testid={`diag-${d.code}`}
+                      style={{
+                        fontSize: 10.5,
+                        padding: '4px 8px',
+                        borderRadius: 4,
+                        border: '1px solid rgba(255,56,92,0.35)',
+                        background: 'rgba(255,56,92,0.1)',
+                        color: d.severity === 'error' ? '#fca5a5' : '#fde68a',
+                      }}
+                    >
+                      [{d.code}] {d.message}
                     </div>
-                  )}
-
-                  <div className="mono" style={{ fontSize: 11, color: 'var(--ink-mute)' }}>
-                    Active Patch Wires ({wires.length}) — click here or on the 3D cable to disconnect:
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {wires.map((w) => (
-                      <button
-                        key={w.id}
-                        type="button"
-                        className="btn mono"
-                        style={{ fontSize: 10.5, padding: '3px 7px' }}
-                        data-testid={`remove-wire-${w.id}`}
-                        onClick={() => removeWire(w.id)}
-                      >
-                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: w.color ?? '#3fe4ff' }} />
-                        {w.from} → {w.to} ×
-                      </button>
-                    ))}
-                  </div>
+                  ))}
                 </div>
               )}
             </div>

@@ -13,7 +13,7 @@
     "dev": "npm --workspace @techne/web run dev",
     "build": "npm --workspace @techne/web run build",
     "build:offline": "npm --workspace @techne/web run build:offline",
-    "test": "npm --workspace @techne/engine test",
+    "test": "npm --workspace @techne/engine test && npm --workspace @techne/web test",
     "typecheck": "npm --workspace @techne/engine run typecheck && npm --workspace @techne/benches run typecheck && npm --workspace @techne/web run typecheck",
     "verify:videos": "node scripts/verify_videos.mjs --self-test && node scripts/verify_videos.mjs",
     "verify:docs": "node scripts/render_videos_doc.mjs --self-test && node scripts/render_videos_doc.mjs --check",

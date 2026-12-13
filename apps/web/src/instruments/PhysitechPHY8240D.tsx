@@ -258,7 +258,7 @@ function ChannelBay({
   );
 }
 
-export function PhysitechPHY8240D() {
+export function PhysitechPHY8240D({ showCh2 = true }: { showCh2?: boolean }) {
   const { psu, solved } = useLab();
 
   return (
@@ -279,13 +279,19 @@ export function PhysitechPHY8240D() {
           PHYSITECH <span style={{ color: 'var(--led-green)' }}>PHY 8240D</span> · DUAL DC RPS
         </div>
         <span className="mono" style={{ fontSize: 10, color: 'var(--ink-mute)' }}>
-          0–30 V · 1.5 A CC
+          {showCh2 ? '0–30 V · DUAL CH' : '0–30 V · CH1 ACTIVE'}
         </span>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-        <ChannelBay ch="ch1" label="CH 1 (LEFT)" cfg={psu.ch1} solved={solved.ch1State} />
-        <ChannelBay ch="ch2" label="CH 2 (RIGHT)" cfg={psu.ch2} solved={solved.ch2State} />
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: showCh2 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
+          gap: 8,
+        }}
+      >
+        <ChannelBay ch="ch1" label={showCh2 ? 'CH 1 (LEFT)' : 'CH 1 (MAIN OUTPUT)'} cfg={psu.ch1} solved={solved.ch1State} />
+        {showCh2 && <ChannelBay ch="ch2" label="CH 2 (RIGHT)" cfg={psu.ch2} solved={solved.ch2State} />}
       </div>
     </div>
   );
