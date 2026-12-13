@@ -10,7 +10,6 @@ import {
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
 import { ObservationDeck } from './lab/ObservationDeck.js';
-import { PartsTray } from './lab/PartsTray.js';
 import { BenchViewport } from './scene/BenchViewport.js';
 import { SchematicSync } from './schematic/SchematicSync.js';
 import { LabProvider, useLab } from './store/labStore.js';
@@ -21,7 +20,7 @@ const MODES: Array<{ id: LabMode; label: string }> = [
   { id: 'freestyle', label: 'Freestyle' },
 ];
 
-type DeckTab = 'controls' | 'parts' | 'observations';
+type DeckTab = 'controls' | 'wires' | 'observations';
 
 function formatCompact(val: number, unit: string, fallback = '--'): string {
   if (!Number.isFinite(val)) return fallback;
@@ -49,13 +48,13 @@ function WorkbenchInner() {
     removeFilterLens,
     setVariableLoadOhms,
     toggleComponentPresent,
+    removeWire,
     recordObservation,
   } = useLab();
 
   const [deckTab, setDeckTab] = useState<DeckTab>('controls');
   const [expandCh2, setExpandCh2] = useState<boolean>(false);
 
-  // Automatically expand CH2 only when experiment actually uses dual supply (BEEE-02) or Freestyle
   useEffect(() => {
     setExpandCh2(spec.initialPsu.ch2.powerOn || spec.id === 'FREESTYLE');
   }, [spec.id, spec.initialPsu.ch2.powerOn]);
@@ -164,7 +163,6 @@ function WorkbenchInner() {
         <BenchViewport />
 
         <aside className="twin-deck" aria-label="2D Schematic and Workbench Controls">
-          {/* Top-Right: Clean 2D Schematic Twin + Critical Inline Guided/Fault Bar */}
           <section className="deck-section">
             <div className="section-header">
               <span className="section-title">2D Circuit Twin</span>
@@ -259,7 +257,6 @@ function WorkbenchInner() {
             </div>
           </section>
 
-          {/* Bottom-Right: Purpose-Separated Workbench Tabs */}
           <section className="deck-section">
             <div className="section-header" style={{ gap: 8 }}>
               <div className="seg-group" role="tablist" aria-label="Workbench Panel">
@@ -276,12 +273,12 @@ function WorkbenchInner() {
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={deckTab === 'parts'}
-                  className={`seg-btn ${deckTab === 'parts' ? 'active' : ''}`}
-                  data-testid="tab-parts"
-                  onClick={() => setDeckTab('parts')}
+                  aria-selected={deckTab === 'wires'}
+                  className={`seg-btn ${deckTab === 'wires' ? 'active' : ''}`}
+                  data-testid="tab-wires"
+                  onClick={() => setDeckTab('wires')}
                 >
-                  {spec.benchType === 'optics' ? `Wires (${wires.length})` : `Parts (${components.length})`}
+                  Wires ({wires.length})
                 </button>
                 <button
                   type="button"
@@ -308,7 +305,6 @@ function WorkbenchInner() {
             <div className="section-body" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
               {deckTab === 'controls' && (
                 <>
-                  {/* Optical Bench Controls ONLY when Optical Bench experiment active */}
                   {spec.benchType === 'optics' && (
                     <div
                       style={{
@@ -425,7 +421,6 @@ function WorkbenchInner() {
                     </div>
                   )}
 
-                  {/* Variable Load Quick Bar when preset has variable load RL */}
                   {spec.variableLoadId && (
                     <div
                       style={{
@@ -487,7 +482,28 @@ function WorkbenchInner() {
                 </>
               )}
 
-              {deckTab === 'parts' && <PartsTray />}
+              {deckTab === 'wires' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="mono" style={{ fontSize: 10.5, color: 'var(--ink-mute)' }}>
+                    Active Patch Wires ({wires.length}) — click any cable below or in 3D to unplug:
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                    {wires.map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        className="btn mono"
+                        style={{ fontSize: 10.5, padding: '3px 7px' }}
+                        data-testid={`remove-wire-${w.id}`}
+                        onClick={() => removeWire(w.id)}
+                      >
+                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: w.color ?? '#3fe4ff' }} />
+                        {w.from} → {w.to} ×
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {deckTab === 'observations' && <ObservationDeck />}
 

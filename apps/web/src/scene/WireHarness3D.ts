@@ -46,23 +46,25 @@ export class WireHarness3D {
       tube.userData.pickWireId = w.id;
       tube.userData.pickLabel = `Wire ${w.from} → ${w.to} (Click to disconnect)`;
 
-      // Metal banana ferrule tips at external instrument jacks
+      // Metal/molded banana boot seated snugly on external terminal tip along connector normal
       if (!a.isBreadboard) {
+        const dirA = a.normal.clone().normalize();
         const plugA = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.036, 0.036, 0.1, 10),
+          new THREE.CylinderGeometry(0.038, 0.042, 0.13, 12),
           new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 }),
         );
-        plugA.position.copy(a.position);
-        plugA.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.normal.clone().normalize());
+        plugA.position.copy(a.position).addScaledVector(dirA, 0.03);
+        plugA.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirA);
         this.group.add(plugA);
       }
       if (!b.isBreadboard) {
+        const dirB = b.normal.clone().normalize();
         const plugB = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.036, 0.036, 0.1, 10),
+          new THREE.CylinderGeometry(0.038, 0.042, 0.13, 12),
           new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4 }),
         );
-        plugB.position.copy(b.position);
-        plugB.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.normal.clone().normalize());
+        plugB.position.copy(b.position).addScaledVector(dirB, 0.03);
+        plugB.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirB);
         this.group.add(plugB);
       }
 

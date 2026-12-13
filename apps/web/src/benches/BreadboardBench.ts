@@ -290,7 +290,7 @@ export class BreadboardBench3D {
           ),
           new THREE.Vector3(
             BREADBOARD_CENTER.x + BOARD_W * 0.5,
-            BOARD_H + 0.16,
+            BOARD_H,
             BREADBOARD_CENTER.z + BOARD_D * 0.5,
           ),
         ),

@@ -12,6 +12,7 @@ import {
 } from './SceneController.js';
 import { WireHarness3D } from './WireHarness3D.js';
 import type { ChassisObstacle, WireTerminalPose } from './wireRouter.js';
+import { ComponentFab } from '../lab/ComponentFab.js';
 import { useLab } from '../store/labStore.js';
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -510,6 +511,8 @@ export function BenchViewport() {
           </button>
         </div>
       </div>
+
+      <ComponentFab />
     </section>
   );
 }

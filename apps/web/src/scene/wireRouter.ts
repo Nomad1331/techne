@@ -108,21 +108,29 @@ export function routeBenchWire(
     return new THREE.CatmullRomCurve3([p0, s0, mid, s1, p1], false, 'centripetal', 0.35);
   }
 
-  // Exit straight out along connector axis (banana stem length ~0.26..0.34)
-  const stemLenA = a.isBreadboard ? 0.16 : 0.32;
-  const stemLenB = b.isBreadboard ? 0.16 : 0.32;
+  // Exit straight out along connector axis
+  const stemLenA = a.isBreadboard ? 0.26 : 0.34;
+  const stemLenB = b.isBreadboard ? 0.26 : 0.34;
   const s0 = p0.clone().addScaledVector(a.normal.clone().normalize(), stemLenA);
   const s1 = p1.clone().addScaledVector(b.normal.clone().normalize(), stemLenB);
 
-  // For instrument -> breadboard leads whose stem exits cleanly above/in front of its own chassis,
-  // build a direct sweeping elevated catenary directly into the breadboard hole instead of detouring out to z=+2.5
+  // Instrument <-> Breadboard test lead: single silky arched curve straight from front/top terminal to breadboard hole
   if (a.isBreadboard !== b.isBreadboard) {
-    const mid = s0.clone().add(s1).multiplyScalar(0.5);
-    const span = s0.distanceTo(s1);
-    mid.y = Math.max(s0.y, s1.y) + Math.min(0.85, 0.22 + span * 0.08) + (laneIndex % 3) * 0.04;
+    const instPos = a.isBreadboard ? s1 : s0;
+    const holePos = a.isBreadboard ? s0 : s1;
+    const span = instPos.distanceTo(holePos);
+    const apexY = Math.max(instPos.y, holePos.y) + Math.min(0.95, 0.3 + span * 0.09) + (laneIndex % 3) * 0.04;
+    const mid = instPos.clone().add(holePos).multiplyScalar(0.5);
+    mid.y = apexY;
+    // Keep midpoint slightly forward of back-row cabinets so wire flows gracefully
+    mid.z = Math.max(mid.z, instPos.z * 0.45 + holePos.z * 0.55);
+
     const directPts = [p0, s0, nudgeClear(mid, obstacles), s1, p1];
-    const directCurve = new THREE.CatmullRomCurve3(directPts, false, 'centripetal', 0.35);
-    if (findCurveCollisions(directCurve, obstacles, 28).length === 0) {
+    const directCurve = new THREE.CatmullRomCurve3(directPts, false, 'centripetal', 0.4);
+    const hits = findCurveCollisions(directCurve, obstacles, 28).filter(
+      (h) => h.obstacleId !== 'BREADBOARD_830' || h.point.y < 0.22,
+    );
+    if (hits.length === 0) {
       return directCurve;
     }
   }

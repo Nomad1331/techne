@@ -5,6 +5,21 @@
 
 ---
 
+## [0.8.2] - 2026-12-13 07:22 IST (Floating Searchable Component Bubble FAB, HV Unlock & Zero-Hairpin Direct Breadboard Leads)
+### Added / Changed
+- **Floating `+ Add Part` Bubble & 3D Hole Placement (`apps/web/src/lab/ComponentFab.tsx`, `BenchViewport.tsx`, `App.tsx`):**
+  - Replaced the right-deck `Parts` tab with a sleek bottom-right floating `+ Add Part` bubble opening a collapsible, searchable, scrollable component menu (`Resistor`, `Capacitor`, `Inductor`, `PN Diode`, `Zener`, `NPN BJT`, `NMOSFET`, `Switch`) with E12 quick presets, custom numeric input, and 1-click **`Click 3D Holes`** placement directly onto the 830-hole board.
+  - Added a bottom-left floating inspector pill (`edit value`, `toggle switch`, `remove part`) upon selecting any placed component.
+- **Zero-Hairpin Direct Breadboard Leads (`apps/web/src/scene/wireRouter.ts`, `BreadboardBench.ts`, `WireHarness3D.ts`):**
+  - Fixed `BREADBOARD_830` obstacle top (`BOARD_H`) and upward stem exit so `PHY8240D`/`DMM` -> breadboard leads route via smooth direct catenaries instead of falling into desk-corridor hairpins; seated banana ferrule boots cleanly along connector normals; lifted `DESK_WIRE_Y = 0.18` with floor-undershoot refinement (`minY >= 0.055`).
+- **`PHY 8240D` `0–30 V Spec` + Unlockable `HV (0–250 V)` Toggle (`PhysitechPHY8240D.tsx`):**
+  - Preserved real `0–30 V` Physitech `PHY 8240D` lab limit by default while adding `0–30V SPEC · Unlock HV` (`0–250 V`, `5 V` coarse step) and removing the `30 V` LED display clamp (`<= 999.9 V`).
+### Verification
+- `npm test`: `20/20` `@techne/engine` tests + `2/2` `wireRouter.test.ts` checks (`0` collisions, `minY >= 0.04`, `KNOWN-BAD-RED` catches naive Bezier).
+- `npm run typecheck`, `npm run build`, and `npm run verify:e2e`: passed (`0` console/page errors; confirmed `Click 3D Holes` placement on `C39–C44`, HV `40.0V` output, and clean screenshots `v3_ap07_overview.png`, `v3_beee02_fab.png`, `v3_beee02_breadboard.png`).
+
+---
+
 ## [0.8.1] - 2026-12-13 07:03 IST (Phase 2 Polish — Obstacle-Aware 3D Wire Routing, Per-Experiment Stage Organization & Universal Parts Builder)
 ### Added / Changed
 - **Obstacle-Aware 3D Cable Routing (`apps/web/src/scene/wireRouter.ts`, `WireHarness3D.ts`, `instruments3d.ts`, `OpticalBench.ts`):**

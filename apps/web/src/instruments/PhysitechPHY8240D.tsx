@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { SupplyState, TerminalRef } from '@techne/engine';
 import type { PsuChannelConfig } from '../data/experiments.js';
 import { useLab } from '../store/labStore.js';
@@ -11,10 +12,10 @@ function formatLedDigits(
   if (cfg.fuseBlown || solved?.fuseBlown) return 'FUS';
   if (cfg.displayMode === 'AMPS') {
     const amps = Math.abs(solved?.outputCurrentA ?? 0);
-    return Math.min(9.99, amps).toFixed(2).padStart(4, '0');
+    return Math.min(99.9, amps).toFixed(2).padStart(4, '0');
   }
   const volts = solved ? Math.abs(solved.terminalVoltageV) : Math.abs(cfg.coarseV + cfg.fineV);
-  return Math.min(30, volts).toFixed(1).padStart(4, '0');
+  return Math.min(999.9, volts).toFixed(1).padStart(4, '0');
 }
 
 function ChannelBay({
@@ -22,11 +23,13 @@ function ChannelBay({
   label,
   cfg,
   solved,
+  maxCoarseV,
 }: {
   ch: 'ch1' | 'ch2';
   label: string;
   cfg: PsuChannelConfig;
   solved: SupplyState | null;
+  maxCoarseV: number;
 }) {
   const { updatePsuChannel, resetPsuFuse, selectedHole, setSelectedHole, addWire } = useLab();
 
@@ -162,8 +165,8 @@ function ChannelBay({
           label="COARSE"
           value={cfg.coarseV}
           min={0}
-          max={30}
-          step={1}
+          max={maxCoarseV}
+          step={maxCoarseV > 30 ? 5 : 1}
           unit="V"
           colorScheme="grey"
           disabled={!cfg.powerOn}
@@ -259,7 +262,9 @@ function ChannelBay({
 }
 
 export function PhysitechPHY8240D({ showCh2 = true }: { showCh2?: boolean }) {
-  const { psu, solved } = useLab();
+  const { psu, solved, updatePsuChannel } = useLab();
+  const [hvUnlocked, setHvUnlocked] = useState(false);
+  const maxCoarseV = hvUnlocked ? 250 : 30;
 
   return (
     <div
@@ -274,13 +279,34 @@ export function PhysitechPHY8240D({ showCh2 = true }: { showCh2?: boolean }) {
       }}
       data-testid="panel-phy8240d"
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <div className="mono" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em' }}>
           PHYSITECH <span style={{ color: 'var(--led-green)' }}>PHY 8240D</span> · DUAL DC RPS
         </div>
-        <span className="mono" style={{ fontSize: 10, color: 'var(--ink-mute)' }}>
-          {showCh2 ? '0–30 V · DUAL CH' : '0–30 V · CH1 ACTIVE'}
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            className="btn mono"
+            data-testid="psu-hv-toggle"
+            title="Real PHY 8240D hardware is 0-30 V per channel. Click to unlock up to 250 V."
+            style={{
+              padding: '2px 7px',
+              fontSize: 9.5,
+              borderColor: hvUnlocked ? 'var(--amber)' : 'var(--rule)',
+              color: hvUnlocked ? 'var(--amber)' : 'var(--ink-dim)',
+            }}
+            onClick={() => {
+              const next = !hvUnlocked;
+              setHvUnlocked(next);
+              if (!next) {
+                if (psu.ch1.coarseV > 30) updatePsuChannel('ch1', { coarseV: 30 });
+                if (psu.ch2.coarseV > 30) updatePsuChannel('ch2', { coarseV: 30 });
+              }
+            }}
+          >
+            {hvUnlocked ? 'HV UNLOCKED (0–250V)' : '0–30V SPEC · Unlock HV'}
+          </button>
+        </div>
       </div>
 
       <div
@@ -290,8 +316,22 @@ export function PhysitechPHY8240D({ showCh2 = true }: { showCh2?: boolean }) {
           gap: 8,
         }}
       >
-        <ChannelBay ch="ch1" label={showCh2 ? 'CH 1 (LEFT)' : 'CH 1 (MAIN OUTPUT)'} cfg={psu.ch1} solved={solved.ch1State} />
-        {showCh2 && <ChannelBay ch="ch2" label="CH 2 (RIGHT)" cfg={psu.ch2} solved={solved.ch2State} />}
+        <ChannelBay
+          ch="ch1"
+          label={showCh2 ? 'CH 1 (LEFT)' : 'CH 1 (MAIN OUTPUT)'}
+          cfg={psu.ch1}
+          solved={solved.ch1State}
+          maxCoarseV={maxCoarseV}
+        />
+        {showCh2 && (
+          <ChannelBay
+            ch="ch2"
+            label="CH 2 (RIGHT)"
+            cfg={psu.ch2}
+            solved={solved.ch2State}
+            maxCoarseV={maxCoarseV}
+          />
+        )}
       </div>
     </div>
   );
