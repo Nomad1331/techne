@@ -75,7 +75,7 @@ export function BenchViewport() {
       const isOptics = curr.spec.benchType === 'optics';
       opt3d.group.visible = isOptics;
       bb3d.group.visible = !isOptics;
-      hw3d.setStageLayout(curr.spec.benchType);
+      hw3d.setStageLayout(curr.spec.benchType, Boolean(curr.spec.hasFgenCro));
 
       if (isOptics) opt3d.sync(curr.optics);
       controller.scene.updateMatrixWorld(true);
@@ -86,6 +86,9 @@ export function BenchViewport() {
         curr.solved.ch1State,
         curr.solved.ch2State,
         curr.solved.dmmReading,
+        curr.fgen,
+        curr.solvedTransient,
+        curr.solved.netlist.terminalToNet,
       );
       if (!isOptics) {
         bb3d.sync(curr.components, curr.selectedHole, curr.hoveredId, curr.selectedComponentId);
@@ -391,7 +394,7 @@ export function BenchViewport() {
     const isOptics = spec.benchType === 'optics';
     opt3d.group.visible = isOptics;
     bb3d.group.visible = !isOptics;
-    hw3d.setStageLayout(spec.benchType);
+    hw3d.setStageLayout(spec.benchType, Boolean(spec.hasFgenCro));
 
     if (isOptics) opt3d.sync(lab.optics);
     controller.scene.updateMatrixWorld(true);
@@ -402,6 +405,9 @@ export function BenchViewport() {
       lab.solved.ch1State,
       lab.solved.ch2State,
       lab.solved.dmmReading,
+      lab.fgen,
+      lab.solvedTransient,
+      lab.solved.netlist.terminalToNet,
     );
     if (!isOptics) {
       bb3d.sync(lab.components, lab.selectedHole, lab.hoveredId, lab.selectedComponentId);
@@ -418,9 +424,11 @@ export function BenchViewport() {
     harness.sync(lab.wires, poses, obstacles, lab.hoveredId);
   }, [
     spec.benchType,
+    spec.hasFgenCro,
     lab.psu,
     lab.dmm,
     lab.optics,
+    lab.fgen,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -429,6 +437,7 @@ export function BenchViewport() {
     lab.solved.ch1State,
     lab.solved.ch2State,
     lab.solved.dmmReading,
+    lab.solvedTransient,
   ]);
 
   useEffect(() => {

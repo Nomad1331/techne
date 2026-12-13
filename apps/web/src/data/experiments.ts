@@ -1,9 +1,11 @@
 import {
   AP_07_PHOTODIODE,
+  BEEE_01_SAFETY_INSTRUMENTS,
   BEEE_02_SUPERPOSITION,
   BEEE_03_THEVENIN,
   BEEE_04_NORTON_MPT,
   BEEE_09_ZENER,
+  BEEE_10_CE_AMPLIFIER,
   type PracticalBenchId,
   type PracticalBenchPreset,
 } from '@techne/benches';
@@ -66,6 +68,12 @@ export interface OpticalConfig {
   distanceCm: number;
 }
 
+export interface FgenConfig {
+  enabled: boolean;
+  amplitudeMv: number;
+  frequencyHz: number;
+}
+
 export interface SchematicPositionHint {
   id: string;
   x: number;
@@ -100,6 +108,9 @@ export interface ExperimentSpec {
   videoUrl: string;
   videoTitle: string;
   formulaNote: string;
+  hasFgenCro?: boolean;
+  colorCodeTargetId?: string;
+  initialFgen: FgenConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -146,9 +157,10 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     manualTitle: cat.manualTitle,
     videoUrl: cat.videoUrl,
     videoTitle: cat.videoTitle,
+    initialFgen: preset.initialFgen ?? { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
     initialPsu: {
       ch1: {
-        powerOn: true,
+        powerOn: preset.initialCh1PowerOn ?? true,
         coarseV: Math.floor(preset.initialCh1V),
         fineV: Number((preset.initialCh1V % 1).toFixed(2)),
         currentLimitA: preset.benchType === 'optics' ? 0.5 : 1.0,
@@ -173,10 +185,12 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
 
 export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'AP-07': fromPreset(AP_07_PHOTODIODE),
+  'BEEE-01': fromPreset(BEEE_01_SAFETY_INSTRUMENTS),
   'BEEE-02': fromPreset(BEEE_02_SUPERPOSITION),
   'BEEE-03': fromPreset(BEEE_03_THEVENIN),
   'BEEE-04': fromPreset(BEEE_04_NORTON_MPT),
   'BEEE-09': fromPreset(BEEE_09_ZENER),
+  'BEEE-10': fromPreset(BEEE_10_CE_AMPLIFIER),
   FREESTYLE: {
     id: 'FREESTYLE',
     shortCode: 'FREE',
@@ -187,6 +201,7 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     videoUrl: 'https://www.youtube.com/watch?v=YAlnEchWRQg',
     videoTitle: 'Techne Open Prototyping Workbench',
     formulaNote: 'Place components, patch wires, and probe any node live with MNA.',
+    initialFgen: { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -233,9 +248,11 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
 
 export const EXPERIMENT_ORDER: ExperimentId[] = [
   'AP-07',
+  'BEEE-01',
   'BEEE-02',
   'BEEE-03',
   'BEEE-04',
   'BEEE-09',
+  'BEEE-10',
   'FREESTYLE',
 ];

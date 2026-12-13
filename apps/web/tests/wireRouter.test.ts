@@ -107,4 +107,87 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
       true,
     );
   });
+
+  it('routes all BEEE-10 CE amplifier PSU, DMM, FGEN, and CRO wires cleanly around FGEN_CRO and chassis boxes', () => {
+    const psuPos = new THREE.Vector3(-5.2, 0, -0.95);
+    const psuQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.24, 0));
+    const dmmPos = new THREE.Vector3(4.65, 0.02, 0.55);
+    const dmmQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.28, 0));
+    const rackPos = new THREE.Vector3(-0.1, 0, -2.35);
+
+    const psuOut = (lx: number, ly: number, lz: number): WireTerminalPose => ({
+      position: new THREE.Vector3(lx, ly, lz).applyQuaternion(psuQuat).add(psuPos),
+      normal: new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize(),
+      isBreadboard: false,
+    });
+    const dmmJack = (lx: number, lz: number): WireTerminalPose => ({
+      position: new THREE.Vector3(lx, 0.535, lz).applyQuaternion(dmmQuat).add(dmmPos),
+      normal: new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(dmmQuat).normalize(),
+      isBreadboard: false,
+    });
+    const rackOut = (lx: number): WireTerminalPose => ({
+      position: new THREE.Vector3(lx, 0.34, 1.55 * 0.5 + 0.01 + 0.17).add(rackPos),
+      normal: new THREE.Vector3(0, -0.05, 1),
+      isBreadboard: false,
+    });
+    const bbHole = (col: number, zLocal: number): WireTerminalPose => ({
+      position: new THREE.Vector3(0.2 + (col - 32) * 0.092, 0.225, 0.95 + zLocal),
+      normal: new THREE.Vector3(0, 1, 0),
+      isBreadboard: true,
+    });
+
+    const obstacles: ChassisObstacle[] = [
+      {
+        id: 'PHY8240D',
+        box: new THREE.Box3(
+          new THREE.Vector3(-1.95, 0.08, -1.3),
+          new THREE.Vector3(1.95, 2.4, 1.3),
+        ).applyMatrix4(new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1))),
+        allowTopPass: false,
+      },
+      {
+        id: 'DMM',
+        box: new THREE.Box3(
+          new THREE.Vector3(-0.96, 0, -1.43),
+          new THREE.Vector3(0.96, 0.46, 1.43),
+        ).applyMatrix4(new THREE.Matrix4().compose(dmmPos, dmmQuat, new THREE.Vector3(1, 1, 1))),
+        allowTopPass: false,
+      },
+      {
+        id: 'FGEN_CRO',
+        box: new THREE.Box3(
+          new THREE.Vector3(-1.65, 0.06, -0.775),
+          new THREE.Vector3(1.65, 1.41, 0.775),
+        ).applyMatrix4(new THREE.Matrix4().makeTranslation(rackPos.x, rackPos.y, rackPos.z)),
+        allowTopPass: false,
+      },
+      {
+        id: 'BREADBOARD_830',
+        box: new THREE.Box3(new THREE.Vector3(-2.83, 0, -0.125), new THREE.Vector3(3.23, 0.22, 2.025)),
+        allowTopPass: true,
+      },
+    ];
+
+    const wires: Array<[WireTerminalPose, WireTerminalPose]> = [
+      [psuOut(-0.65, 0.65, 1.48), bbHole(5, -0.74)],
+      [psuOut(-1.05, 0.65, 1.48), bbHole(5, 0.86)],
+      [bbHole(18, -0.56), dmmJack(0.0, 1.02)],
+      [dmmJack(0.48, 1.02), bbHole(18, 0.86)],
+      [rackOut(-1.32), bbHole(10, -0.56)],
+      [rackOut(-0.88), bbHole(8, 0.86)],
+      [rackOut(0.42), bbHole(10, -0.376)],
+      [rackOut(0.88), bbHole(28, -0.56)],
+      [rackOut(1.34), bbHole(12, 0.86)],
+    ];
+
+    wires.forEach(([a, b], i) => {
+      const curve = routeBenchWire(a, b, obstacles, i);
+      const hits = findCurveCollisions(curve, obstacles);
+      expect(hits, `BEEE-10 wire ${i} hit obstacle: ${JSON.stringify(hits[0])}`).toEqual([]);
+      for (let s = 0; s <= 32; s++) {
+        const pt = curve.getPoint(s / 32);
+        expect(pt.y, `BEEE-10 wire ${i} sank into floor at y=${pt.y}`).toBeGreaterThanOrEqual(0.04);
+      }
+    });
+  });
 });

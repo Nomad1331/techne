@@ -4,6 +4,7 @@ import {
   compileBreadboardNetlist,
   createDefaultBenchRegistry,
   solveNonlinearDC,
+  solveTransient,
   type CircuitComponent,
   type CompiledNetlist,
   type DmmMode,
@@ -12,6 +13,7 @@ import {
   type NonlinearDCSolution,
   type SupplyState,
   type TerminalRef,
+  type TransientSolution,
 } from '@techne/engine';
 import {
   EXPERIMENTS,
@@ -19,6 +21,7 @@ import {
   type DmmConfig,
   type ExperimentId,
   type ExperimentSpec,
+  type FgenConfig,
   type LabMode,
   type OpticalConfig,
   type PsuChannelConfig,
@@ -72,6 +75,7 @@ export interface LabContextValue {
   psu: PsuConfig;
   dmm: DmmConfig;
   optics: OpticalConfig;
+  fgen: FgenConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -80,6 +84,7 @@ export interface LabContextValue {
   hoveredId: string | null;
   observations: ObservationRow[];
   solved: SolvedLabState;
+  solvedTransient: TransientSolution | null;
   guidedProgress: GuidedStepStatus[];
   topologyMatchesTarget: boolean;
 
@@ -93,6 +98,7 @@ export interface LabContextValue {
   updateDmm: (patch: Partial<DmmConfig>) => void;
   resetDmmFuse: () => void;
   updateOptics: (patch: Partial<OpticalConfig>) => void;
+  updateFgen: (patch: Partial<FgenConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -141,6 +147,7 @@ function buildEngineComponents(
   psu: PsuConfig,
   dmm: DmmConfig,
   optics: OpticalConfig,
+  fgen: FgenConfig,
   wires: JumperWire[],
 ): CircuitComponent[] {
   const result: CircuitComponent[] = baseComponents.map((c) => {
@@ -180,6 +187,19 @@ function buildEngineComponents(
     });
   }
 
+  if (wireTouches('FGEN:SIG+') || wireTouches('FGEN:GND')) {
+    result.push({
+      id: 'FGEN',
+      kind: 'dc_voltage_source',
+      pins: ['FGEN:SIG+', 'FGEN:GND'],
+      voltageV: 0,
+      sineOverlay: {
+        amplitudeV: fgen.enabled ? fgen.amplitudeMv / 1000 : 0,
+        frequencyHz: fgen.frequencyHz,
+      },
+    });
+  }
+
   result.push({
     id: 'DMM1',
     kind: 'dmm',
@@ -201,6 +221,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [psu, setPsu] = useState<PsuConfig>(() => structuredClone(initialSpec.initialPsu));
   const [dmm, setDmm] = useState<DmmConfig>(() => structuredClone(initialSpec.initialDmm));
   const [optics, setOptics] = useState<OpticalConfig>(() => structuredClone(initialSpec.initialOptics));
+  const [fgen, setFgen] = useState<FgenConfig>(() => structuredClone(initialSpec.initialFgen));
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
@@ -217,7 +238,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const solved = useMemo<SolvedLabState>(() => {
     const t0 = performance.now();
-    const activeComponents = buildEngineComponents(components, psu, dmm, optics, wires);
+    const activeComponents = buildEngineComponents(components, psu, dmm, optics, fgen, wires);
     const netlist = compileBreadboardNetlist(
       { components: activeComponents, wires },
       benchRegistry,
@@ -234,7 +255,19 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       activeComponents,
       solveMs,
     };
-  }, [components, psu, dmm, optics, wires]);
+  }, [components, psu, dmm, optics, fgen, wires]);
+
+  const solvedTransient = useMemo<TransientSolution | null>(() => {
+    const active = spec.hasFgenCro || wires.some((w) => w.from === 'FGEN:SIG+' || w.to === 'FGEN:SIG+');
+    if (!active) return null;
+    const freq = Math.max(100, fgen.frequencyHz);
+    const period = 1 / freq;
+    return solveTransient(solved.netlist, {
+      dtS: period / 40,
+      durationS: period * 3,
+      initializeFromDC: true,
+    });
+  }, [spec.hasFgenCro, wires, fgen.frequencyHz, solved.netlist]);
 
   // Latch real blown fuse conditions back into instrument state until replaced/reset
   useEffect(() => {
@@ -270,6 +303,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.initialPsu,
       spec.initialDmm,
       spec.initialOptics,
+      spec.initialFgen,
       spec.assistedWires,
     );
     const targetNetlist = compileBreadboardNetlist(
@@ -288,6 +322,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setPsu(structuredClone(nextSpec.initialPsu));
     setDmm(structuredClone(nextSpec.initialDmm));
     setOptics(structuredClone(nextSpec.initialOptics));
+    setFgen(structuredClone(nextSpec.initialFgen));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -354,6 +389,10 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updateOptics = (patch: Partial<OpticalConfig>) => {
     setOptics((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateFgen = (patch: Partial<FgenConfig>) => {
+    setFgen((prev) => ({ ...prev, ...patch }));
   };
 
   const installFilterLens = (filterId: WavelengthFilterId) => {
@@ -534,6 +573,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     psu,
     dmm,
     optics,
+    fgen,
     components,
     wires,
     selectedHole,
@@ -542,6 +582,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     hoveredId,
     observations,
     solved,
+    solvedTransient,
     guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
@@ -553,6 +594,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updateDmm,
     resetDmmFuse,
     updateOptics,
+    updateFgen,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

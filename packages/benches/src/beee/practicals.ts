@@ -1,5 +1,123 @@
 import type { PracticalBenchPreset } from '../types.js';
 
+export const BEEE_01_SAFETY_INSTRUMENTS: PracticalBenchPreset = {
+  id: 'BEEE-01',
+  shortCode: 'BEEE-01',
+  title: 'BEEE-01 · Safety, Color Codes & Instruments',
+  subject: 'BEEE',
+  benchType: 'breadboard',
+  defaultCamera: 'breadboard',
+  formulaNote: 'R = (d1·10 + d2) × 10^mult ± tol  |  Always de-energize circuit before Ω test',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'OHMS',
+  colorCodeTargetId: 'R1',
+  components: [
+    { id: 'R1', kind: 'resistor', pins: ['C10', 'C16'], resistanceOhms: 1000 },
+    { id: 'R2', kind: 'resistor', pins: ['D20', 'D26'], resistanceOhms: 470 },
+    { id: 'R3', kind: 'resistor', pins: ['C30', 'C36'], resistanceOhms: 2200 },
+    { id: 'D1', kind: 'diode', pins: ['G10', 'G16'] },
+    { id: 'SW1', kind: 'switch', pins: ['F20', 'F26'], closed: true },
+  ],
+  assistedWires: [
+    { id: 'w-b01-1', from: 'A10', to: 'DMM:VOmA', color: '#ef4444' },
+    { id: 'w-b01-2', from: 'A16', to: 'DMM:COM', color: '#1e293b' },
+  ],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Component Probe Measurements',
+    xLabel: 'Trial #',
+    yLabel: 'Measured Value',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [
+    {
+      id: 'b01-probe',
+      title: 'Measure R1 (1 kΩ) cleanly with DMM in Ω mode (RPS OFF)',
+      detail: 'Connect DMM VΩmA -> A10 and DMM COM -> A16 with CH1 powered OFF.',
+      requiredWires: [
+        ['A10', 'DMM:VOmA'],
+        ['A16', 'DMM:COM'],
+      ],
+    },
+  ],
+};
+
+export const BEEE_10_CE_AMPLIFIER: PracticalBenchPreset = {
+  id: 'BEEE-10',
+  shortCode: 'BEEE-10',
+  title: 'BEEE-10 · CE BJT Voltage Amplifier & CRO',
+  subject: 'BEEE',
+  benchType: 'breadboard',
+  defaultCamera: 'breadboard',
+  formulaNote: 'V_B ≈ 2.1V, I_C ≈ 3.0mA, V_CEQ ≈ 3.8V  |  Overdriving V_in triggers cutoff/V_CE(sat) clipping',
+  initialCh1V: 12,
+  initialCh1PowerOn: true,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'DC_VOLTS',
+  hasFgenCro: true,
+  initialFgen: {
+    enabled: true,
+    amplitudeMv: 20,
+    frequencyHz: 1000,
+  },
+  components: [
+    { id: 'R1', kind: 'resistor', pins: ['TOP+:16', 'B16'], resistanceOhms: 22000 },
+    { id: 'R2', kind: 'resistor', pins: ['C16', 'BOT-:16'], resistanceOhms: 4700 },
+    { id: 'Rc', kind: 'resistor', pins: ['TOP+:18', 'B18'], resistanceOhms: 2200 },
+    { id: 'Re', kind: 'resistor', pins: ['E20', 'BOT-:20'], resistanceOhms: 470 },
+    { id: 'Cin', kind: 'capacitor', pins: ['B10', 'E16'], capacitanceF: 10e-6 },
+    { id: 'Ce', kind: 'capacitor', pins: ['A20', 'BOT-:21'], capacitanceF: 47e-6 },
+    { id: 'Cout', kind: 'capacitor', pins: ['C18', 'C28'], capacitanceF: 10e-6 },
+    { id: 'RL', kind: 'resistor', pins: ['E28', 'BOT-:28'], resistanceOhms: 10000 },
+    { id: 'Q1', kind: 'bjt_npn', pins: ['D18', 'D16', 'D20'], betaF: 120 },
+  ],
+  assistedWires: [
+    { id: 'w-b10-1', from: 'PHY8240D:CH1+', to: 'TOP+:5', color: '#ef4444' },
+    { id: 'w-b10-2', from: 'PHY8240D:CH1-', to: 'BOT-:5', color: '#1e293b' },
+    { id: 'w-b10-3', from: 'A18', to: 'DMM:VOmA', color: '#ef4444' },
+    { id: 'w-b10-4', from: 'DMM:COM', to: 'BOT-:18', color: '#1e293b' },
+    { id: 'w-b10-5', from: 'FGEN:SIG+', to: 'A10', color: '#22d3ee' },
+    { id: 'w-b10-6', from: 'FGEN:GND', to: 'BOT-:8', color: '#1e293b' },
+    { id: 'w-b10-7', from: 'CRO:CH1', to: 'C10', color: '#38bdf8' },
+    { id: 'w-b10-8', from: 'CRO:CH2', to: 'A28', color: '#22e56b' },
+    { id: 'w-b10-9', from: 'CRO:GND', to: 'BOT-:12', color: '#1e293b' },
+  ],
+  variableLoadId: 'RL',
+  schematicHints: [],
+  plotSpec: {
+    title: 'Amplifier Output Swing vs Input',
+    xLabel: 'Input V_in (mV)',
+    yLabel: 'Collector V_CQ (V)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [
+    {
+      id: 'b10-bias',
+      title: 'Connect 12 V VCC & ground rails to bias divider',
+      detail: 'Wire PHY8240D CH1+ -> TOP+:5 and CH1- -> BOT-:5.',
+      requiredWires: [
+        ['PHY8240D:CH1+', 'TOP+:5'],
+        ['PHY8240D:CH1-', 'BOT-:5'],
+      ],
+    },
+    {
+      id: 'b10-ac',
+      title: 'Feed Function Gen to Input & probe Q1 Collector/Load on CRO',
+      detail: 'Wire FGEN:SIG+ -> A10, CRO:CH1 -> C10, CRO:CH2 -> A28, and CRO/FGEN GND -> BOT-.',
+      requiredWires: [
+        ['FGEN:SIG+', 'A10'],
+        ['CRO:CH2', 'A28'],
+      ],
+    },
+  ],
+};
+
 export const BEEE_02_SUPERPOSITION: PracticalBenchPreset = {
   id: 'BEEE-02',
   shortCode: 'BEEE-02',

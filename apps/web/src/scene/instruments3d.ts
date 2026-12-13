@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { DmmMode, DmmReading, SupplyState, TerminalRef } from '@techne/engine';
-import type { DmmConfig, PsuConfig } from '../data/experiments.js';
+import type { DmmMode, DmmReading, SupplyState, TerminalRef, TransientSolution } from '@techne/engine';
+import type { DmmConfig, FgenConfig, PsuConfig } from '../data/experiments.js';
 import type { ChassisObstacle, WireTerminalPose } from './wireRouter.js';
 
 export type InstrumentControlAction =
@@ -193,7 +193,7 @@ function drawDmmLcd(
   ctx.fillStyle = fuseBlown ? '#7f1d1d' : '#09110b';
   ctx.font = '700 62px "IBM Plex Mono", monospace';
   ctx.textAlign = 'right';
-  ctx.fillText(mode === 'OFF' ? '' : text, canvas.width - 18, 96);
+  ctx.fillText(mode === 'OFF' ? '' : text, canvas.width - 16, 96, canvas.width - 32);
 }
 
 function makeFlutedKnob(color: number, radius = 0.145, depth = 0.14): THREE.Group {
@@ -236,6 +236,114 @@ function makeBindingPost(color: number): THREE.Group {
   return g;
 }
 
+function makeFgenCroFaceplateTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 320;
+  const ctx = c.getContext('2d')!;
+
+  ctx.fillStyle = '#18212e';
+  ctx.fillRect(0, 0, 768, 320);
+
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(10, 10, 748, 300);
+
+  // Left section divider (FGEN vs CRO)
+  ctx.strokeStyle = '#293548';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(310, 22);
+  ctx.lineTo(310, 298);
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 18px "IBM Plex Sans", sans-serif';
+  ctx.fillText('FGEN · FUNCTION GENERATOR', 28, 44);
+  ctx.fillText('DUAL-TRACE CRO · 20 MHz', 336, 44);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '700 15px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('SIG+', 82, 224);
+  ctx.fillText('GND', 184, 224);
+  ctx.fillText('CH1', 490, 224);
+  ctx.fillText('CH2', 596, 224);
+  ctx.fillText('GND', 704, 224);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function drawFgenCroScreen(
+  canvas: HTMLCanvasElement,
+  fgen?: FgenConfig,
+  transient?: TransientSolution | null,
+  terminalToNet?: Record<string, string>,
+) {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.fillStyle = '#07130d';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(52, 211, 153, 0.22)';
+  ctx.lineWidth = 1;
+  for (let gx = 1; gx < 8; gx++) {
+    const x = (gx / 8) * w;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let gy = 1; gy < 6; gy++) {
+    const y = (gy / 6) * h;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  const ch1Net = terminalToNet?.['CRO:CH1'];
+  const ch2Net = terminalToNet?.['CRO:CH2'];
+  const gndNet = terminalToNet?.['CRO:GND'];
+  const rawSamples = transient?.samples ?? [];
+  const samples = rawSamples.length >= 60 ? rawSamples.slice(Math.floor(rawSamples.length * 0.55)) : rawSamples;
+  const ch1 =
+    ch1Net && gndNet ? samples.map((s) => (s.nodeVoltages[ch1Net] ?? 0) - (s.nodeVoltages[gndNet] ?? 0)) : [];
+  const ch2 =
+    ch2Net && gndNet ? samples.map((s) => (s.nodeVoltages[ch2Net] ?? 0) - (s.nodeVoltages[gndNet] ?? 0)) : [];
+
+  const drawTrace = (trace: number[], color: string) => {
+    if (trace.length < 2) return;
+    let maxAbs = 0.01;
+    for (const v of trace) maxAbs = Math.max(maxAbs, Math.abs(v));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let i = 0; i < trace.length; i++) {
+      const x = (i / (trace.length - 1)) * w;
+      const y = h * 0.5 - (trace[i] / maxAbs) * (h * 0.36);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+
+  if (ch1.length >= 2) drawTrace(ch1, '#34d399');
+  if (ch2.length >= 2) drawTrace(ch2, '#fbbf24');
+
+  ctx.fillStyle = '#a7f3d0';
+  ctx.font = '700 18px "IBM Plex Mono", monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(
+    fgen?.enabled ? `SINE ${fgen.amplitudeMv}mV ${fgen.frequencyHz}Hz` : 'FGEN STANDBY',
+    10,
+    24,
+  );
+}
+
 function tagAction(obj: THREE.Object3D, action: InstrumentControlAction, label: string) {
   obj.traverse((child) => {
     child.userData.instrumentAction = action;
@@ -247,15 +355,18 @@ export class HardwareInstruments3D {
   readonly group = new THREE.Group();
   readonly interactiveObjects: THREE.Object3D[] = [];
   readonly terminalAnchors = new Map<TerminalRef, THREE.Object3D>();
-  private readonly terminalKind = new Map<TerminalRef, 'psu' | 'dmm'>();
+  private readonly terminalKind = new Map<TerminalRef, 'psu' | 'dmm' | 'fgenCro'>();
 
   private readonly psuRoot = new THREE.Group();
   private readonly dmmRoot = new THREE.Group();
+  private readonly fgenCroRoot = new THREE.Group();
   private readonly psuBodyBox: THREE.Mesh;
   private readonly dmmHolsterBox: THREE.Mesh;
+  private readonly fgenCroBox: THREE.Mesh;
 
   private readonly psuFaceTex: THREE.CanvasTexture;
   private readonly psuLouverTex: THREE.CanvasTexture;
+  private readonly fgenCroFaceTex: THREE.CanvasTexture;
   private readonly ch1LedCanvas: HTMLCanvasElement;
   private readonly ch2LedCanvas: HTMLCanvasElement;
   private readonly ch1LedTex: THREE.CanvasTexture;
@@ -264,6 +375,9 @@ export class HardwareInstruments3D {
   private readonly dmmLcdCanvas: HTMLCanvasElement;
   private readonly dmmLcdTex: THREE.CanvasTexture;
   private readonly dmmDialGroup: THREE.Group;
+
+  private readonly fgenCroCrtCanvas: HTMLCanvasElement;
+  private readonly fgenCroCrtTex: THREE.CanvasTexture;
 
   private readonly fuseLampMat: THREE.MeshStandardMaterial;
   private readonly ch1PowerToggle: THREE.Object3D;
@@ -282,7 +396,7 @@ export class HardwareInstruments3D {
 
     // ── 1. Physitech PHY 8240D Dual DC Power Supply ──────────────────────
     const psuRoot = this.psuRoot;
-    psuRoot.position.set(-4.1, 0, -0.95);
+    psuRoot.position.set(-5.2, 0, -0.95);
     psuRoot.rotation.y = 0.24;
     this.group.add(psuRoot);
 
@@ -554,6 +668,71 @@ export class HardwareInstruments3D {
     makeDmmJack(-0.48, 0xdc2626, 'DMM:10A', 'DMM 10A Fused Socket');
     makeDmmJack(0.0, 0xdc2626, 'DMM:VOmA', 'DMM VΩmA Socket');
     makeDmmJack(0.48, 0x111827, 'DMM:COM', 'DMM COM Socket');
+
+    // ── 3. Combined Function Generator & Dual-Trace CRO Rack Unit ──────
+    const fgenCroRoot = this.fgenCroRoot;
+    fgenCroRoot.position.set(-0.1, 0, -2.35);
+    fgenCroRoot.visible = false;
+    this.group.add(fgenCroRoot);
+
+    const rackW = 3.3;
+    const rackH = 1.35;
+    const rackD = 1.55;
+    const rackChassis = new THREE.Mesh(
+      new THREE.BoxGeometry(rackW, rackH, rackD),
+      new THREE.MeshStandardMaterial({ color: 0x222938, roughness: 0.45, metalness: 0.25 }),
+    );
+    rackChassis.position.set(0, rackH * 0.5 + 0.06, 0);
+    rackChassis.castShadow = true;
+    rackChassis.receiveShadow = true;
+    fgenCroRoot.add(rackChassis);
+    this.fgenCroBox = rackChassis;
+
+    this.fgenCroFaceTex = makeFgenCroFaceplateTexture();
+    const rackFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(rackW - 0.08, rackH - 0.08),
+      new THREE.MeshStandardMaterial({ map: this.fgenCroFaceTex, roughness: 0.42, metalness: 0.12 }),
+    );
+    const rackFrontZ = rackD * 0.5 + 0.01;
+    rackFace.position.set(0, rackH * 0.5 + 0.06, rackFrontZ);
+    fgenCroRoot.add(rackFace);
+
+    this.fgenCroCrtCanvas = document.createElement('canvas');
+    this.fgenCroCrtCanvas.width = 360;
+    this.fgenCroCrtCanvas.height = 180;
+    drawFgenCroScreen(this.fgenCroCrtCanvas);
+    this.fgenCroCrtTex = new THREE.CanvasTexture(this.fgenCroCrtCanvas);
+    this.fgenCroCrtTex.colorSpace = THREE.SRGBColorSpace;
+    const crtMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.32, 0.62),
+      new THREE.MeshBasicMaterial({ map: this.fgenCroCrtTex }),
+    );
+    crtMesh.position.set(0.76, 0.84, rackFrontZ + 0.01);
+    fgenCroRoot.add(crtMesh);
+
+    const fgenAmpKnob = makeFlutedKnob(0x64748b, 0.12, 0.12);
+    fgenAmpKnob.position.set(-1.12, 0.84, rackFrontZ);
+    fgenCroRoot.add(fgenAmpKnob);
+
+    const makeRackTerminal = (x: number, color: number, term: TerminalRef, label: string) => {
+      const post = makeBindingPost(color);
+      post.position.set(x, 0.34, rackFrontZ);
+      tagAction(post, { kind: 'terminal', terminal: term }, label);
+      this.interactiveObjects.push(post);
+      fgenCroRoot.add(post);
+
+      const anchor = new THREE.Object3D();
+      anchor.position.set(0, 0, 0.17);
+      post.add(anchor);
+      this.terminalAnchors.set(term, anchor);
+      this.terminalKind.set(term, 'fgenCro');
+    };
+
+    makeRackTerminal(-1.32, 0xdc2626, 'FGEN:SIG+', 'Function Gen SIG+ Terminal');
+    makeRackTerminal(-0.88, 0x111827, 'FGEN:GND', 'Function Gen GND Terminal');
+    makeRackTerminal(0.42, 0x10b981, 'CRO:CH1', 'CRO Channel 1 Input');
+    makeRackTerminal(0.88, 0xf59e0b, 'CRO:CH2', 'CRO Channel 2 Input');
+    makeRackTerminal(1.34, 0x111827, 'CRO:GND', 'CRO Ground Reference');
   }
 
   sync(
@@ -562,6 +741,9 @@ export class HardwareInstruments3D {
     ch1State: SupplyState | null,
     ch2State: SupplyState | null,
     dmmReading: DmmReading | null,
+    fgen?: FgenConfig,
+    transient?: TransientSolution | null,
+    terminalToNet?: Record<string, string>,
   ) {
     // Rotate knobs & toggle switches smoothly
     this.knobs.ch1.coarseV.rotation.z = knobAngle(psu.ch1.coarseV, 0, 30);
@@ -597,6 +779,13 @@ export class HardwareInstruments3D {
         ? `${dmmReading.value.toFixed(Math.abs(dmmReading.value) < 10 ? 2 : 1)} ${dmmReading.unit}`
         : '0.00';
 
+    const ch2Net = terminalToNet?.['CRO:CH2'];
+    const ch2Samples = transient?.samples ?? [];
+    const croCh2First = ch2Net ? ch2Samples[10]?.nodeVoltages[ch2Net] ?? 0 : 0;
+    const croCh2Mid = ch2Net
+      ? ch2Samples[Math.floor(ch2Samples.length * 0.45)]?.nodeVoltages[ch2Net] ?? 0
+      : 0;
+
     const stateKey = [
       psu.ch1.powerOn,
       psu.ch1.displayMode,
@@ -611,6 +800,11 @@ export class HardwareInstruments3D {
       dmm.mode,
       dmm.fuseBlown,
       dmmValText,
+      fgen?.enabled ?? false,
+      fgen?.amplitudeMv ?? 0,
+      fgen?.frequencyHz ?? 0,
+      croCh2First.toFixed(2),
+      croCh2Mid.toFixed(2),
     ].join('|');
 
     if (stateKey !== this.lastStateKey) {
@@ -642,17 +836,23 @@ export class HardwareInstruments3D {
         dmm.fuseBlown || Boolean(dmmReading?.fuseBlown),
       );
       this.dmmLcdTex.needsUpdate = true;
+
+      if (this.fgenCroRoot.visible) {
+        drawFgenCroScreen(this.fgenCroCrtCanvas, fgen, transient, terminalToNet);
+        this.fgenCroCrtTex.needsUpdate = true;
+      }
     }
   }
 
-  setStageLayout(benchType: 'optics' | 'breadboard') {
+  setStageLayout(benchType: 'optics' | 'breadboard', showFgenCro = false) {
+    this.fgenCroRoot.visible = showFgenCro;
     if (benchType === 'optics') {
       this.psuRoot.position.set(-3.75, 0, -0.35);
       this.psuRoot.rotation.y = 0.22;
       this.dmmRoot.position.set(4.55, 0.02, 0.25);
       this.dmmRoot.rotation.y = -0.28;
     } else {
-      this.psuRoot.position.set(-4.1, 0, -0.95);
+      this.psuRoot.position.set(-5.2, 0, -0.95);
       this.psuRoot.rotation.y = 0.24;
       this.dmmRoot.position.set(4.65, 0.02, 0.55);
       this.dmmRoot.rotation.y = -0.28;
@@ -665,8 +865,10 @@ export class HardwareInstruments3D {
     const out = new Map<TerminalRef, WireTerminalPose>();
     const psuQuat = new THREE.Quaternion();
     const dmmQuat = new THREE.Quaternion();
+    const fgenCroQuat = new THREE.Quaternion();
     this.psuRoot.getWorldQuaternion(psuQuat);
     this.dmmRoot.getWorldQuaternion(dmmQuat);
+    this.fgenCroRoot.getWorldQuaternion(fgenCroQuat);
 
     this.terminalAnchors.forEach((anchor, term) => {
       const pos = anchor.getWorldPosition(new THREE.Vector3());
@@ -674,7 +876,9 @@ export class HardwareInstruments3D {
       const normal =
         kind === 'psu'
           ? new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize()
-          : new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(dmmQuat).normalize();
+          : kind === 'fgenCro'
+            ? new THREE.Vector3(0, -0.05, 1).applyQuaternion(fgenCroQuat).normalize()
+            : new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(dmmQuat).normalize();
       out.set(term, { position: pos, normal, isBreadboard: false });
     });
     return out;
@@ -682,7 +886,7 @@ export class HardwareInstruments3D {
 
   getObstacles(): ChassisObstacle[] {
     this.group.updateMatrixWorld(true);
-    return [
+    const obstacles: ChassisObstacle[] = [
       {
         id: 'PHY8240D',
         box: new THREE.Box3().setFromObject(this.psuBodyBox),
@@ -694,6 +898,14 @@ export class HardwareInstruments3D {
         allowTopPass: false,
       },
     ];
+    if (this.fgenCroRoot.visible) {
+      obstacles.push({
+        id: 'FGEN_CRO',
+        box: new THREE.Box3().setFromObject(this.fgenCroBox),
+        allowTopPass: false,
+      });
+    }
+    return obstacles;
   }
 
   getTerminalWorldPosition(term: TerminalRef, target = new THREE.Vector3()): THREE.Vector3 | null {
@@ -706,6 +918,8 @@ export class HardwareInstruments3D {
   dispose() {
     this.psuFaceTex.dispose();
     this.psuLouverTex.dispose();
+    this.fgenCroFaceTex.dispose();
+    this.fgenCroCrtTex.dispose();
     this.ch1LedTex.dispose();
     this.ch2LedTex.dispose();
     this.dmmLcdTex.dispose();

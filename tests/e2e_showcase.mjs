@@ -226,6 +226,66 @@ async function run() {
       throw new Error(`KNOWN-BAD-RED 10A across source must trip FUSE, got ${lcdFault}`);
     }
 
+    // ── 6. BEEE-01 Resistor Color Decoder + OHMS Probe ──────────────────────
+    await page.getByTestId('experiment-select').selectOption('BEEE-01');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForTimeout(350);
+
+    const b01Ohms = parseMeasurement(await page.getByTestId('readout-dmm').innerText());
+    if (b01Ohms.unit !== 'Ohm' || !(b01Ohms.val > 990 && b01Ohms.val < 1010)) {
+      throw new Error(`Expected BEEE-01 R1 ~1000 Ohm, got ${JSON.stringify(b01Ohms)}`);
+    }
+
+    await page.waitForSelector('[data-testid="panel-resistor-decoder"]');
+    const decMatch = await page.getByTestId('decoder-status').innerText();
+    if (!decMatch.includes('Matches R1')) {
+      throw new Error(`Expected BEEE-01 default Brown-Black-Red to match R1, got "${decMatch}"`);
+    }
+    await page.getByTestId('decoder-mult').selectOption('3');
+    const decMismatch = await page.getByTestId('decoder-status').innerText();
+    if (!decMismatch.includes('Mismatch')) {
+      throw new Error(`KNOWN-BAD-RED expected Orange multiplier to mismatch R1, got "${decMismatch}"`);
+    }
+    await page.getByTestId('decoder-mult').selectOption('2');
+    await page.getByTestId('cam-overview').click();
+    await page.waitForTimeout(400);
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v4_beee01.png` });
+    }
+
+    // ── 7. BEEE-10 CE BJT Amplifier + FGEN + Dual-Trace CRO Clipping ────────
+    await page.getByTestId('experiment-select').selectOption('BEEE-10');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-fgen-cro"]');
+    await page.waitForTimeout(300);
+
+    await page.getByTestId('fgen-preset-linear').click();
+    await page.waitForTimeout(250);
+    const badgeLinear = await page.getByTestId('cro-clipping-badge').innerText();
+    if (!badgeLinear.includes('CLASS-A LINEAR')) {
+      throw new Error(`Expected BEEE-10 15mV to run in CLASS-A LINEAR, got "${badgeLinear}"`);
+    }
+    const gainText = await page.getByTestId('cro-gain').innerText();
+    const gm = gainText.match(/=\s*(\d+(?:\.\d+)?)/);
+    const gainLinear = gm ? Number(gm[1]) : NaN;
+    if (!(gainLinear > 10)) {
+      throw new Error(`Expected CE amplifier gain |Av| > 10 at 15mV, got "${gainText}"`);
+    }
+
+    await page.getByTestId('fgen-preset-clip').click();
+    await page.waitForTimeout(250);
+    const badgeClip = await page.getByTestId('cro-clipping-badge').innerText();
+    if (!badgeClip.includes('CLIPPING DISTORTION')) {
+      throw new Error(`Expected BEEE-10 180mV to trigger CLIPPING DISTORTION, got "${badgeClip}"`);
+    }
+    const b10DcQ = parseMeasurement(await page.getByTestId('readout-dmm').innerText());
+
+    await page.getByTestId('cam-overview').click();
+    await page.waitForTimeout(450);
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v4_beee10_clipping.png` });
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -235,10 +295,12 @@ async function run() {
         {
           ok: true,
           ap07: { blueUa: apBlue.val, redUa: apRed.val, irUa: apIr.val, darkUa: apDark.val, far30cmUa: apFar.val },
+          beee01: { r1Ohms: b01Ohms.val, decoderMatch: true, decoderKnownBadMismatch: true },
           beee02: { bothMa: b02Both.val, ch1OnlyMa: b02Ch1Only.val, ch2OnlyMa: b02Ch2Only.val, hvLed, openWireMa: b02Open.val },
           beee03: { loadedV: b03Loaded.val, vthV: b03Vth.val },
           beee04: { powersMw: mptPowersMw },
           beee09RegV: b09Reg.val,
+          beee10: { vcqDcV: b10DcQ.val, gainLinear, linearBadge: badgeLinear, clipBadge: badgeClip },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

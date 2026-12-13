@@ -5,6 +5,25 @@
 
 ---
 
+## [0.10.0] - 2026-12-13 07:45 IST (Brick 10 Complete — BEEE-01 Safety/Color Codes Lab & BEEE-10 CE BJT Amplifier with Transient CRO)
+### Added / Changed
+- **EIA 4-Band Color Decoder & Breadboard Terminals (`packages/engine/src/circuit/resistor_codes.ts`, `breadboard.ts`, `index.ts`):**
+  - Added deterministic `EIA_BAND_COLORS`, `encodeOhmsTo4Band`, `decode4BandToOhms`, and `validate4BandAgainstOhms` utilities.
+  - Registered `FGEN:SIG+`, `FGEN:GND`, `CRO:CH1`, `CRO:CH2`, and `CRO:GND` in `createDefaultBenchRegistry()`.
+- **Practical Presets (`packages/benches/src/beee/practicals.ts`, `types.ts`, `index.ts`, `apps/web/src/data/experiments.ts`):**
+  - Added **`BEEE-01` · Safety, Color Codes & Instruments** (`R1=1k`, `R2=470`, `R3=2.2k`, `D1` across the DIP trench on `G10–G16`, closed switch `SW1`, DMM `OHMS` mode with `PHY 8240D` OFF).
+  - Added **`BEEE-10` · CE BJT Voltage Amplifier & CRO** (`Q1` NPN `betaF=120`, voltage divider `R1/R2`, `Rc/Re`, coupling/bypass caps `Cin/Ce/Cout`, load `RL`, Function Generator + Dual-Trace CRO wired across the board).
+- **Interactive Controls, 3D FGEN/CRO Rack Unit & Bench Clearance (`SignalScopeRack.tsx`, `ResistorCodeLab.tsx`, `instruments3d.ts`, `SceneController.ts`, `BenchViewport.tsx`, `labStore.tsx`, `App.tsx`):**
+  - Built 3D **FGEN / DUAL-TRACE CRO** rack (`3.3 x 1.35 x 1.55` at `z = -2.35`) with phosphor CRT canvas synced live to Backward-Euler `solveTransient()` over 3 AC cycles and obstacle registration (`FGEN_CRO`).
+  - Built `<SignalScopeRack />` (`15mV Linear` / `180mV Overdrive`, frequency selector, SVG dual-trace CRO computing clipping from steady-cycle rail dwell/asymmetry without `Math.clamp`) and `<ResistorCodeLab />`.
+  - Adjusted `PHY 8240D` breadboard X position (`-5.2, 0, -0.95`), `overview` framing, and `drawDmmLcd` `maxWidth` scaling so left-rail patch leads clear the PSU chassis AABB and 4-digit Ohm values render without left cropping.
+### Verification
+- `npm test`: `@techne/engine` `5` files / `26/26` passed (`ce_amplifier.test.ts` verified Class-A linear gain `>50`, `180 mV` $V_{CE(sat)}$/cutoff clipping `<=12.05 V` & `>0.5 V`, and `KNOWN-BAD-RED` `10 kOhm` vs `1 kOhm` band mismatch); `@techne/web` `3/3` `wireRouter.test.ts` passed (all `BEEE-10` cables route with `0` `PHY8240D`/`FGEN_CRO`/`DMM`/`BREADBOARD_830` intersections).
+- `npm run typecheck`, `npm run build`, `npm run build:offline` (`3,009.58 kB` `dist-offline/index.html`), and `npm run verify:docs`: all exited `0`.
+- `npm run verify:e2e`: passed (`ok: true`, `0` console/page errors; `BEEE-01` `1000 Ohm` + decoder match/mismatch; `BEEE-10` `V_CQ = 5.76 V`, `|Av| = 168x` `CLASS-A LINEAR` at `15 mV` -> `9.55 Vpp` `CLIPPING DISTORTION` at `180 mV`; inspected `v4_beee01.png` and `v4_beee10_clipping.png`).
+
+---
+
 ## [0.9.0] - 2026-12-13 07:24 IST (Brick 09 Complete — Complex AC Phasor MNA Solver for RLC Resonance, Transformer OC/SC & 3-Phase Star/Delta)
 ### Added / Changed
 - **Complex AC Phasor MNA Engine (`packages/engine/src/circuit/ac_phasor.ts`, `index.ts`):**

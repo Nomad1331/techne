@@ -61,6 +61,11 @@ export function createDefaultBenchRegistry(): TerminalRegistry {
     { id: 'DMM:10A', instrument: 'multimeter', label: 'DMM 10A Fused (Red)', polarity: 'positive' },
     { id: 'OPTICS:PD_ANODE', instrument: 'optical_bench', label: 'Photodiode Anode (P)', polarity: 'positive' },
     { id: 'OPTICS:PD_CATHODE', instrument: 'optical_bench', label: 'Photodiode Cathode (N)', polarity: 'negative' },
+    { id: 'FGEN:SIG+', instrument: 'function_generator', label: 'Function Gen Output (Red)', polarity: 'signal' },
+    { id: 'FGEN:GND', instrument: 'function_generator', label: 'Function Gen GND (Black)', polarity: 'neutral' },
+    { id: 'CRO:CH1', instrument: 'oscilloscope', label: 'CRO CH1 Input Probe', polarity: 'signal' },
+    { id: 'CRO:CH2', instrument: 'oscilloscope', label: 'CRO CH2 Output Probe', polarity: 'signal' },
+    { id: 'CRO:GND', instrument: 'oscilloscope', label: 'CRO Ground Clip', polarity: 'neutral' },
   ]);
 }
 

@@ -11,9 +11,9 @@ export interface CameraPreset {
 }
 
 export const CAMERA_PRESETS: Record<CameraPresetId, CameraPreset> = {
-  overview: { id: 'overview', label: 'Bench', position: [0.2, 9.6, 15.6], target: [0.3, 0.65, -0.05] },
+  overview: { id: 'overview', label: 'Bench', position: [-0.15, 10.1, 16.5], target: [-0.25, 0.65, -0.25] },
   breadboard: { id: 'breadboard', label: 'Breadboard', position: [0.2, 6.4, 4.9], target: [0.2, 0.22, 0.95] },
-  psu: { id: 'psu', label: 'PHY 8240D', position: [-3.9, 2.55, 5.2], target: [-3.9, 1.2, -0.65] },
+  psu: { id: 'psu', label: 'PHY 8240D', position: [-5.0, 2.55, 5.2], target: [-5.0, 1.2, -0.75] },
   optics: { id: 'optics', label: 'Optical Rail', position: [0.45, 3.35, 4.7], target: [0.45, 0.68, -0.3] },
   dmm: { id: 'dmm', label: 'DMM', position: [4.6, 4.3, 3.8], target: [4.6, 0.45, 0.4] },
 };

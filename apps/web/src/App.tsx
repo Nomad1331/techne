@@ -9,6 +9,8 @@ import {
 } from './data/experiments.js';
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
+import { ResistorCodeLab } from './instruments/ResistorCodeLab.js';
+import { SignalScopeRack } from './instruments/SignalScopeRack.js';
 import { ObservationDeck } from './lab/ObservationDeck.js';
 import { BenchViewport } from './scene/BenchViewport.js';
 import { SchematicSync } from './schematic/SchematicSync.js';
@@ -463,6 +465,10 @@ function WorkbenchInner() {
                       </button>
                     </div>
                   )}
+
+                  {spec.hasFgenCro && <SignalScopeRack />}
+
+                  {Boolean(spec.colorCodeTargetId) && <ResistorCodeLab />}
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <PhysitechPHY8240D showCh2={expandCh2} />
