@@ -5,6 +5,21 @@
 
 ---
 
+## [0.19.0] - 2026-12-13 17:48 IST (Brick 19 Complete — Community Experiment Schema, Export/Share, Offline Single-Bundle & Presenter Mode)
+- **Declarative Schema Validator & Contribution Docs (`packages/engine/src/circuit/breadboard.ts`, `packages/benches/src/schema.ts`, `docs/CONTRIBUTING_EXPERIMENTS.md`):**
+  - Exported `isValidBenchTerminal` from `@techne/engine` and built `validateCommunityPreset` / `exportPresetToJson` (`schemaVersion: "1.0"`) with iterative prototype-key scan, reserved ID guards, `https:`/`http:` URL checks, breadboard terminal + component pin/bound validation, field-level domain block checks across all 25 `BenchType` rigs, and compact single-domain serialization.
+  - Added [`schema.test.ts`](file:///I:/Career/techne/packages/benches/tests/schema.test.ts) (`9/9` passing) round-tripping all `34/34` built-in syllabus practicals plus custom Voltage Divider / Cantilever Beam / 2-DOF Arm fixtures (`PASS`) and `KNOWN-BAD-RED` rejections (syntax, prototype keys at depth > 16, `javascript:` URL, invalid holes, negative resistance, zero `earlyVoltageV`, partial domain blocks).
+- **CSV Export, Printable A4 Sheet, Community JSON Import/Share & Faculty Presenter Mode (`apps/web/src/lab/`, `store/labStore.tsx`, `App.tsx`, `styles/lab.css`, `SceneController.ts`):**
+  - Implemented [`exportUtils.ts`](file:///I:/Career/techne/apps/web/src/lab/exportUtils.ts) with formula-safe CSV serialization (`buildObservationsCsv`, tested in `exportUtils.test.ts` including newline/whitespace formula prefixes), UTF-8 base64url `#preset=` share hash codec, and [`ObservationDeck.tsx`](file:///I:/Career/techne/apps/web/src/lab/ObservationDeck.tsx) `Export CSV` + `Print Sheet` buttons paired with `@media print` lab journal styling.
+  - Added `Import JSON` modal (file picker, template loader, validation error list), `Export JSON`, URL `#preset=` hydration, and `Present` projector mode backed by container `ResizeObserver` in [`SceneController.ts`](file:///I:/Career/techne/apps/web/src/scene/SceneController.ts).
+- **Independent Verifier Audit & Fixes (`Brick 19 Pro Verifier`, logged as `[2026-12-13 · LOG-09]` in `I:\Career\IMPROVS.md`):**
+  - Resolved all 8 audit findings + visual `v12_presenter_mode.png` WebGL canvas resize frame flash (added immediate render inside `ResizeObserver` callback, hardened deep-nested prototype scan, strict field checks across all 23 domain config blocks, `250 V` HV range, `initialOptics` export round-trip, deduplicated `<option>` keys, `file://` share URL handling, and CSV newline/space neutralization).
+- **Verification (directly observed after final edit):**
+  - `npm run typecheck`: exit `0`; `npm test`: `50/50` engine + `9/9` benches + `8/8` web tests (`67` total).
+  - `npm run build`: `9.57s`; `npm run build:offline`: `3,496.86 kB` (`dist-offline/index.html`); `npm run verify:docs`: `DOC PARITY OK`.
+  - `npm run verify:e2e`: `ok: true`, `communitySchemaAndExport` (`customVout: 4.07`, CSV downloaded, print sheet & Presenter mode verified, `consoleErrors: 0`, `pageErrors: 0`).
+  - `npm run verify:offline`: `ok: true`, `bundleBytes: 3496859`, `fileUrlLoaded: true`, `externalRequests: 0`, `consoleErrors: 0`, `pageErrors: 0`.
+
 ## [0.18.0] - 2026-12-13 17:23 IST (Brick 18 & Phase 5 Complete — AMRD-10 D-H Robot Arm & AMRD-11/12 Code Sandboxes)
 - **Safe Expression Evaluator & Parity Helpers (`packages/engine/src/mechanics/expr_eval.ts`, `statics.ts`, `beams.ts`):**
   - Implemented zero-`eval` recursive-descent `evaluateMathExpression` supporting arithmetic, scientific unary/power precedence (`-2^2 = -4`, `2^-2 = 0.25`), trig, `rad`/`deg`, division-by-zero checks, and non-finite rejection.

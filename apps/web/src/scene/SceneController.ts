@@ -48,6 +48,7 @@ export class SceneController {
   private readonly clock = new THREE.Clock();
 
   private pickHandler: InteractivePickHandler | null = null;
+  private resizeObserver: ResizeObserver | null = null;
   private rafId = 0;
   private disposed = false;
 
@@ -243,6 +244,9 @@ export class SceneController {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (!this.disposed) {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   private attachEvents(): void {
@@ -253,6 +257,10 @@ export class SceneController {
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('contextmenu', this.onContextMenu);
     window.addEventListener('resize', this.resize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(this.container);
+    }
   }
 
   private loop = () => {
@@ -287,6 +295,8 @@ export class SceneController {
     el.removeEventListener('wheel', this.onWheel);
     el.removeEventListener('contextmenu', this.onContextMenu);
     window.removeEventListener('resize', this.resize);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.envMap.dispose();
     this.matTexture.dispose();
     this.renderer.dispose();

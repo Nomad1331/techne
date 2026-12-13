@@ -47,8 +47,16 @@ import {
   type TransientSolution,
 } from '@techne/engine';
 import {
+  exportPresetToJson,
+  validateCommunityPreset,
+  type PracticalBenchId,
+  type PracticalBenchPreset,
+} from '@techne/benches';
+import {
+  EXPERIMENT_ORDER,
   EXPERIMENTS,
   WAVELENGTH_FILTERS,
+  experimentFromPreset,
   makeThreePhaseWires,
   makeTransformerWires,
   type AcRlcConfig,
@@ -81,6 +89,7 @@ import {
   type UltrasonicConfig,
   type WavelengthFilterId,
 } from '../data/experiments.js';
+import { decodePresetShareHash, encodePresetShareHash } from '../lab/exportUtils.js';
 import type { CameraPresetId } from '../scene/SceneController.js';
 
 export interface ObservationRow {
@@ -96,6 +105,7 @@ export interface ObservationRow {
   loadOhms: number | null;
   loadPowerMw: number | null;
   frequencyHz?: number | null;
+  irradianceMwCm2?: number | null;
 }
 
 export interface SolvedLabState {
@@ -124,6 +134,9 @@ export interface PlacingPartDraft {
 export interface LabContextValue {
   experimentId: ExperimentId;
   spec: ExperimentSpec;
+  specs: Record<string, ExperimentSpec>;
+  experimentOrder: string[];
+  presenterMode: boolean;
   mode: LabMode;
   activeCamera: CameraPresetId;
   psu: PsuConfig;
@@ -222,10 +235,19 @@ export interface LabContextValue {
   recordObservation: () => void;
   recordTrial: (patch: Partial<Omit<ObservationRow, 'id' | 'timestamp' | 'experimentId'>>) => void;
   clearObservations: () => void;
+  togglePresenterMode: () => void;
+  importCommunityExperiment: (
+    rawJson: string,
+  ) => { ok: true; id: string; warnings: string[] } | { ok: false; errors: string[] };
+  exportCurrentExperimentJson: () => string;
+  buildShareUrl: () => string;
+  shareHashError: string | null;
+  clearShareHashError: () => void;
 }
 
 const LabContext = createContext<LabContextValue | null>(null);
 const benchRegistry = createDefaultBenchRegistry();
+const BUILTIN_IDS = new Set<string>(EXPERIMENT_ORDER);
 
 function cloneComponents(list: CircuitComponent[]): CircuitComponent[] {
   return structuredClone(list);
@@ -392,12 +414,25 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [observations, setObservations] = useState<ObservationRow[]>([]);
   const [resetCount, setResetCount] = useState(0);
+  const [customSpecs, setCustomSpecs] = useState<Record<string, ExperimentSpec>>({});
+  const customSpecsRef = useRef(customSpecs);
+  customSpecsRef.current = customSpecs;
+  const [presenterMode, setPresenterMode] = useState(false);
+  const [shareHashError, setShareHashError] = useState<string | null>(null);
 
   const wireSeqRef = useRef(100);
   const compSeqRef = useRef(10);
   const rowSeqRef = useRef(1);
 
-  const spec = EXPERIMENTS[experimentId];
+  const specs = useMemo<Record<string, ExperimentSpec>>(
+    () => ({ ...EXPERIMENTS, ...customSpecs }),
+    [customSpecs],
+  );
+  const experimentOrder = useMemo<string[]>(
+    () => [...EXPERIMENT_ORDER, ...Object.keys(customSpecs).filter((k) => !BUILTIN_IDS.has(k))],
+    [customSpecs],
+  );
+  const spec = Object.hasOwn(specs, experimentId) ? specs[experimentId] : EXPERIMENTS['AP-07'];
 
   const solved = useMemo<SolvedLabState>(() => {
     const t0 = performance.now();
@@ -640,9 +675,14 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     return res.equivalent;
   }, [spec, solved.netlist, solvedAcRlc, transformer.mode, dcMachine.fieldOpenFault, wires]);
 
-  const loadPreset = (targetId: ExperimentId, targetMode: LabMode) => {
-    const nextSpec = EXPERIMENTS[targetId];
-    setExperimentId(targetId);
+  const loadPreset = (
+    targetId: ExperimentId,
+    targetMode: LabMode,
+    overrideSpecs?: Record<string, ExperimentSpec>,
+  ) => {
+    const src = overrideSpecs ?? specs;
+    const nextSpec = Object.hasOwn(src, targetId) ? src[targetId] : EXPERIMENTS['AP-07'];
+    setExperimentId(nextSpec.id);
     setModeState(targetMode);
     setActiveCamera(nextSpec.defaultCamera);
     setPsu(structuredClone(nextSpec.initialPsu));
@@ -683,6 +723,112 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     loadPreset(id, nextMode ?? (id === 'FREESTYLE' ? 'freestyle' : mode));
   };
 
+  const togglePresenterMode = () => {
+    setPresenterMode((prev) => !prev);
+  };
+
+  const importCommunityExperiment = (
+    rawJson: string,
+  ): { ok: true; id: string; warnings: string[] } | { ok: false; errors: string[] } => {
+    const validation = validateCommunityPreset(rawJson);
+    if (!validation.ok) {
+      return { ok: false, errors: validation.errors };
+    }
+    const nextSpec = experimentFromPreset(validation.preset, validation.metadata);
+    const nextCustom = { ...customSpecsRef.current, [validation.preset.id]: nextSpec };
+    customSpecsRef.current = nextCustom;
+    setCustomSpecs((prev) => ({ ...prev, [validation.preset.id]: nextSpec }));
+    setShareHashError(null);
+    const mergedSpecs = { ...EXPERIMENTS, ...nextCustom };
+    loadPreset(validation.preset.id, validation.preset.id === 'FREESTYLE' ? 'freestyle' : 'assisted', mergedSpecs);
+    return { ok: true, id: validation.preset.id, warnings: validation.warnings };
+  };
+
+  const exportCurrentExperimentJson = (): string => {
+    const activeVarLoad =
+      spec.variableLoadId && components.some((c) => c.id === spec.variableLoadId)
+        ? spec.variableLoadId
+        : undefined;
+    const activeColorTarget =
+      spec.colorCodeTargetId && components.some((c) => c.id === spec.colorCodeTargetId)
+        ? spec.colorCodeTargetId
+        : undefined;
+    return exportPresetToJson(
+      {
+        ...(spec as unknown as PracticalBenchPreset),
+        id: spec.id as PracticalBenchId,
+        variableLoadId: activeVarLoad,
+        colorCodeTargetId: activeColorTarget,
+        components: cloneComponents(components),
+        assistedWires: structuredClone(wires),
+        initialCh1V: Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(2)),
+        initialCh1PowerOn: psu.ch1.powerOn,
+        initialCh2V: Number((psu.ch2.coarseV + psu.ch2.fineV).toFixed(2)),
+        ch2PowerOn: psu.ch2.powerOn,
+        initialDmmMode: dmm.mode,
+        initialOptics: structuredClone(optics),
+        initialFgen: structuredClone(fgen),
+        initialAcRlc: structuredClone(acRlc),
+        initialThreePhase: structuredClone(threePhase),
+        initialTransformer: structuredClone(transformer),
+        initialDcMachine: structuredClone(dcMachine),
+        initialMicroscope: structuredClone(microscope),
+        initialLaser: structuredClone(laser),
+        initialPlanck: structuredClone(planck),
+        initialPt100: structuredClone(pt100),
+        initialHall: structuredClone(hall),
+        initialUltrasonic: structuredClone(ultrasonic),
+        initialElectronScope: structuredClone(electronScope),
+        initialMechForceRig: structuredClone(mechForceRig),
+        initialMechBellCrank: structuredClone(mechBellCrank),
+        initialMechJibCrane: structuredClone(mechJibCrane),
+        initialMechBeam: structuredClone(mechBeam),
+        initialMechFriction: structuredClone(mechFriction),
+        initialMechRestitution: structuredClone(mechRestitution),
+        initialMechRobot: structuredClone(mechRobot),
+        initialMechCodeVector: structuredClone(mechCodeVector),
+        initialMechCodeBeam: structuredClone(mechCodeBeam),
+      },
+      {
+        manualTitle: spec.manualTitle,
+        videoUrl: spec.videoUrl,
+        videoTitle: spec.videoTitle,
+      },
+    );
+  };
+
+  const buildShareUrl = (): string => {
+    const jsonStr = exportCurrentExperimentJson();
+    const hash = encodePresetShareHash(jsonStr);
+    if (typeof window === 'undefined') return hash;
+    const base =
+      window.location.protocol === 'file:'
+        ? window.location.href.split('#')[0]
+        : `${window.location.origin}${window.location.pathname}`;
+    return `${base}${hash}`;
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hydrateFromHash = () => {
+      if (!window.location.hash.startsWith('#preset=')) return;
+      const decoded = decodePresetShareHash(window.location.hash);
+      if (!decoded) {
+        setShareHashError('Shared #preset URL could not be decoded (corrupt or oversized payload).');
+        return;
+      }
+      const res = importCommunityExperiment(decoded);
+      if (!res.ok) {
+        setShareHashError(`Shared #preset rejected: ${res.errors[0] ?? 'schema validation failed'}`);
+      }
+    };
+    hydrateFromHash();
+    window.addEventListener('hashchange', hydrateFromHash);
+    return () => window.removeEventListener('hashchange', hydrateFromHash);
+    // Handler intentionally delegates via ref-backed customSpecsRef across mount lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const setMode = (nextMode: LabMode) => {
     setModeState(nextMode);
     if (nextMode === 'guided') {
@@ -690,9 +836,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       setSelectedHole(null);
     } else if (nextMode === 'assisted') {
       setWires(
-        spec.benchType === 'three_phase'
+        spec.benchType === 'three_phase' && spec.id === 'BEEE-06'
           ? makeThreePhaseWires(threePhase.connection, threePhase.neutralConnected)
-          : spec.benchType === 'transformer'
+          : spec.benchType === 'transformer' && spec.id === 'BEEE-07'
             ? makeTransformerWires(transformer.mode)
             : structuredClone(spec.assistedWires),
       );
@@ -1370,6 +1516,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       loadOhms,
       loadPowerMw,
       frequencyHz: spec.benchType === 'ac_rlc' ? acRlc.frequencyHz : null,
+      irradianceMwCm2: spec.benchType === 'optics' ? getEffectiveIrradianceMwCm2(optics) : null,
     };
     setObservations((prev) => [...prev, row]);
   };
@@ -1379,6 +1526,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const value: LabContextValue = {
     experimentId,
     spec,
+    specs,
+    experimentOrder,
+    presenterMode,
     mode,
     activeCamera,
     psu,
@@ -1473,6 +1623,12 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     recordObservation,
     recordTrial,
     clearObservations,
+    togglePresenterMode,
+    importCommunityExperiment,
+    exportCurrentExperimentJson,
+    buildShareUrl,
+    shareHashError,
+    clearShareHashError: () => setShareHashError(null),
   };
 
   return <LabContext.Provider value={value}>{children}</LabContext.Provider>;

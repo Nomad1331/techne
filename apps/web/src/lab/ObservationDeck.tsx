@@ -1,6 +1,7 @@
-import { Trash2 } from 'lucide-react';
+import { Download, Printer, Trash2 } from 'lucide-react';
 import { WAVELENGTH_FILTERS } from '../data/experiments.js';
 import { useLab } from '../store/labStore.js';
+import { buildObservationsCsv, downloadTextFile } from './exportUtils.js';
 
 function PlotChart({
   title,
@@ -101,6 +102,7 @@ export function ObservationDeck() {
     let x = row.psuCh1V;
     if (spec.plotSpec.xKey === 'loadOhms') x = row.loadOhms ?? 0;
     else if (spec.plotSpec.xKey === 'frequencyHz') x = row.frequencyHz ?? 0;
+    else if (spec.plotSpec.xKey === 'irradiance') x = row.irradianceMwCm2 ?? 0;
     else if (spec.plotSpec.xKey === 'wavelengthNm') {
       if (spec.benchType === 'optics_planck') {
         x = row.psuCh1V;
@@ -113,6 +115,19 @@ export function ObservationDeck() {
     return { x, y, label: row.wavelengthLabel };
   });
 
+  const handleExportCsv = () => {
+    if (observations.length === 0) return;
+    const csv = buildObservationsCsv(spec, observations);
+    const safeId = spec.id.replace(/[^A-Za-z0-9_-]/g, '_');
+    downloadTextFile(`${safeId}_observations.csv`, csv, 'text/csv;charset=utf-8');
+  };
+
+  const handlePrintSheet = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <PlotChart
@@ -122,20 +137,41 @@ export function ObservationDeck() {
         points={plotPoints}
       />
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <span className="mono" style={{ fontSize: 10.5, color: 'var(--ink-mute)' }}>
           Observation Table ({observations.length} points)
         </span>
-        {observations.length > 0 && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <button
             type="button"
             className="btn mono"
-            style={{ padding: '2px 7px', fontSize: 10.5 }}
-            onClick={clearObservations}
+            data-testid="export-csv-btn"
+            style={{ padding: '2px 7px', fontSize: 10.5, opacity: observations.length === 0 ? 0.45 : 1 }}
+            disabled={observations.length === 0}
+            onClick={handleExportCsv}
           >
-            <Trash2 size={11} /> Clear
+            <Download size={11} /> Export CSV
           </button>
-        )}
+          <button
+            type="button"
+            className="btn mono"
+            data-testid="print-sheet-btn"
+            style={{ padding: '2px 7px', fontSize: 10.5 }}
+            onClick={handlePrintSheet}
+          >
+            <Printer size={11} /> Print Sheet
+          </button>
+          {observations.length > 0 && (
+            <button
+              type="button"
+              className="btn mono"
+              style={{ padding: '2px 7px', fontSize: 10.5 }}
+              onClick={clearObservations}
+            >
+              <Trash2 size={11} /> Clear
+            </button>
+          )}
+        </div>
       </div>
 
       {observations.length === 0 ? (

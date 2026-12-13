@@ -37,6 +37,14 @@ export type PracticalBenchId =
   | 'AMRD-12'
   | 'FREESTYLE';
 
+export interface OpticsPresetConfig {
+  lampOn: boolean;
+  filterId: '405' | '470' | '525' | '590' | '635' | '850' | 'dark';
+  lensInstalled: boolean;
+  irradianceMwCm2: number;
+  distanceCm: number;
+}
+
 export interface OpticsMicroscopePresetConfig {
   mode: 'wedge' | 'newton';
   wavelengthNm: number;
@@ -300,6 +308,7 @@ export interface PracticalBenchPreset {
     amplitudeMv: number;
     frequencyHz: number;
   };
+  initialOptics?: OpticsPresetConfig;
   initialAcRlc?: AcRlcPresetConfig;
   initialThreePhase?: ThreePhasePresetConfig;
   initialTransformer?: TransformerPresetConfig;

@@ -157,9 +157,10 @@
 
 ## Phase 6: Open-Source Polish, Documentation, Packaging & Public Release 🟡
 
-### [ ] Brick 19: Community Experiment Schema, Export/Share & Faculty Presenter Pack 🔴
-* **Scope:** Declarative JSON experiment schema + docs (`CONTRIBUTING_EXPERIMENTS.md`) so other colleges/students can add new practicals via PR without touching 3D engine code; downloadable CSV/PDF lab observation sheet; offline single-bundle option (`vite-plugin-singlefile` mode or PWA cache) for unreliable college lab Wi-Fi!
-* **Verification Gate:** Stranger test on clean clone (`npm install && npm test && npm run build && npx playwright test`); community experiment fixture loads cleanly (`KNOWN-BAD-RED` rejects malformed schema).
+### [x] Brick 19: Community Experiment Schema, Export/Share & Faculty Presenter Pack 🟢
+* **Target Files:** `packages/engine/src/circuit/breadboard.ts`, `packages/benches/src/types.ts`, `packages/benches/src/schema.ts`, `packages/benches/src/index.ts`, `packages/benches/tests/schema.test.ts`, `apps/web/src/lab/exportUtils.ts`, `apps/web/tests/exportUtils.test.ts`, `apps/web/src/lab/ObservationDeck.tsx`, `apps/web/src/store/labStore.tsx`, `apps/web/src/App.tsx`, `apps/web/src/styles/lab.css`, `apps/web/src/scene/SceneController.ts`, `docs/CONTRIBUTING_EXPERIMENTS.md`, `tests/e2e_showcase.mjs`, `tests/verify_offline.mjs`
+* **Scope:** Declarative JSON experiment schema (`schemaVersion: "1.0"`) with round-trip exporter, terminal validation, and docs (`CONTRIBUTING_EXPERIMENTS.md`) so other colleges/students can author practicals without touching 3D engine code; downloadable CSV + `@media print` lab observation sheet; offline single-bundle (`vite-plugin-singlefile` `3,496.86 kB` verified zero external requests over `file:///`); live JSON import/export + `#preset=` share links + Faculty Presenter Mode.
+* **Verification Gate:** `npm run typecheck` (`exit 0`), `npm test` (`50/50` engine + `9/9` schema round-trip & `KNOWN-BAD-RED` + `8/8` web), `npm run build` (`8.08s`), `npm run build:offline` (`3,496.86 kB`), `npm run verify:e2e` (`ok: true`, `customVout: 4.07`, CSV download & Presenter verified, `consoleErrors: 0`), `npm run verify:offline` (`externalRequests: 0`, `fileUrlLoaded: true`), plus independent `Brick 19 Pro Verifier` audit (`LOG-09`) & visual `v12_presenter_mode.png` inspection.
 
 ### [ ] Brick 20: Independent Verification Sweep, CI Pipeline & Public Launch 🔴
 * **Scope:** GitHub Actions CI (`typecheck`, `vitest`, `playwright`, `build`), GitHub Pages live demo deployment, real screenshots & demo clip in `README.md`, and final blind verification pass (`verify-claims`).

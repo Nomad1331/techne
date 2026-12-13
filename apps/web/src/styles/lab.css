@@ -68,6 +68,8 @@ body,
   background: var(--bg-panel);
   border-bottom: 1px solid var(--rule);
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .brand-group {
@@ -103,7 +105,7 @@ body,
   font-family: var(--sans);
   font-size: 12.5px;
   font-weight: 500;
-  max-width: 310px;
+  max-width: clamp(185px, 22vw, 290px);
   cursor: pointer;
 }
 
@@ -150,19 +152,25 @@ body,
 .toolbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+}
+
+.toolbar-btn {
+  padding: 5px 9px;
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .yt-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 10px;
+  padding: 5px 9px;
   border: 1px solid var(--rule);
   border-radius: 4px;
   color: var(--ink-dim);
   text-decoration: none;
-  font-size: 12px;
+  font-size: 11.5px;
   white-space: nowrap;
 }
 
@@ -272,7 +280,9 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 14px;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 14px;
   border-bottom: 1px solid var(--rule-soft);
   background: var(--bg-elevated);
   min-height: 36px;
@@ -375,5 +385,118 @@ body,
   }
   .exp-select {
     max-width: 210px;
+  }
+}
+
+/* ── Faculty Presenter Mode & Modal ──────────────────────────────────────── */
+@media (min-width: 1025px) {
+  .workbench-shell.presenter-mode .stage-grid {
+    grid-template-columns: minmax(480px, 1.78fr) minmax(360px, 1fr);
+  }
+}
+
+.workbench-shell.presenter-mode [data-testid='readout-psu-ch1'],
+.workbench-shell.presenter-mode [data-testid='readout-dmm'] {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.workbench-shell.presenter-mode .section-title {
+  font-size: 12.5px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(5, 7, 10, 0.78);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-card {
+  width: min(760px, 95vw);
+  max-height: 90vh;
+  overflow: auto;
+  background: var(--bg-panel);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+/* ── Printable Observation Sheet ─────────────────────────────────────────── */
+.print-sheet {
+  display: none;
+}
+
+@media print {
+  body,
+  html,
+  #root {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .workbench-shell,
+  .modal-backdrop {
+    display: none !important;
+  }
+  .print-sheet {
+    display: block !important;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    padding: 18px 24px;
+    color: #0f172a;
+  }
+  .print-sheet-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #0f172a;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .print-sheet-header h1 {
+    margin: 0 0 4px 0;
+    font-size: 16px;
+  }
+  .print-sheet-header p {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .print-meta {
+    font-size: 11.5px;
+    line-height: 1.7;
+    text-align: right;
+  }
+  .print-formula {
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    font-size: 12px;
+    margin-bottom: 12px;
+  }
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11.5px;
+  }
+  .print-table th,
+  .print-table td {
+    border: 1px solid #94a3b8;
+    padding: 6px 8px;
+    text-align: left;
+  }
+  .print-table th {
+    background: #f1f5f9;
+  }
+  .print-signoff {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 32px;
+    font-size: 12px;
   }
 }

@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, ExternalLink, ShieldCheck } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import {
-  EXPERIMENT_ORDER,
-  EXPERIMENTS,
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FileUp,
+  Presentation,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
+import {
   WAVELENGTH_FILTERS,
   type ExperimentId,
   type LabMode,
@@ -27,6 +35,10 @@ import { SignalScopeRack } from './instruments/SignalScopeRack.js';
 import { ThreePhaseBenchPanel } from './instruments/ThreePhaseBenchPanel.js';
 import { TransformerBenchPanel } from './instruments/TransformerBenchPanel.js';
 import { ObservationDeck } from './lab/ObservationDeck.js';
+import {
+  downloadTextFile,
+  SAMPLE_COMMUNITY_EXPERIMENT_JSON,
+} from './lab/exportUtils.js';
 import { BenchViewport } from './scene/BenchViewport.js';
 import { SchematicSync } from './schematic/SchematicSync.js';
 import { LabProvider, useLab } from './store/labStore.js';
@@ -48,6 +60,9 @@ function WorkbenchInner() {
   const {
     experimentId,
     spec,
+    specs,
+    experimentOrder,
+    presenterMode,
     mode,
     psu,
     dmm,
@@ -89,10 +104,59 @@ function WorkbenchInner() {
     toggleComponentPresent,
     removeWire,
     recordObservation,
+    togglePresenterMode,
+    importCommunityExperiment,
+    exportCurrentExperimentJson,
+    buildShareUrl,
+    shareHashError,
+    clearShareHashError,
   } = useLab();
 
   const [deckTab, setDeckTab] = useState<DeckTab>('controls');
   const [expandCh2, setExpandCh2] = useState<boolean>(false);
+  const [importModalOpen, setImportModalOpen] = useState<boolean>(false);
+  const [importDraftJson, setImportDraftJson] = useState<string>(SAMPLE_COMMUNITY_EXPERIMENT_JSON);
+  const [importErrors, setImportErrors] = useState<string[]>([]);
+  const [copiedShare, setCopiedShare] = useState<boolean>(false);
+
+  const handleOpenImportModal = () => {
+    setImportErrors([]);
+    setCopiedShare(false);
+    setImportModalOpen(true);
+  };
+
+  const handleSubmitImport = () => {
+    const res = importCommunityExperiment(importDraftJson);
+    if (!res.ok) {
+      setImportErrors(res.errors);
+      return;
+    }
+    setImportErrors([]);
+    setImportModalOpen(false);
+  };
+
+  const handleExportJson = () => {
+    const json = exportCurrentExperimentJson();
+    const safeId = spec.id.replace(/[^A-Za-z0-9_-]/g, '_');
+    downloadTextFile(`${safeId}.techne.json`, json, 'application/json;charset=utf-8');
+  };
+
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setImportDraftJson(text);
+    setImportErrors([]);
+  };
+
+  const handleCopyShareUrl = () => {
+    const shareUrl = buildShareUrl();
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(shareUrl);
+    }
+    setCopiedShare(true);
+    setTimeout(() => setCopiedShare(false), 2000);
+  };
 
   useEffect(() => {
     setExpandCh2(spec.initialPsu.ch2.powerOn || spec.id === 'FREESTYLE');
@@ -210,7 +274,11 @@ function WorkbenchInner() {
   const hasWarnings = solved.solution.diagnostics.some((d) => d.severity === 'warning');
 
   return (
-    <div className="workbench-shell" data-testid="workbench-shell">
+    <>
+    <div
+      className={`workbench-shell${presenterMode ? ' presenter-mode' : ''}`}
+      data-testid="workbench-shell"
+    >
       <header className="topbar">
         <div className="brand-group">
           <div className="brand-mark">
@@ -225,9 +293,9 @@ function WorkbenchInner() {
             value={experimentId}
             onChange={(e) => selectExperiment(e.target.value as ExperimentId)}
           >
-            {EXPERIMENT_ORDER.map((id) => (
+            {experimentOrder.map((id) => (
               <option key={id} value={id}>
-                {EXPERIMENTS[id].title}
+                {specs[id]?.title ?? id}
               </option>
             ))}
           </select>
@@ -250,6 +318,37 @@ function WorkbenchInner() {
         </div>
 
         <div className="toolbar-actions">
+          <button
+            type="button"
+            className="btn toolbar-btn"
+            data-testid="import-experiment-btn"
+            onClick={handleOpenImportModal}
+            title="Import a schemaVersion 1.0 community experiment JSON"
+          >
+            <FileUp size={13} />
+            Import JSON
+          </button>
+          <button
+            type="button"
+            className="btn toolbar-btn"
+            data-testid="export-json-btn"
+            onClick={handleExportJson}
+            title="Download active practical configuration as schemaVersion 1.0 JSON"
+          >
+            <Download size={13} />
+            Export JSON
+          </button>
+          <button
+            type="button"
+            className={`btn toolbar-btn ${presenterMode ? 'btn-primary' : ''}`}
+            data-testid="presenter-mode-btn"
+            aria-pressed={presenterMode}
+            onClick={togglePresenterMode}
+            title="Toggle classroom projector Faculty Presenter Mode"
+          >
+            <Presentation size={13} />
+            {presenterMode ? 'Exit Presenter' : 'Present'}
+          </button>
           <a
             className="yt-link"
             href={spec.videoUrl}
@@ -638,7 +737,7 @@ function WorkbenchInner() {
 
                   {spec.hasFgenCro && <SignalScopeRack />}
 
-                  {Boolean(spec.colorCodeTargetId) && <ResistorCodeLab />}
+                  {Boolean(spec.colorCodeTargetId) && <ResistorCodeLab key={experimentId} />}
 
                   {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && (
                     <>
@@ -821,6 +920,224 @@ function WorkbenchInner() {
         </div>
       </footer>
     </div>
+
+    {importModalOpen && (
+      <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Import Community Experiment" data-testid="import-json-modal">
+        <div className="modal-card">
+          <div className="section-header" style={{ borderRadius: '6px 6px 0 0' }}>
+            <span className="section-title">Community Experiment Schema (v1.0) · Import & Share</span>
+            <button
+              type="button"
+              className="btn mono"
+              style={{ padding: '2px 7px', fontSize: 11 }}
+              onClick={() => setImportModalOpen(false)}
+              aria-label="Close modal"
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
+              <label className="btn mono" style={{ fontSize: 11, cursor: 'pointer' }}>
+                <FileUp size={12} /> Choose .json File
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={handleFileUpload}
+                />
+              </label>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn mono"
+                  style={{ fontSize: 11 }}
+                  onClick={() => {
+                    setImportDraftJson(SAMPLE_COMMUNITY_EXPERIMENT_JSON);
+                    setImportErrors([]);
+                  }}
+                >
+                  Load Voltage Divider Template
+                </button>
+                <button
+                  type="button"
+                  className="btn mono"
+                  style={{ fontSize: 11 }}
+                  onClick={() => {
+                    const parsed = JSON.parse(exportCurrentExperimentJson()) as Record<string, unknown>;
+                    if (typeof parsed.id === 'string' && !parsed.id.endsWith('-CUSTOM')) {
+                      parsed.id = `${parsed.id}-CUSTOM`.slice(0, 48);
+                      parsed.shortCode = `${String(parsed.shortCode ?? parsed.id)}-C`.slice(0, 24);
+                    }
+                    setImportDraftJson(JSON.stringify(parsed, null, 2));
+                    setImportErrors([]);
+                  }}
+                >
+                  Copy Active Lab JSON
+                </button>
+                <button
+                  type="button"
+                  className="btn mono"
+                  style={{ fontSize: 11 }}
+                  onClick={handleCopyShareUrl}
+                >
+                  {copiedShare ? <Check size={11} /> : <Copy size={11} />}
+                  {copiedShare ? 'Share URL Copied' : 'Copy Share URL'}
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              data-testid="import-json-textarea"
+              className="mono"
+              value={importDraftJson}
+              onChange={(e) => setImportDraftJson(e.target.value)}
+              spellCheck={false}
+              rows={13}
+              style={{
+                width: '100%',
+                background: 'var(--bg-inset)',
+                color: 'var(--ink)',
+                border: '1px solid var(--rule)',
+                borderRadius: 4,
+                padding: 10,
+                fontSize: 11,
+                resize: 'vertical',
+              }}
+            />
+
+            {importErrors.length > 0 && (
+              <div
+                data-testid="import-json-error"
+                className="mono"
+                style={{
+                  padding: '8px 10px',
+                  borderRadius: 4,
+                  border: '1px solid rgba(255,56,92,0.55)',
+                  background: 'rgba(255,56,92,0.12)',
+                  color: '#fca5a5',
+                  fontSize: 11,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                  maxHeight: 120,
+                  overflowY: 'auto',
+                }}
+              >
+                {importErrors.map((err, i) => (
+                  <div key={i}>• {err}</div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setImportModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="import-json-submit"
+                onClick={handleSubmitImport}
+              >
+                Validate & Load Practical
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
+
+    {shareHashError && (
+      <div
+        role="alert"
+        className="mono"
+        data-testid="share-hash-error"
+        style={{
+          position: 'fixed',
+          bottom: 40,
+          left: 16,
+          zIndex: 70,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          padding: '8px 12px',
+          borderRadius: 5,
+          border: '1px solid rgba(255,56,92,0.6)',
+          background: '#190c11',
+          color: '#fca5a5',
+          fontSize: 11.5,
+        }}
+      >
+        <AlertTriangle size={14} />
+        <span>{shareHashError}</span>
+        <button
+          type="button"
+          className="btn mono"
+          style={{ padding: '2px 6px', fontSize: 10.5 }}
+          onClick={clearShareHashError}
+        >
+          Dismiss
+        </button>
+      </div>
+    )}
+
+    <section className="print-sheet" data-testid="print-sheet" aria-hidden="true">
+      <div className="print-sheet-header">
+        <div>
+          <h1>TECHNE Virtual Engineering Laboratory — Practical Observation Sheet</h1>
+          <p>{spec.subject} · {spec.shortCode} · {spec.title}</p>
+        </div>
+        <div className="print-meta">
+          <div>Date: __________________</div>
+          <div>Roll No.: ________________</div>
+        </div>
+      </div>
+      <div className="print-formula">
+        <strong>Governing Relation:</strong> {spec.formulaNote}
+      </div>
+      <table className="print-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Input / V_CH1</th>
+            <th>V_CH2</th>
+            <th>Reading</th>
+            <th>Load / Condition</th>
+            <th>Timestamp</th>
+          </tr>
+        </thead>
+        <tbody>
+          {observations.length === 0 ? (
+            <tr>
+              <td colSpan={6} style={{ textAlign: 'center', padding: 14 }}>
+                No recorded observations captured yet.
+              </td>
+            </tr>
+          ) : (
+            observations.map((row, idx) => (
+              <tr key={row.id}>
+                <td>{idx + 1}</td>
+                <td>{row.frequencyHz != null ? `${row.frequencyHz} Hz` : row.psuCh1V.toFixed(2)}</td>
+                <td>{row.psuCh2V.toFixed(2)}</td>
+                <td>{row.dmmValue.toFixed(3)} {row.dmmUnit}</td>
+                <td>{row.loadOhms != null ? `${row.loadOhms} Ω (${row.loadPowerMw?.toFixed(2) ?? '--'} mW)` : row.wavelengthLabel}</td>
+                <td>{row.timestamp}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+      <div className="print-signoff">
+        <span>Student Signature: ________________________</span>
+        <span>Faculty Verification: ________________________</span>
+      </div>
+    </section>
+    </>
   );
 }
 

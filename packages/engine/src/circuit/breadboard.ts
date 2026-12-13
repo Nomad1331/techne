@@ -271,6 +271,21 @@ function resolveTerminalNode(
 }
 
 /**
+ * Returns true if a terminal reference resolves to a valid breadboard hole/rail,
+ * registered bench terminal (PHY 8240D, DMM, OPTICS, AC, 3P, XF), or abstract NET:.
+ */
+export function isValidBenchTerminal(
+  ref: TerminalRef,
+  registry: TerminalRegistry = createDefaultBenchRegistry(),
+  options: BreadboardOptions = {},
+): boolean {
+  if (typeof ref !== 'string' || !ref.trim()) {
+    return false;
+  }
+  return resolveTerminalNode(ref, registry, options).nodeKey !== null;
+}
+
+/**
  * Compiles breadboard component placements + jumper wires + closed switches +
  * external bench leads into a canonical electrical netlist with diagnostics.
  */

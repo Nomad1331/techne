@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './schema.js';
 export { AP_07_PHOTODIODE } from './ap/photodiode.js';
 export {
   AP_01_WEDGE_FILM,

@@ -66,7 +66,7 @@ import type {
 import catalogJson from '../../../../data/practicals_catalog.json';
 import type { CameraPresetId } from '../scene/SceneController.js';
 
-export type ExperimentId = PracticalBenchId;
+export type ExperimentId = PracticalBenchId | (string & {});
 export type LabMode = 'guided' | 'assisted' | 'freestyle';
 export type WavelengthFilterId = '405' | '470' | '525' | '590' | '635' | '850' | 'dark';
 
@@ -402,34 +402,48 @@ const DEFAULT_MECH_ROBOT: MechRobotConfig = AMRD_10_ROBOT_DH.initialMechRobot!;
 const DEFAULT_MECH_CODE_VECTOR: MechCodeVectorConfig = AMRD_11_CODE_VECTOR.initialMechCodeVector!;
 const DEFAULT_MECH_CODE_BEAM: MechCodeBeamConfig = AMRD_12_CODE_BEAM.initialMechCodeBeam!;
 
-function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
+export function experimentFromPreset(
+  preset: PracticalBenchPreset,
+  metadata?: { manualTitle?: string; videoUrl?: string; videoTitle?: string },
+): ExperimentSpec {
   const cat = catalogInfo(preset.id);
+  const manualTitle = metadata?.manualTitle ?? cat.manualTitle;
+  const videoUrl = metadata?.videoUrl ?? cat.videoUrl;
+  const videoTitle = metadata?.videoTitle ?? cat.videoTitle;
   return {
     ...preset,
-    manualTitle: cat.manualTitle,
-    videoUrl: cat.videoUrl,
-    videoTitle: cat.videoTitle,
+    manualTitle,
+    videoUrl,
+    videoTitle,
     initialFgen: preset.initialFgen ?? { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
-    initialAcRlc: preset.initialAcRlc ?? DEFAULT_AC_RLC,
-    initialThreePhase: preset.initialThreePhase ?? DEFAULT_THREE_PHASE,
-    initialTransformer: preset.initialTransformer ?? DEFAULT_TRANSFORMER,
-    initialDcMachine: preset.initialDcMachine ?? DEFAULT_DC_MACHINE,
-    initialMicroscope: preset.initialMicroscope ?? DEFAULT_MICROSCOPE,
-    initialLaser: preset.initialLaser ?? DEFAULT_LASER,
-    initialPlanck: preset.initialPlanck ?? DEFAULT_PLANCK,
-    initialPt100: preset.initialPt100 ?? DEFAULT_PT100,
-    initialHall: preset.initialHall ?? DEFAULT_HALL,
-    initialUltrasonic: preset.initialUltrasonic ?? DEFAULT_ULTRASONIC,
-    initialElectronScope: preset.initialElectronScope ?? DEFAULT_ELECTRON_SCOPE,
-    initialMechForceRig: preset.initialMechForceRig ?? DEFAULT_MECH_FORCE_RIG,
-    initialMechBellCrank: preset.initialMechBellCrank ?? DEFAULT_MECH_BELL_CRANK,
-    initialMechJibCrane: preset.initialMechJibCrane ?? DEFAULT_MECH_JIB_CRANE,
-    initialMechBeam: preset.initialMechBeam ?? DEFAULT_MECH_BEAM,
-    initialMechFriction: preset.initialMechFriction ?? DEFAULT_MECH_FRICTION,
-    initialMechRestitution: preset.initialMechRestitution ?? DEFAULT_MECH_RESTITUTION,
-    initialMechRobot: preset.initialMechRobot ?? DEFAULT_MECH_ROBOT,
-    initialMechCodeVector: preset.initialMechCodeVector ?? DEFAULT_MECH_CODE_VECTOR,
-    initialMechCodeBeam: preset.initialMechCodeBeam ?? DEFAULT_MECH_CODE_BEAM,
+    initialAcRlc: { ...DEFAULT_AC_RLC, ...preset.initialAcRlc },
+    initialThreePhase: {
+      ...DEFAULT_THREE_PHASE,
+      ...preset.initialThreePhase,
+      openLines: { ...DEFAULT_THREE_PHASE.openLines, ...preset.initialThreePhase?.openLines },
+    },
+    initialTransformer: { ...DEFAULT_TRANSFORMER, ...preset.initialTransformer },
+    initialDcMachine: { ...DEFAULT_DC_MACHINE, ...preset.initialDcMachine },
+    initialMicroscope: { ...DEFAULT_MICROSCOPE, ...preset.initialMicroscope },
+    initialLaser: { ...DEFAULT_LASER, ...preset.initialLaser },
+    initialPlanck: { ...DEFAULT_PLANCK, ...preset.initialPlanck },
+    initialPt100: { ...DEFAULT_PT100, ...preset.initialPt100 },
+    initialHall: { ...DEFAULT_HALL, ...preset.initialHall },
+    initialUltrasonic: { ...DEFAULT_ULTRASONIC, ...preset.initialUltrasonic },
+    initialElectronScope: { ...DEFAULT_ELECTRON_SCOPE, ...preset.initialElectronScope },
+    initialMechForceRig: { ...DEFAULT_MECH_FORCE_RIG, ...preset.initialMechForceRig },
+    initialMechBellCrank: { ...DEFAULT_MECH_BELL_CRANK, ...preset.initialMechBellCrank },
+    initialMechJibCrane: { ...DEFAULT_MECH_JIB_CRANE, ...preset.initialMechJibCrane },
+    initialMechBeam: { ...DEFAULT_MECH_BEAM, ...preset.initialMechBeam },
+    initialMechFriction: { ...DEFAULT_MECH_FRICTION, ...preset.initialMechFriction },
+    initialMechRestitution: { ...DEFAULT_MECH_RESTITUTION, ...preset.initialMechRestitution },
+    initialMechRobot: {
+      ...DEFAULT_MECH_ROBOT,
+      ...preset.initialMechRobot,
+      ikTarget: { ...DEFAULT_MECH_ROBOT.ikTarget, ...preset.initialMechRobot?.ikTarget },
+    },
+    initialMechCodeVector: { ...DEFAULT_MECH_CODE_VECTOR, ...preset.initialMechCodeVector },
+    initialMechCodeBeam: { ...DEFAULT_MECH_CODE_BEAM, ...preset.initialMechCodeBeam },
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -451,45 +465,47 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
       },
     },
     initialDmm: { mode: preset.initialDmmMode, socket: 'VOmA', fuseBlown: false },
-    initialOptics: { ...DEFAULT_OPTICS, lampOn: preset.benchType === 'optics' },
+    initialOptics: preset.initialOptics
+      ? { ...DEFAULT_OPTICS, ...preset.initialOptics }
+      : { ...DEFAULT_OPTICS, lampOn: preset.benchType === 'optics' },
   };
 }
 
-export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
-  'AP-01': fromPreset(AP_01_WEDGE_FILM),
-  'AP-02': fromPreset(AP_02_PT100),
-  'AP-03': fromPreset(AP_03_LASER_DIFFRACTION),
-  'AP-04': fromPreset(AP_04_OPTICAL_FIBRE),
-  'AP-05': fromPreset(AP_05_HALL),
-  'AP-06': fromPreset(AP_06_ULTRASONIC),
-  'AP-07': fromPreset(AP_07_PHOTODIODE),
-  'AP-08': fromPreset(AP_08_SEM),
-  'AP-09': fromPreset(AP_09_PLANCK_PHOTOCELL),
-  'AP-10': fromPreset(AP_10_NEWTONS_RINGS),
-  'AP-11': fromPreset(AP_11_TEM),
-  'BEEE-01': fromPreset(BEEE_01_SAFETY_INSTRUMENTS),
-  'BEEE-02': fromPreset(BEEE_02_SUPERPOSITION),
-  'BEEE-03': fromPreset(BEEE_03_THEVENIN),
-  'BEEE-04': fromPreset(BEEE_04_NORTON_MPT),
-  'BEEE-05': fromPreset(BEEE_05_RLC_RESONANCE),
-  'BEEE-06': fromPreset(BEEE_06_THREE_PHASE),
-  'BEEE-07': fromPreset(BEEE_07_TRANSFORMER),
-  'BEEE-08': fromPreset(BEEE_08_DC_MACHINE),
-  'BEEE-09': fromPreset(BEEE_09_ZENER),
-  'BEEE-10': fromPreset(BEEE_10_CE_AMPLIFIER),
-  'BEEE-11*': fromPreset(BEEE_11_CROSSCHECK),
-  'AMRD-01': fromPreset(AMRD_01_FORCE_TABLE),
-  'AMRD-02': fromPreset(AMRD_02_POLYGON_BOARD),
-  'AMRD-03': fromPreset(AMRD_03_NONCONCURRENT_BAR),
-  'AMRD-04': fromPreset(AMRD_04_LAMI_TABLE),
-  'AMRD-05': fromPreset(AMRD_05_BELL_CRANK),
-  'AMRD-06': fromPreset(AMRD_06_JIB_CRANE),
-  'AMRD-07': fromPreset(AMRD_07_BEAM_REACTIONS),
-  'AMRD-08': fromPreset(AMRD_08_FRICTION_PLANE),
-  'AMRD-09': fromPreset(AMRD_09_RESTITUTION),
-  'AMRD-10': fromPreset(AMRD_10_ROBOT_DH),
-  'AMRD-11': fromPreset(AMRD_11_CODE_VECTOR),
-  'AMRD-12': fromPreset(AMRD_12_CODE_BEAM),
+export const EXPERIMENTS: Record<PracticalBenchId, ExperimentSpec> = {
+  'AP-01': experimentFromPreset(AP_01_WEDGE_FILM),
+  'AP-02': experimentFromPreset(AP_02_PT100),
+  'AP-03': experimentFromPreset(AP_03_LASER_DIFFRACTION),
+  'AP-04': experimentFromPreset(AP_04_OPTICAL_FIBRE),
+  'AP-05': experimentFromPreset(AP_05_HALL),
+  'AP-06': experimentFromPreset(AP_06_ULTRASONIC),
+  'AP-07': experimentFromPreset(AP_07_PHOTODIODE),
+  'AP-08': experimentFromPreset(AP_08_SEM),
+  'AP-09': experimentFromPreset(AP_09_PLANCK_PHOTOCELL),
+  'AP-10': experimentFromPreset(AP_10_NEWTONS_RINGS),
+  'AP-11': experimentFromPreset(AP_11_TEM),
+  'BEEE-01': experimentFromPreset(BEEE_01_SAFETY_INSTRUMENTS),
+  'BEEE-02': experimentFromPreset(BEEE_02_SUPERPOSITION),
+  'BEEE-03': experimentFromPreset(BEEE_03_THEVENIN),
+  'BEEE-04': experimentFromPreset(BEEE_04_NORTON_MPT),
+  'BEEE-05': experimentFromPreset(BEEE_05_RLC_RESONANCE),
+  'BEEE-06': experimentFromPreset(BEEE_06_THREE_PHASE),
+  'BEEE-07': experimentFromPreset(BEEE_07_TRANSFORMER),
+  'BEEE-08': experimentFromPreset(BEEE_08_DC_MACHINE),
+  'BEEE-09': experimentFromPreset(BEEE_09_ZENER),
+  'BEEE-10': experimentFromPreset(BEEE_10_CE_AMPLIFIER),
+  'BEEE-11*': experimentFromPreset(BEEE_11_CROSSCHECK),
+  'AMRD-01': experimentFromPreset(AMRD_01_FORCE_TABLE),
+  'AMRD-02': experimentFromPreset(AMRD_02_POLYGON_BOARD),
+  'AMRD-03': experimentFromPreset(AMRD_03_NONCONCURRENT_BAR),
+  'AMRD-04': experimentFromPreset(AMRD_04_LAMI_TABLE),
+  'AMRD-05': experimentFromPreset(AMRD_05_BELL_CRANK),
+  'AMRD-06': experimentFromPreset(AMRD_06_JIB_CRANE),
+  'AMRD-07': experimentFromPreset(AMRD_07_BEAM_REACTIONS),
+  'AMRD-08': experimentFromPreset(AMRD_08_FRICTION_PLANE),
+  'AMRD-09': experimentFromPreset(AMRD_09_RESTITUTION),
+  'AMRD-10': experimentFromPreset(AMRD_10_ROBOT_DH),
+  'AMRD-11': experimentFromPreset(AMRD_11_CODE_VECTOR),
+  'AMRD-12': experimentFromPreset(AMRD_12_CODE_BEAM),
   FREESTYLE: {
     id: 'FREESTYLE',
     shortCode: 'FREE',

@@ -1,8 +1,18 @@
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 
 const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const LAUNCH_OPTIONS = {
+  headless: true,
+  args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+    ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+    : fs.existsSync(EDGE)
+      ? { executablePath: EDGE }
+      : {}),
+};
 const URL = process.env.TECHNE_URL ?? 'http://127.0.0.1:5173/';
 const SHOT_DIR = process.env.TECHNE_SHOT_DIR ?? '';
 
@@ -20,11 +30,7 @@ async function clickHoleAtBoardOffset(page, dxRatio, dyRatio) {
 }
 
 async function run() {
-  const browser = await chromium.launch({
-    executablePath: EDGE,
-    headless: true,
-    args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  const browser = await chromium.launch(LAUNCH_OPTIONS);
 
   const consoleErrors = [];
   const pageErrors = [];
@@ -1090,6 +1096,113 @@ async function run() {
       throw new Error(`Expected div-by-zero expression to trigger EVAL ERROR, got "${beamDivZero}"`);
     }
 
+    // ── 23. Community Schema Import (KNOWN-BAD-RED + MNA Solve), CSV Export & Presenter Mode ──
+    await page.getByTestId('import-experiment-btn').click();
+    await page.waitForSelector('[data-testid="import-json-modal"]');
+
+    // KNOWN-BAD-RED: invalid terminal coordinate + negative resistor + missing fields
+    await page.getByTestId('import-json-textarea').fill(
+      JSON.stringify({
+        schemaVersion: '1.0',
+        id: 'BAD-CUSTOM',
+        shortCode: 'BAD',
+        title: 'Invalid Community Fixture',
+        subject: 'BEEE',
+        benchType: 'breadboard',
+        formulaNote: 'V = IR',
+        components: [{ id: 'R1', kind: 'resistor', pins: ['Z99', 'B10'], resistanceOhms: -50 }],
+        plotSpec: { title: 'Test', xLabel: 'X', yLabel: 'Y', xKey: 'psuCh1V', yKey: 'dmmValue' },
+      }),
+    );
+    await page.getByTestId('import-json-submit').click();
+    const importErrText = await page.getByTestId('import-json-error').innerText();
+    if (!importErrText.includes('Z99') || !importErrText.includes('resistanceOhms')) {
+      throw new Error(`Expected community validator to reject Z99 & negative resistance, got "${importErrText}"`);
+    }
+
+    // PASS: Valid 10V Loaded Voltage Divider (1k + 1k || 2.2k -> Req = 687.5 => V_out = 4.074V)
+    const validCustomJson = JSON.stringify({
+      schemaVersion: '1.0',
+      id: 'COMM-E2E-VDIV',
+      shortCode: 'CUSTOM-01',
+      title: 'Community 10V Voltage Divider',
+      subject: 'BEEE',
+      benchType: 'breadboard',
+      defaultCamera: 'breadboard',
+      videoUrl: 'https://www.youtube.com/',
+      formulaNote: 'V_out = V_in * (R2 || RL) / (R1 + (R2 || RL))',
+      initialCh1V: 10,
+      initialCh1PowerOn: true,
+      initialCh2V: 0,
+      ch2PowerOn: false,
+      initialDmmMode: 'DC_VOLTS',
+      components: [
+        { id: 'R1', kind: 'resistor', pins: ['TOP+:10', 'B10'], resistanceOhms: 1000 },
+        { id: 'R2', kind: 'resistor', pins: ['D10', 'BOT-:10'], resistanceOhms: 1000 },
+        { id: 'RL', kind: 'resistor', pins: ['E10', 'BOT-:12'], resistanceOhms: 2200 },
+      ],
+      assistedWires: [
+        { id: 'w-c1', from: 'PHY8240D:CH1+', to: 'TOP+:5', color: '#ef4444' },
+        { id: 'w-c2', from: 'PHY8240D:CH1-', to: 'BOT-:5', color: '#1e293b' },
+        { id: 'w-c3', from: 'A10', to: 'DMM:VOmA', color: '#f59e0b' },
+        { id: 'w-c4', from: 'BOT-:10', to: 'DMM:COM', color: '#1e293b' },
+      ],
+      variableLoadId: 'RL',
+      schematicHints: [{ id: 'R1', x: 180, y: 120, orientation: 'H' }],
+      plotSpec: {
+        title: 'Divider Characteristic',
+        xLabel: 'Supply (V)',
+        yLabel: 'V_out (V)',
+        xKey: 'psuCh1V',
+        yKey: 'dmmValue',
+      },
+      guidedSteps: [],
+    });
+    await page.getByTestId('import-json-textarea').fill(validCustomJson);
+    await page.getByTestId('import-json-submit').click();
+    await page.waitForSelector('[data-testid="import-json-modal"]', { state: 'detached' });
+
+    const activeOpt = await page.getByTestId('experiment-select').inputValue();
+    if (activeOpt !== 'COMM-E2E-VDIV') {
+      throw new Error(`Expected imported COMM-E2E-VDIV to become active, got "${activeOpt}"`);
+    }
+    const customVout = parseMeasurement(await page.getByTestId('readout-dmm').innerText());
+    if (customVout.unit !== 'V' || Math.abs(customVout.val - 4.07) > 0.08) {
+      throw new Error(`Expected imported divider MNA solve ~4.07 V, got ${JSON.stringify(customVout)}`);
+    }
+
+    await page.getByTestId('record-reading-btn').click();
+    await page.getByTestId('tab-observations').click();
+    await page.waitForSelector('[data-testid="export-csv-btn"]');
+
+    const [csvDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('export-csv-btn').click(),
+    ]);
+    const csvStream = await csvDownload.createReadStream();
+    const csvChunks = [];
+    for await (const chunk of csvStream) csvChunks.push(chunk);
+    const csvContent = Buffer.concat(csvChunks).toString('utf8');
+    if (!csvContent.includes('COMM-E2E-VDIV') || !csvContent.includes('4.074')) {
+      throw new Error(`Downloaded CSV missing expected COMM-E2E-VDIV observation data:\n${csvContent}`);
+    }
+
+    const printSheetText = await page.locator('[data-testid="print-sheet"]').textContent();
+    if (!printSheetText?.includes('Community 10V Voltage Divider') || !printSheetText?.includes('4.074')) {
+      throw new Error('Printable observation sheet missing active community experiment data');
+    }
+
+    await page.getByTestId('presenter-mode-btn').click();
+    const shellClass = await page.getByTestId('workbench-shell').getAttribute('class');
+    if (!shellClass?.includes('presenter-mode')) {
+      throw new Error(`Expected presenter-mode class on workbench shell, got "${shellClass}"`);
+    }
+    await page.waitForTimeout(180);
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v12_presenter_mode.png` });
+    }
+    await page.getByTestId('presenter-mode-btn').click();
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -1130,6 +1243,7 @@ async function run() {
             restSteel,
           },
           amrd10_12: { ikWarn, ikOk, vecMatch1, vecBug, beamMoved, beamBug },
+          communitySchemaAndExport: { customVout: customVout.val, csvVerified: true, presenterVerified: true },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

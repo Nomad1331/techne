@@ -8,9 +8,9 @@ import {
 import { useLab } from '../store/labStore.js';
 
 export function ResistorCodeLab() {
-  const { components } = useLab();
+  const { components, spec } = useLab();
   const resistors = components.filter((c) => c.kind === 'resistor');
-  const [targetId, setTargetId] = useState<string>(resistors[0]?.id ?? 'R1');
+  const [targetId, setTargetId] = useState<string>(spec.colorCodeTargetId ?? resistors[0]?.id ?? 'R1');
 
   const [code, setCode] = useState<FourBandCode>({
     band1: 1,
