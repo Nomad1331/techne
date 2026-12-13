@@ -8,6 +8,7 @@ import {
   solveBridgeCrossCheck,
   solveDCMachine,
   solveDiffractionGrating,
+  solveElectronMicroscope,
   solveHallEffect,
   solveNonlinearDC,
   solveOpticalFibreNA,
@@ -42,6 +43,7 @@ import {
   type AcRlcConfig,
   type DcMachineConfig,
   type DmmConfig,
+  type ElectronScopeConfig,
   type ExperimentId,
   type ExperimentSpec,
   type FgenConfig,
@@ -118,6 +120,7 @@ export interface LabContextValue {
   pt100: Pt100Config;
   hall: HallEffectConfig;
   ultrasonic: UltrasonicConfig;
+  electronScope: ElectronScopeConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -160,6 +163,7 @@ export interface LabContextValue {
   updatePt100: (patch: Partial<Pt100Config>) => void;
   updateHall: (patch: Partial<HallEffectConfig>) => void;
   updateUltrasonic: (patch: Partial<UltrasonicConfig>) => void;
+  updateElectronScope: (patch: Partial<ElectronScopeConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -312,6 +316,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [ultrasonic, setUltrasonic] = useState<UltrasonicConfig>(() =>
     structuredClone(initialSpec.initialUltrasonic),
   );
+  const [electronScope, setElectronScope] = useState<ElectronScopeConfig>(() =>
+    structuredClone(initialSpec.initialElectronScope),
+  );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
@@ -339,7 +346,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.benchType === 'optics_planck' ||
       spec.benchType === 'sensor_pt100' ||
       spec.benchType === 'sensor_hall' ||
-      spec.benchType === 'sensor_ultrasonic'
+      spec.benchType === 'sensor_ultrasonic' ||
+      spec.benchType === 'em_sem' ||
+      spec.benchType === 'em_tem'
     ) {
       const emptyNetlist = compileBreadboardNetlist({ components: [], wires: [] }, benchRegistry);
       const solution: NonlinearDCSolution = {
@@ -543,7 +552,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.benchType === 'optics_planck' ||
       spec.benchType === 'sensor_pt100' ||
       spec.benchType === 'sensor_hall' ||
-      spec.benchType === 'sensor_ultrasonic'
+      spec.benchType === 'sensor_ultrasonic' ||
+      spec.benchType === 'em_sem' ||
+      spec.benchType === 'em_tem'
     ) {
       return true;
     }
@@ -582,6 +593,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setPt100(structuredClone(nextSpec.initialPt100));
     setHall(structuredClone(nextSpec.initialHall));
     setUltrasonic(structuredClone(nextSpec.initialUltrasonic));
+    setElectronScope(structuredClone(nextSpec.initialElectronScope));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -720,6 +732,10 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updateUltrasonic = (patch: Partial<UltrasonicConfig>) => {
     setUltrasonic((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateElectronScope = (patch: Partial<ElectronScopeConfig>) => {
+    setElectronScope((prev) => ({ ...prev, ...patch }));
   };
 
   const installFilterLens = (filterId: WavelengthFilterId) => {
@@ -979,6 +995,25 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       });
       return;
     }
+    if (spec.benchType === 'em_sem' || spec.benchType === 'em_tem') {
+      const em = solveElectronMicroscope(electronScope);
+      if (spec.benchType === 'em_tem') {
+        recordTrial({
+          psuCh1V: electronScope.cameraLengthMm,
+          dmmValue: Number((em.saedRings[0]?.radiusMm ?? 0).toFixed(3)),
+          dmmUnit: 'mm',
+          wavelengthLabel: `${electronScope.specimenId} · ${electronScope.temMode} · ${electronScope.beamKv}kV`,
+        });
+      } else {
+        recordTrial({
+          psuCh1V: electronScope.objectiveFocusPct,
+          dmmValue: Number(em.effResolutionNm.toFixed(2)),
+          dmmUnit: 'nm',
+          wavelengthLabel: `${electronScope.specimenId} · ${electronScope.detectorMode} · ${electronScope.beamKv}kV`,
+        });
+      }
+      return;
+    }
     const reading = solved.dmmReading;
     const val = reading?.value ?? 0;
     const unit = reading?.unit ?? 'V';
@@ -1062,6 +1097,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     pt100,
     hall,
     ultrasonic,
+    electronScope,
     components,
     wires,
     selectedHole,
@@ -1102,6 +1138,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updatePt100,
     updateHall,
     updateUltrasonic,
+    updateElectronScope,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

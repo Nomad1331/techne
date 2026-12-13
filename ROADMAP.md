@@ -115,7 +115,7 @@
 
 ---
 
-## Phase 4: Applied Physics Optics, Sensors & Electron Microscopy (`AP-01..06, 08..11`) ⏳
+## Phase 4: Applied Physics Optics, Sensors & Electron Microscopy (`AP-01..06, 08..11`) ✅
 
 ### [x] Brick 13: Optics Physics Kernel + Interference & Diffraction Bench (`AP-01, 03, 04, 09, 10`) 🟢
 * **Target Files:** `packages/engine/src/optics/*.ts`, `apps/web/src/benches/OpticsBench2.ts`
@@ -129,7 +129,7 @@
 * **Scope:** Pt100 oil bath + stirrer/heater knob + Wheatstone/DMM calibration; Hall probe sliding between electromagnet pole pieces (`Gaussmeter` + `Ge p-type/n-type` polarity flip); Ultrasonic transducer aimed at draggable reflector trolley along millimeter track with live echo scope.
 * **Verification Gate:** Callendar-Van Dusen curve accuracy `< 0.05 Ω`; flipping electromagnet current reverses $V_H$ sign (`KNOWN-BAD-RED` sign assertion).
 
-### [ ] Brick 15: Electron Microscopy Simulator (`AP-08` SEM & `AP-11` TEM) 🔴
+### [x] Brick 15: Electron Microscopy Simulator (`AP-08` SEM & `AP-11` TEM) 🟢
 * **Target Files:** `packages/engine/src/sensors/electron_microscopy.ts`, `apps/web/src/benches/ElectronScopeBench.ts`
 * **Scope:** Authentic column-control instrument simulator: High-Voltage kV dial (`5–30 kV` SEM / `80–200 kV` TEM), condenser & objective lens focus knobs (procedural PSF defocus + astigmatism correction!), aperture selector, SE vs BSE detector mode, specimen stage X/Y + zoom (`100×–50,000×`), and TEM Imaging vs SAED Diffraction Ring mode toggle.
 * **Verification Gate:** Defocus knob crosses crisp focus minimum cleanly; switching TEM Imaging -> SAED updates camera-length $L\lambda = R d$ rings deterministically.

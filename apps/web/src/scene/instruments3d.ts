@@ -853,6 +853,8 @@ export class HardwareInstruments3D {
       | 'sensor_pt100'
       | 'sensor_hall'
       | 'sensor_ultrasonic'
+      | 'em_sem'
+      | 'em_tem'
       | 'breadboard'
       | 'ac_rlc'
       | 'three_phase'

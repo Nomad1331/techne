@@ -13,6 +13,7 @@ import { DcMachineBenchPanel } from './instruments/DcMachineBenchPanel.js';
 import { LaserFibrePanel } from './instruments/LaserFibrePanel.js';
 import { OpticsMicroscopePanel } from './instruments/OpticsMicroscopePanel.js';
 import { PlanckPhotocellPanel } from './instruments/PlanckPhotocellPanel.js';
+import { ElectronScopePanel } from './instruments/ElectronScopePanel.js';
 import { HallEffectPanel } from './instruments/HallEffectPanel.js';
 import { Pt100Panel } from './instruments/Pt100Panel.js';
 import { UltrasonicPanel } from './instruments/UltrasonicPanel.js';
@@ -66,6 +67,7 @@ function WorkbenchInner() {
     pt100,
     hall,
     ultrasonic,
+    electronScope,
     resetCount,
     guidedProgress,
     topologyMatchesTarget,
@@ -110,7 +112,9 @@ function WorkbenchInner() {
                       ? `I_coil=${hall.coilCurrentA.toFixed(1)} A`
                       : spec.benchType === 'sensor_ultrasonic'
                         ? `d=${ultrasonic.reflectorCm.toFixed(1)} cm`
-                        : solved.dmmReading
+                        : spec.benchType === 'em_sem' || spec.benchType === 'em_tem'
+                          ? `${electronScope.beamKv}kV · ${electronScope.magnification}×`
+                          : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'FUSE BLOWN'
                 : solved.dmmReading.mode === 'OFF'
@@ -139,7 +143,11 @@ function WorkbenchInner() {
                       ? `Hall ${hall.sampleId} (${hall.coilCurrentA.toFixed(1)}A)`
                       : spec.benchType === 'sensor_ultrasonic'
                         ? `Ultrasonic ${ultrasonic.reflectorCm.toFixed(0)}cm`
-                        : !psu.ch1.powerOn
+                        : spec.benchType === 'em_sem'
+                          ? `SEM ${electronScope.beamKv}kV · ${electronScope.detectorMode}`
+                          : spec.benchType === 'em_tem'
+                            ? `TEM ${electronScope.beamKv}kV · ${electronScope.temMode}`
+                            : !psu.ch1.powerOn
           ? 'CH1 OFF'
           : solved.ch1State?.fuseBlown
             ? 'CH1 FUSE!'
@@ -287,7 +295,11 @@ function WorkbenchInner() {
                                     ? `Hall Probe · ${hall.sampleId}`
                                     : spec.benchType === 'sensor_ultrasonic'
                                       ? `Ultrasonic · ${ultrasonic.carrierKhz}kHz`
-                                      : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
+                                      : spec.benchType === 'em_sem'
+                                        ? `SEM Column · WD=${electronScope.workingDistanceMm}mm`
+                                        : spec.benchType === 'em_tem'
+                                          ? `TEM Column · L=${electronScope.cameraLengthMm}mm`
+                                          : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
                 </span>
               </div>
 
@@ -576,6 +588,10 @@ function WorkbenchInner() {
 
                   {spec.benchType === 'sensor_ultrasonic' && <UltrasonicPanel key={`${experimentId}-${resetCount}`} />}
 
+                  {(spec.benchType === 'em_sem' || spec.benchType === 'em_tem') && (
+                    <ElectronScopePanel key={`${experimentId}-${resetCount}`} />
+                  )}
+
                   {spec.hasCrossCheck && <CrossCheckPanel />}
 
                   {spec.hasFgenCro && <SignalScopeRack />}
@@ -679,7 +695,9 @@ function WorkbenchInner() {
                       ? 'OPTICS SOLVED'
                       : spec.benchType.startsWith('sensor_')
                         ? 'SENSORS SOLVED'
-                        : solved.solution.converged
+                        : spec.benchType.startsWith('em_')
+                          ? 'ELECTRON OPTICS SOLVED'
+                          : solved.solution.converged
                       ? 'MNA CONVERGED'
                       : 'SOLVER FAILED'}
           </span>
@@ -732,6 +750,11 @@ function WorkbenchInner() {
             <>
               <span>Dist: {ultrasonic.reflectorCm.toFixed(1)} cm</span>
               <span>T={ultrasonic.ambientTempC} °C</span>
+            </>
+          ) : spec.benchType === 'em_sem' || spec.benchType === 'em_tem' ? (
+            <>
+              <span>HV={electronScope.beamKv} kV</span>
+              <span>{electronScope.scope === 'TEM' ? electronScope.temMode : electronScope.detectorMode}</span>
             </>
           ) : (
             <>

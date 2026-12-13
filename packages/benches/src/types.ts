@@ -8,8 +8,10 @@ export type PracticalBenchId =
   | 'AP-05'
   | 'AP-06'
   | 'AP-07'
+  | 'AP-08'
   | 'AP-09'
   | 'AP-10'
+  | 'AP-11'
   | 'BEEE-01'
   | 'BEEE-02'
   | 'BEEE-03'
@@ -71,6 +73,24 @@ export interface UltrasonicPresetConfig {
   reflectorAngleDeg: number;
 }
 
+export interface ElectronScopePresetConfig {
+  scope: 'SEM' | 'TEM';
+  specimenId: 'au_nanoparticles' | 'al_cu_grain' | 'si_microchip';
+  beamKv: number;
+  workingDistanceMm: number;
+  condenserPct: number;
+  objectiveFocusPct: number;
+  stigmatorX: number;
+  stigmatorY: number;
+  apertureUm: number;
+  magnification: number;
+  stageXUm: number;
+  stageYUm: number;
+  detectorMode: 'SE' | 'BSE';
+  temMode: 'BRIGHT_FIELD' | 'SAED';
+  cameraLengthMm: number;
+}
+
 export interface TransformerPresetConfig {
   mode: 'OC' | 'SC' | 'LOAD';
   variacVoltageV: number;
@@ -123,6 +143,8 @@ export interface PracticalBenchPreset {
     | 'sensor_pt100'
     | 'sensor_hall'
     | 'sensor_ultrasonic'
+    | 'em_sem'
+    | 'em_tem'
     | 'breadboard'
     | 'ac_rlc'
     | 'three_phase'
@@ -153,6 +175,7 @@ export interface PracticalBenchPreset {
   initialPt100?: Pt100PresetConfig;
   initialHall?: HallEffectPresetConfig;
   initialUltrasonic?: UltrasonicPresetConfig;
+  initialElectronScope?: ElectronScopePresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;

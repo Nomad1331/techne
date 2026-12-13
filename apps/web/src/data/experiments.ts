@@ -6,8 +6,10 @@ import {
   AP_05_HALL,
   AP_06_ULTRASONIC,
   AP_07_PHOTODIODE,
+  AP_08_SEM,
   AP_09_PLANCK_PHOTOCELL,
   AP_10_NEWTONS_RINGS,
+  AP_11_TEM,
   BEEE_01_SAFETY_INSTRUMENTS,
   BEEE_02_SUPERPOSITION,
   BEEE_03_THEVENIN,
@@ -21,6 +23,7 @@ import {
   BEEE_11_CROSSCHECK,
   type AcRlcPresetConfig,
   type DcMachinePresetConfig,
+  type ElectronScopePresetConfig,
   type HallEffectPresetConfig,
   type OpticsLaserPresetConfig,
   type OpticsMicroscopePresetConfig,
@@ -107,6 +110,7 @@ export type OpticsPlanckConfig = OpticsPlanckPresetConfig;
 export type Pt100Config = Pt100PresetConfig;
 export type HallEffectConfig = HallEffectPresetConfig;
 export type UltrasonicConfig = UltrasonicPresetConfig;
+export type ElectronScopeConfig = ElectronScopePresetConfig;
 
 export function makeTransformerWires(mode: TransformerConfig['mode']): JumperWire[] {
   const wires: JumperWire[] = [
@@ -185,6 +189,8 @@ export interface ExperimentSpec {
     | 'sensor_pt100'
     | 'sensor_hall'
     | 'sensor_ultrasonic'
+    | 'em_sem'
+    | 'em_tem'
     | 'breadboard'
     | 'ac_rlc'
     | 'three_phase'
@@ -208,6 +214,7 @@ export interface ExperimentSpec {
   initialPt100: Pt100Config;
   initialHall: HallEffectConfig;
   initialUltrasonic: UltrasonicConfig;
+  initialElectronScope: ElectronScopeConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -334,6 +341,24 @@ const DEFAULT_ULTRASONIC: UltrasonicConfig = {
   reflectorAngleDeg: 0,
 };
 
+const DEFAULT_ELECTRON_SCOPE: ElectronScopeConfig = {
+  scope: 'SEM',
+  specimenId: 'au_nanoparticles',
+  beamKv: 15,
+  workingDistanceMm: 10,
+  condenserPct: 45,
+  objectiveFocusPct: 50,
+  stigmatorX: 4,
+  stigmatorY: -3,
+  apertureUm: 50,
+  magnification: 20000,
+  stageXUm: 0,
+  stageYUm: 0,
+  detectorMode: 'SE',
+  temMode: 'BRIGHT_FIELD',
+  cameraLengthMm: 600,
+};
+
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
   return {
@@ -352,6 +377,7 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     initialPt100: preset.initialPt100 ?? DEFAULT_PT100,
     initialHall: preset.initialHall ?? DEFAULT_HALL,
     initialUltrasonic: preset.initialUltrasonic ?? DEFAULT_ULTRASONIC,
+    initialElectronScope: preset.initialElectronScope ?? DEFAULT_ELECTRON_SCOPE,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -385,8 +411,10 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'AP-05': fromPreset(AP_05_HALL),
   'AP-06': fromPreset(AP_06_ULTRASONIC),
   'AP-07': fromPreset(AP_07_PHOTODIODE),
+  'AP-08': fromPreset(AP_08_SEM),
   'AP-09': fromPreset(AP_09_PLANCK_PHOTOCELL),
   'AP-10': fromPreset(AP_10_NEWTONS_RINGS),
+  'AP-11': fromPreset(AP_11_TEM),
   'BEEE-01': fromPreset(BEEE_01_SAFETY_INSTRUMENTS),
   'BEEE-02': fromPreset(BEEE_02_SUPERPOSITION),
   'BEEE-03': fromPreset(BEEE_03_THEVENIN),
@@ -419,6 +447,7 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     initialPt100: DEFAULT_PT100,
     initialHall: DEFAULT_HALL,
     initialUltrasonic: DEFAULT_ULTRASONIC,
+    initialElectronScope: DEFAULT_ELECTRON_SCOPE,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -471,8 +500,10 @@ export const EXPERIMENT_ORDER: ExperimentId[] = [
   'AP-05',
   'AP-06',
   'AP-07',
+  'AP-08',
   'AP-09',
   'AP-10',
+  'AP-11',
   'BEEE-01',
   'BEEE-02',
   'BEEE-03',

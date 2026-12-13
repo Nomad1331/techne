@@ -6,6 +6,7 @@ import { ACPowerBench3D, type AcBenchPickAction } from '../benches/ACPowerBench.
 import { BreadboardBench3D } from '../benches/BreadboardBench.js';
 import { MachinesBench3D, type MachinesPickAction } from '../benches/MachinesBench.js';
 import { OpticsLabBench3D, type Optics2PickAction } from '../benches/OpticsBench2.js';
+import { ElectronScopeBench3D, type ElectronScopePickAction } from '../benches/ElectronScopeBench.js';
 import { SensorLabBench3D, type SensorPickAction } from '../benches/SensorBench.js';
 import { OpticalBench3D, type OpticalPickAction } from '../benches/OpticalBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
@@ -31,6 +32,7 @@ export function BenchViewport() {
   const machinesRef = useRef<MachinesBench3D | null>(null);
   const optics2Ref = useRef<OpticsLabBench3D | null>(null);
   const sensorsRef = useRef<SensorLabBench3D | null>(null);
+  const emRef = useRef<ElectronScopeBench3D | null>(null);
   const harnessRef = useRef<WireHarness3D | null>(null);
 
   const lab = useLab();
@@ -60,7 +62,9 @@ export function BenchViewport() {
             spec.benchType === 'optics_planck' ||
             spec.benchType === 'sensor_pt100' ||
             spec.benchType === 'sensor_hall' ||
-            spec.benchType === 'sensor_ultrasonic'
+            spec.benchType === 'sensor_ultrasonic' ||
+            spec.benchType === 'em_sem' ||
+            spec.benchType === 'em_tem'
           ? ['overview']
           : ['overview', 'ac_bench'];
 
@@ -99,6 +103,10 @@ export function BenchViewport() {
     sensorsRef.current = sensors3d;
     controller.benchRoot.add(sensors3d.group);
 
+    const em3d = new ElectronScopeBench3D();
+    emRef.current = em3d;
+    controller.benchRoot.add(em3d.group);
+
     const harness = new WireHarness3D();
     harnessRef.current = harness;
     controller.benchRoot.add(harness.group);
@@ -114,6 +122,7 @@ export function BenchViewport() {
       machines3d.setBenchMode(bType);
       optics2_3d.setBenchMode(bType);
       sensors3d.setBenchMode(bType);
+      em3d.setBenchMode(bType);
       hw3d.setStageLayout(bType, Boolean(curr.spec.hasFgenCro));
 
       if (isOptics) opt3d.sync(curr.optics);
@@ -123,6 +132,7 @@ export function BenchViewport() {
       else if (bType === 'sensor_pt100') sensors3d.syncPt100(curr.pt100);
       else if (bType === 'sensor_hall') sensors3d.syncHall(curr.hall);
       else if (bType === 'sensor_ultrasonic') sensors3d.syncUltrasonic(curr.ultrasonic);
+      else if (bType === 'em_sem' || bType === 'em_tem') em3d.sync(curr.electronScope);
       controller.scene.updateMatrixWorld(true);
 
       hw3d.sync(
@@ -256,6 +266,18 @@ export function BenchViewport() {
           const sHits = raycaster.intersectObjects(sensors3d.getInteractiveTargets(), true);
           if (sHits.length > 0) {
             const label = (sHits[0].object.userData.hoverLabel as string | undefined) ?? null;
+            if (label !== lastHoverLabel) {
+              lastHoverLabel = label;
+              labRef.current.setHoveredId(label);
+            }
+            return 'pointer';
+          }
+        }
+
+        if (em3d.group.visible) {
+          const eHits = raycaster.intersectObjects(em3d.getInteractiveTargets(), true);
+          if (eHits.length > 0) {
+            const label = (eHits[0].object.userData.hoverLabel as string | undefined) ?? null;
             if (label !== lastHoverLabel) {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
@@ -462,6 +484,39 @@ export function BenchViewport() {
           }
         }
 
+        if (em3d.group.visible) {
+          const eHits = raycaster.intersectObjects(em3d.getInteractiveTargets(), true);
+          if (eHits.length > 0) {
+            const act = eHits[0].object.userData.emAction as ElectronScopePickAction | undefined;
+            if (act) {
+              if (act.kind === 'em-mode-toggle') {
+                if (curr.electronScope.scope === 'SEM') {
+                  curr.updateElectronScope({
+                    detectorMode: curr.electronScope.detectorMode === 'SE' ? 'BSE' : 'SE',
+                  });
+                } else {
+                  curr.updateElectronScope({
+                    temMode: curr.electronScope.temMode === 'BRIGHT_FIELD' ? 'SAED' : 'BRIGHT_FIELD',
+                  });
+                }
+                return true;
+              }
+              if (act.kind === 'em-specimen-cycle') {
+                const order = ['au_nanoparticles', 'al_cu_grain', 'si_microchip'] as const;
+                const next = order[(order.indexOf(curr.electronScope.specimenId) + 1) % order.length];
+                curr.updateElectronScope({ specimenId: next });
+                return true;
+              }
+              if (act.kind === 'em-kv-cycle') {
+                const steps = curr.electronScope.scope === 'TEM' ? [80, 120, 200] : [5, 15, 30];
+                const idx = steps.indexOf(curr.electronScope.beamKv);
+                curr.updateElectronScope({ beamKv: steps[(idx + 1) % steps.length] });
+                return true;
+              }
+            }
+          }
+        }
+
         if (ac3d.group.visible) {
           const acHits = raycaster.intersectObjects(ac3d.getInteractiveTargets(), true);
           if (acHits.length > 0) {
@@ -651,6 +706,7 @@ export function BenchViewport() {
       machines3d.dispose();
       optics2_3d.dispose();
       sensors3d.dispose();
+      em3d.dispose();
       instrumentsRef.current = null;
       opticsRef.current = null;
       breadboardRef.current = null;
@@ -658,6 +714,7 @@ export function BenchViewport() {
       machinesRef.current = null;
       optics2Ref.current = null;
       sensorsRef.current = null;
+      emRef.current = null;
       harnessRef.current = null;
       controller.dispose();
       controllerRef.current = null;
@@ -683,6 +740,7 @@ export function BenchViewport() {
     machines3d.setBenchMode(bType);
     optics2Ref.current?.setBenchMode(bType);
     sensorsRef.current?.setBenchMode(bType);
+    emRef.current?.setBenchMode(bType);
     hw3d.setStageLayout(bType, Boolean(spec.hasFgenCro));
     if (bType === 'optics_microscope') optics2Ref.current?.syncMicroscope(lab.microscope);
     else if (bType === 'optics_laser') optics2Ref.current?.syncLaser(lab.laser);
@@ -690,6 +748,7 @@ export function BenchViewport() {
     else if (bType === 'sensor_pt100') sensorsRef.current?.syncPt100(lab.pt100);
     else if (bType === 'sensor_hall') sensorsRef.current?.syncHall(lab.hall);
     else if (bType === 'sensor_ultrasonic') sensorsRef.current?.syncUltrasonic(lab.ultrasonic);
+    else if (bType === 'em_sem' || bType === 'em_tem') emRef.current?.sync(lab.electronScope);
 
     if (isOptics) opt3d.sync(lab.optics);
     controller.scene.updateMatrixWorld(true);
@@ -754,6 +813,7 @@ export function BenchViewport() {
     lab.pt100,
     lab.hall,
     lab.ultrasonic,
+    lab.electronScope,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -796,7 +856,9 @@ export function BenchViewport() {
                       ? `Hall ${lab.hall.sampleId} · I_c=${lab.hall.coilCurrentA.toFixed(1)}A`
                       : spec.benchType === 'sensor_ultrasonic'
                         ? `Ultrasonic d=${lab.ultrasonic.reflectorCm.toFixed(1)}cm`
-                        : solved.dmmReading
+                        : spec.benchType === 'em_sem' || spec.benchType === 'em_tem'
+                          ? `${lab.electronScope.scope} ${lab.electronScope.beamKv}kV · ${lab.electronScope.magnification}×`
+                          : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'DMM: FUSE BLOWN'
                 : `DMM: ${solved.dmmReading.value.toFixed(2)} ${solved.dmmReading.unit}`

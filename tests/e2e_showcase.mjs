@@ -712,6 +712,79 @@ async function run() {
       throw new Error(`Expected 40 deg tilt to lose echo & disable capture, got "${echoLostBadge}" disabled=${echoBtnDisabled}`);
     }
 
+    // ── 19. AP-08 SEM Defocus, Astigmatism & SE/BSE Detector Contrast ─────
+    await page.getByTestId('experiment-select').selectOption('AP-08');
+    await page.waitForSelector('[data-testid="panel-electron-scope"]');
+    await page.waitForTimeout(200);
+    if ((await page.locator('[data-testid="panel-psu"]').count()) !== 0) {
+      throw new Error('DC PSU panel must stay hidden on AP-08 SEM bench');
+    }
+
+    const semBlurBadge = await page.getByTestId('em-focus-badge').innerText();
+    if (!semBlurBadge.includes('DEFOCUS')) {
+      throw new Error(`Expected initial AP-08 SEM state defocused at 36%, got "${semBlurBadge}"`);
+    }
+    await page.getByTestId('em-focus-slider').fill('50');
+    await page.getByTestId('em-stigx-slider').fill('4');
+    await page.getByTestId('em-stigy-slider').fill('-3');
+    await page.getByTestId('sem-det-BSE').click();
+    await page.waitForTimeout(150);
+    const semSharpBadge = await page.getByTestId('em-focus-badge').innerText();
+    if (!semSharpBadge.includes('SHARP FOCUS')) {
+      throw new Error(`Expected AP-08 sharp focus at 50% + stigmator (4,-3), got "${semSharpBadge}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v9_ap08_sem.png` });
+    }
+    // KNOWN-BAD-RED: shifting WD to 22mm without re-focusing breaks crisp crossover!
+    await page.getByTestId('sem-wd-slider').fill('22');
+    await page.waitForTimeout(100);
+    const semWdShiftBadge = await page.getByTestId('em-focus-badge').innerText();
+    if (!semWdShiftBadge.includes('DEFOCUS')) {
+      throw new Error(`Expected WD change to 22mm to require re-focusing, got "${semWdShiftBadge}"`);
+    }
+
+    // ── 20. AP-11 TEM Bright-Field vs SAED Diffraction Rings ───────────────
+    await page.getByTestId('experiment-select').selectOption('AP-11');
+    await page.waitForSelector('[data-testid="tem-mode-SAED"]');
+    await page.waitForTimeout(150);
+    // Ensure TEM Bright-Field renders visible nanoparticles even at default 50kX magnification!
+    const bfGrainCount = await page.locator('[data-testid="em-viewport-svg"] g circle').count();
+    if (bfGrainCount < 6) {
+      throw new Error(`Expected AP-11 TEM Bright-Field at 50kX to render >= 6 nanoparticles, got ${bfGrainCount}`);
+    }
+    await page.getByTestId('tem-mode-SAED').click();
+    await page.waitForSelector('[data-testid="saed-rings-table"]');
+    await page.waitForTimeout(150);
+
+    const tem600Tel = await page.getByTestId('em-telemetry').innerText();
+    const r1Match600 = tem600Tel.match(/R₁₁₁ = ([\d.]+) mm/);
+    const r111_600 = r1Match600 ? Number(r1Match600[1]) : 0;
+    const svgRing600R = Number(await page.getByTestId('saed-ring-(111)').getAttribute('r'));
+    if (!(r111_600 > 6.2 && r111_600 < 6.6)) {
+      throw new Error(`Expected AP-11 200kV L=600mm Au (111) ring ~6.39mm, got "${tem600Tel}"`);
+    }
+    await page.getByTestId('tem-cam-slider').fill('1200');
+    await page.waitForTimeout(120);
+    const tem1200Tel = await page.getByTestId('em-telemetry').innerText();
+    const r1Match1200 = tem1200Tel.match(/R₁₁₁ = ([\d.]+) mm/);
+    const r111_1200 = r1Match1200 ? Number(r1Match1200[1]) : 0;
+    const svgRing1200R = Number(await page.getByTestId('saed-ring-(111)').getAttribute('r'));
+    if (Math.abs(r111_1200 - r111_600 * 2) > 0.1 || Math.abs(svgRing1200R - svgRing600R * 2) > 0.5) {
+      throw new Error(`Expected doubling L=1200mm to double both telemetry (${r111_600} -> ${r111_1200}) & rendered SVG ring (${svgRing600R} -> ${svgRing1200R})`);
+    }
+    await page.getByTestId('em-kv-slider').fill('80');
+    await page.waitForTimeout(150);
+    const tem80Tel = await page.getByTestId('em-telemetry').innerText();
+    const r1Match80 = tem80Tel.match(/R₁₁₁ = ([\d.]+) mm/);
+    const r111_80 = r1Match80 ? Number(r1Match80[1]) : 0;
+    if (!(r111_80 > r111_1200 * 1.5)) {
+      throw new Error(`Expected lowering HV 200->80 kV to expand SAED rings cleanly (${r111_1200} -> ${r111_80})`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v9_ap11_tem_saed.png` });
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -738,6 +811,8 @@ async function run() {
           ap02_pt100: { ptNull, ptFaultT },
           ap05_hall: { vhPos, vhRev, hallRegText },
           ap06_ultrasonic: { recoveredC, echoLostBadge },
+          ap08_sem: { semSharpBadge, semWdShiftBadge },
+          ap11_tem: { r111_600, r111_1200, r111_80 },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

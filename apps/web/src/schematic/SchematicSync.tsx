@@ -3,6 +3,7 @@ import ELK, { type ElkExtendedEdge } from 'elkjs/lib/elk.bundled.js';
 import {
   OPTICAL_MEDIA,
   solveDiffractionGrating,
+  solveElectronMicroscope,
   solveHallEffect,
   solveNewtonsRings,
   solveOpticalFibreNA,
@@ -273,6 +274,7 @@ export function SchematicSync() {
     pt100,
     hall,
     ultrasonic,
+    electronScope,
   } = useLab();
   const [elkNodes, setElkNodes] = useState<NodeLayout[] | null>(null);
   const [elkEdges, setElkEdges] = useState<RoutedEdge[] | null>(null);
@@ -352,6 +354,7 @@ export function SchematicSync() {
       useDeclarative ||
       spec.benchType.startsWith('optics_') ||
       spec.benchType.startsWith('sensor_') ||
+      spec.benchType.startsWith('em_') ||
       spec.benchType === 'ac_rlc' ||
       spec.benchType === 'three_phase' ||
       spec.benchType === 'transformer' ||
@@ -958,6 +961,98 @@ export function SchematicSync() {
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
           <span>40 kHz Acoustic Time-of-Flight</span>
           <span>{res.echoDetected ? 'ECHO LOCKED' : 'ECHO LOST'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'em_sem' || spec.benchType === 'em_tem') {
+    const isTem = electronScope.scope === 'TEM';
+    const sol = solveElectronMicroscope(electronScope);
+    const sharp = Math.abs(sol.defocusDeltaPct) <= 2.5 && sol.astigmatismError <= 2.0;
+    const beamCol = isTem ? '#4ade80' : '#3fe4ff';
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Horizontal Electron Column Ray Diagram: Gun -> Condenser -> Objective -> Stage -> Detector/Screen */}
+          <rect x={24} y={66} width={48} height={36} rx={3} fill="#0f172a" stroke={beamCol} strokeWidth={1.8} />
+          <text x={48} y={88} textAnchor="middle" fill={beamCol} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">{electronScope.beamKv}kV</text>
+
+          {/* Lenses as vertical double-convex ovals */}
+          <ellipse cx={125} cy={84} rx={7} ry={26} fill="rgba(56,189,248,0.16)" stroke="#d97706" strokeWidth={1.8} />
+          <text x={125} y={48} textAnchor="middle" fill="#94a3b8" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">Condenser</text>
+
+          <ellipse cx={210} cy={84} rx={7} ry={30} fill="rgba(56,189,248,0.16)" stroke="#d97706" strokeWidth={1.8} />
+          <text x={210} y={44} textAnchor="middle" fill="#94a3b8" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">Obj Lens</text>
+
+          {/* Electron Ray Envelope propagating left-to-right cleanly even when overfocused */}
+          {(() => {
+            const waistX = Math.max(235, Math.min(350, 290 + sol.defocusDeltaPct * 1.1));
+            const spreadHalf =
+              waistX < 290
+                ? Math.max(1.5, Math.min(20, (290 - waistX) * 0.45))
+                : Math.max(1.5, Math.min(20, 24 * ((waistX - 290) / Math.max(1, waistX - 210))));
+            const crossX = Math.min(290, waistX);
+            const endYTop = waistX <= 290 ? 84 - spreadHalf : 84 - spreadHalf;
+            const endYBot = waistX <= 290 ? 84 + spreadHalf : 84 + spreadHalf;
+            return (
+              <g>
+                <polygon
+                  points={`72,84 125,64 210,60 290,${endYTop} 290,${endYBot} 210,108 125,104`}
+                  fill={beamCol}
+                  fillOpacity={0.14}
+                />
+                {waistX < 290 ? (
+                  <>
+                    <polyline points={`72,84 125,64 210,60 ${crossX},84 290,${endYTop}`} fill="none" stroke={beamCol} strokeWidth={1.7} />
+                    <polyline points={`72,84 125,104 210,108 ${crossX},84 290,${endYBot}`} fill="none" stroke={beamCol} strokeWidth={1.7} />
+                  </>
+                ) : (
+                  <>
+                    <polyline points={`72,84 125,64 210,60 290,${endYTop}`} fill="none" stroke={beamCol} strokeWidth={1.7} />
+                    <polyline points={`72,84 125,104 210,108 290,${endYBot}`} fill="none" stroke={beamCol} strokeWidth={1.7} />
+                    <line x1={290} y1={endYTop} x2={waistX} y2={84} stroke={beamCol} strokeWidth={1} strokeDasharray="2 2" opacity={0.45} />
+                    <line x1={290} y1={endYBot} x2={waistX} y2={84} stroke={beamCol} strokeWidth={1} strokeDasharray="2 2" opacity={0.45} />
+                  </>
+                )}
+              </g>
+            );
+          })()}
+
+          {/* Specimen Plane */}
+          <line x1={290} y1={52} x2={290} y2={116} stroke="#facc15" strokeWidth={3} />
+          <text x={290} y={132} textAnchor="middle" fill="#facc15" fontSize={9} fontFamily="IBM Plex Mono, monospace">Sample</text>
+
+          {/* TEM Phosphor / SAED Rings vs SEM Detector */}
+          {isTem ? (
+            <g>
+              <line x1={290} y1={84} x2={375} y2={84} stroke="#4ade80" strokeWidth={1.8} />
+              {electronScope.temMode === 'SAED' && (
+                <>
+                  <line x1={290} y1={84} x2={375} y2={56} stroke="#4ade80" strokeWidth={1.4} strokeDasharray="3 2" />
+                  <line x1={290} y1={84} x2={375} y2={112} stroke="#4ade80" strokeWidth={1.4} strokeDasharray="3 2" />
+                </>
+              )}
+              <line x1={375} y1={44} x2={375} y2={124} stroke="#22e56b" strokeWidth={3} />
+              <text x={375} y={138} textAnchor="middle" fill="#22e56b" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">
+                {electronScope.temMode === 'SAED' ? `L=${electronScope.cameraLengthMm}mm` : 'Screen'}
+              </text>
+            </g>
+          ) : (
+            <g>
+              <line x1={290} y1={78} x2={352} y2={52} stroke="#f59e0b" strokeWidth={1.8} strokeDasharray="4 2" />
+              <rect x={346} y={38} width={54} height={24} rx={3} fill="#0f141c" stroke="#f59e0b" strokeWidth={1.6} />
+              <text x={373} y={54} textAnchor="middle" fill="#f59e0b" fontSize={9} fontFamily="IBM Plex Mono, monospace">{electronScope.detectorMode} Det</text>
+            </g>
+          )}
+
+          <text x={215} y={168} textAnchor="middle" fill={sharp ? '#22e56b' : '#cbd5e1'} fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            λₑ={sol.wavelengthPm.toFixed(2)}pm · Res={sol.effResolutionNm.toFixed(1)}nm · {sharp ? 'SHARP CROSSOVER' : `Defocus Δ=${sol.defocusDeltaPct.toFixed(1)}%`}
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>{isTem ? 'TEM Column Optics & SAED' : 'SEM Primary Electron Column'}</span>
+          <span>Ap {electronScope.apertureUm}µm · {electronScope.magnification}×</span>
         </div>
       </div>
     );

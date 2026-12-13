@@ -10,3 +10,4 @@ export * from './circuit/resistor_codes.js';
 export * from './circuit/machines.js';
 export * from './optics/interference.js';
 export * from './sensors/solid_state.js';
+export * from './sensors/electron_microscopy.js';

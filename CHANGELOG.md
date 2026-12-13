@@ -5,6 +5,22 @@
 
 ---
 
+## [0.15.0] - 2026-12-13 12:24 IST (Brick 15 & Phase 4 Complete — AP-08 SEM & AP-11 TEM Electron Microscopy Simulator)
+### Added / Changed
+- **Relativistic Electron Optics & SAED Physics (`packages/engine/src/sensors/electron_microscopy.ts`, `index.ts`, `tests/electron_microscopy.test.ts`):**
+  - Built relativistic de Broglie wavelength (`electronWavelengthPm`: `2.508 pm` at `200 kV`, `4.176 pm` at `80 kV`, `8.589 pm` at `20 kV`), Kanaya-Okayama penetration depth `kanayaOkayamaRangeUm()`, coupled working-distance/kV/aperture/condenser PSF defocus & anisotropic stigmator model `solveElectronMicroscope()`, SE vs BSE $Z$-contrast modeling across `au_nanoparticles` (FCC), `al_cu_grain` (FCC), and `si_microchip` (Diamond-Cubic), and SAED Bragg ring equation $R_{hkl}\cdot d_{hkl} = L\cdot\lambda_e$ (`recoverDFromSaedRingNm`).
+- **3D Cutaway SEM / TEM Column Workbench (`ElectronScopeBench.ts`, `packages/benches/src/ap/sensors.ts`, `types.ts`, `index.ts`, `instruments3d.ts`, `BenchViewport.tsx`):**
+  - Built `ElectronScopeBench3D` featuring an electron gun HV turret, cutaway column barrel (`THREE.DoubleSide`), condenser/objective copper coils, movable aperture rod, glowing electron beam cone, motorized X/Y/WD specimen stage, angled front CRT phosphor viewing hood (`SRGBColorSpace` texture showing Bright-Field particles & SAED diffraction rings cleanly unoccluded), telemetry OLED console, and 3 clickable column targets filtered strictly by `getInteractiveTargets()`.
+- **Procedural Micrograph, Stigmator, SAED Console & 2D Twins (`ElectronScopePanel.tsx`, `SchematicSync.tsx`, `ObservationDeck.tsx`, `labStore.tsx`, `App.tsx`):**
+  - Built `<ElectronScopePanel />` with real-time anisotropic SVG Gaussian PSF blur (`stdDeviation="blurPxX blurPxY"`), magnification zoom (`500×–50k×`) + stage X/Y pan + multi-scale nanoparticles visible even at `50,000×` Bright-Field, dynamic $Z$-contrast BSE rendering, SAED diffraction rings & $d_{hkl}$ recovery table, plus live forward electron ray crossover schematic in `SchematicSync`.
+  - Resolved all 9 read-only `pro` Verifier catches before push: repositioned TEM CRT phosphor disc cleanly in front of `projTube` (`0%` occlusion), added `50k×` nanoparticles, fixed `24 mm` detector scaling in 2D & 3D so Camera Length $L$ and kV physically resize rendered SAED rings, fixed & centered the circular scale bar (`11.1 mm`), switched PSF `<filter>` to `userSpaceOnUse`, prevented overfocused ray reversal in `SchematicSync`, normalized BSE contrast from `bseContrastRatio`, included `condenserPct`/`apertureUm` in OLED keys & physics, and expanded unit tests for `al_cu_grain`, `si_microchip`, and `NaN`/fallback resilience.
+### Verification
+- `npm test`: `@techne/engine` `9` files / `42/42` passed (`791ms`, incl. `electron_microscopy.test.ts` 3/3); `@techne/web` `wireRouter.test.ts` `4/4` passed (`473ms`).
+- `npm run typecheck`, `npm run build` (`10.34s`), `npm run build:offline` (`9.76s`, `3,253.27 kB` `dist-offline/index.html`), and `npm run verify:docs` (`DOC PARITY OK`): all exited `0`.
+- `npm run verify:e2e`: passed across all **22 BEEE + Applied Physics practicals & Freestyle** (`ok: true`, `0` console/page errors; `AP-08` `SHARP FOCUS (3.8 nm)` -> `DEFOCUS` on WD shift; `AP-11` Bright-Field `50k×` nanoparticles + SAED `R₁₁₁ = 6.39 -> 12.78 mm` doubling verified on both telemetry and rendered `<circle>` `r` + `80 kV` expansion `21.28 mm`); inspected `v9_ap08_sem.png` and `v9_ap11_tem_saed.png`.
+
+---
+
 ## [0.14.0] - 2026-12-13 12:08 IST (Brick 14 Complete — AP-02 Pt100 RTD, AP-05 Hall Effect & AP-06 Ultrasonic Distance Meter)
 ### Added / Changed
 - **Sensors & Solid-State Physics Kernel (`packages/engine/src/sensors/solid_state.ts`, `index.ts`, `tests/sensors.test.ts`):**
