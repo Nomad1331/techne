@@ -1,12 +1,16 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  SPEED_OF_LIGHT_M_S,
   areTopologiesEquivalent,
   compileBreadboardNetlist,
   createDefaultBenchRegistry,
   solveACPhasor,
   solveBridgeCrossCheck,
   solveDCMachine,
+  solveDiffractionGrating,
   solveNonlinearDC,
+  solveOpticalFibreNA,
+  solvePlanckPhotocell,
   solveThreePhaseSystem,
   solveTransformerBench,
   solveTransient,
@@ -40,6 +44,9 @@ import {
   type FgenConfig,
   type LabMode,
   type OpticalConfig,
+  type OpticsLaserConfig,
+  type OpticsMicroscopeConfig,
+  type OpticsPlanckConfig,
   type PsuChannelConfig,
   type PsuConfig,
   type ThreePhaseConfig,
@@ -99,6 +106,9 @@ export interface LabContextValue {
   threePhase: ThreePhaseConfig;
   transformer: TransformerConfig;
   dcMachine: DcMachineConfig;
+  microscope: OpticsMicroscopeConfig;
+  laser: OpticsLaserConfig;
+  planck: OpticsPlanckConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -106,6 +116,7 @@ export interface LabContextValue {
   placingPart: PlacingPartDraft | null;
   hoveredId: string | null;
   observations: ObservationRow[];
+  resetCount: number;
   solved: SolvedLabState;
   solvedTransient: TransientSolution | null;
   solvedAcRlc: ACPhasorSolution | null;
@@ -134,6 +145,9 @@ export interface LabContextValue {
   updateTransformer: (patch: Partial<TransformerConfig>) => void;
   setTransformerMode: (xfMode: TransformerConfig['mode']) => void;
   updateDcMachine: (patch: Partial<DcMachineConfig>) => void;
+  updateMicroscope: (patch: Partial<OpticsMicroscopeConfig>) => void;
+  updateLaser: (patch: Partial<OpticsLaserConfig>) => void;
+  updatePlanck: (patch: Partial<OpticsPlanckConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -152,6 +166,7 @@ export interface LabContextValue {
   toggleComponentPresent: (compId: string) => void;
 
   recordObservation: () => void;
+  recordTrial: (patch: Partial<Omit<ObservationRow, 'id' | 'timestamp' | 'experimentId'>>) => void;
   clearObservations: () => void;
 }
 
@@ -267,6 +282,15 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [dcMachine, setDcMachine] = useState<DcMachineConfig>(() =>
     structuredClone(initialSpec.initialDcMachine),
   );
+  const [microscope, setMicroscope] = useState<OpticsMicroscopeConfig>(() =>
+    structuredClone(initialSpec.initialMicroscope),
+  );
+  const [laser, setLaser] = useState<OpticsLaserConfig>(() =>
+    structuredClone(initialSpec.initialLaser),
+  );
+  const [planck, setPlanck] = useState<OpticsPlanckConfig>(() =>
+    structuredClone(initialSpec.initialPlanck),
+  );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
@@ -274,6 +298,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [placingPart, setPlacingPart] = useState<PlacingPartDraft | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [observations, setObservations] = useState<ObservationRow[]>([]);
+  const [resetCount, setResetCount] = useState(0);
 
   const wireSeqRef = useRef(100);
   const compSeqRef = useRef(10);
@@ -287,7 +312,10 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.benchType === 'ac_rlc' ||
       spec.benchType === 'three_phase' ||
       spec.benchType === 'transformer' ||
-      spec.benchType === 'dc_machine'
+      spec.benchType === 'dc_machine' ||
+      spec.benchType === 'optics_microscope' ||
+      spec.benchType === 'optics_laser' ||
+      spec.benchType === 'optics_planck'
     ) {
       const emptyNetlist = compileBreadboardNetlist({ components: [], wires: [] }, benchRegistry);
       const solution: NonlinearDCSolution = {
@@ -485,6 +513,13 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     if (spec.benchType === 'dc_machine') {
       return !dcMachine.fieldOpenFault;
     }
+    if (
+      spec.benchType === 'optics_microscope' ||
+      spec.benchType === 'optics_laser' ||
+      spec.benchType === 'optics_planck'
+    ) {
+      return true;
+    }
     const targetComps = buildEngineComponents(
       spec.components,
       spec.initialPsu,
@@ -514,6 +549,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setThreePhase(structuredClone(nextSpec.initialThreePhase));
     setTransformer(structuredClone(nextSpec.initialTransformer));
     setDcMachine(structuredClone(nextSpec.initialDcMachine));
+    setMicroscope(structuredClone(nextSpec.initialMicroscope));
+    setLaser(structuredClone(nextSpec.initialLaser));
+    setPlanck(structuredClone(nextSpec.initialPlanck));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -521,6 +559,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setPlacingPart(null);
     setHoveredId(null);
     setObservations([]);
+    setResetCount((c) => c + 1);
   };
 
   const selectExperiment = (id: ExperimentId, nextMode?: LabMode) => {
@@ -627,6 +666,18 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updateDcMachine = (patch: Partial<DcMachineConfig>) => {
     setDcMachine((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMicroscope = (patch: Partial<OpticsMicroscopeConfig>) => {
+    setMicroscope((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateLaser = (patch: Partial<OpticsLaserConfig>) => {
+    setLaser((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updatePlanck = (patch: Partial<OpticsPlanckConfig>) => {
+    setPlanck((prev) => ({ ...prev, ...patch }));
   };
 
   const installFilterLens = (filterId: WavelengthFilterId) => {
@@ -760,7 +811,87 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const recordTrial = (patch: Partial<Omit<ObservationRow, 'id' | 'timestamp' | 'experimentId'>>) => {
+    const row: ObservationRow = {
+      id: rowSeqRef.current++,
+      timestamp: new Date().toLocaleTimeString('en-GB', { hour12: false }),
+      experimentId,
+      psuCh1V: patch.psuCh1V ?? 0,
+      psuCh2V: patch.psuCh2V ?? 0,
+      dmmMode: patch.dmmMode ?? dmm.mode,
+      dmmValue: patch.dmmValue ?? 0,
+      dmmUnit: patch.dmmUnit ?? 'mm',
+      wavelengthLabel: patch.wavelengthLabel ?? '-',
+      loadOhms: patch.loadOhms ?? null,
+      loadPowerMw: patch.loadPowerMw ?? null,
+      frequencyHz: patch.frequencyHz ?? null,
+    };
+    setObservations((prev) => [...prev, row]);
+  };
+
   const recordObservation = () => {
+    if (spec.benchType === 'optics_microscope') {
+      if (microscope.mode === 'wedge') {
+        recordTrial({
+          psuCh1V: observations.length + 1,
+          dmmValue: Number(microscope.carriageMm.toFixed(2)),
+          dmmUnit: 'mm',
+          wavelengthLabel: `${microscope.medium} · x=${microscope.carriageMm.toFixed(2)}mm`,
+        });
+      } else {
+        recordTrial({
+          psuCh1V: observations.length + 1,
+          dmmValue: Number(microscope.carriageMm.toFixed(2)),
+          dmmUnit: 'mm',
+          wavelengthLabel: `${microscope.medium} · pos=${microscope.carriageMm.toFixed(2)}mm`,
+        });
+      }
+      return;
+    }
+    if (spec.benchType === 'optics_laser') {
+      if (laser.mode === 'diffraction') {
+        const diff = solveDiffractionGrating({
+          wavelengthNm: laser.wavelengthNm,
+          linesPerMm: laser.linesPerMm,
+          screenDistanceCm: laser.screenDistanceCm,
+        });
+        const firstOrder = diff.orders.find((o) => o.orderM === 1);
+        recordTrial({
+          psuCh1V: laser.screenDistanceCm,
+          dmmValue: Number((firstOrder?.screenYCm ?? 0).toFixed(2)),
+          dmmUnit: 'cm',
+          wavelengthLabel: `${laser.wavelengthNm}nm · ${laser.linesPerMm} l/mm`,
+        });
+      } else {
+        const fibre = solveOpticalFibreNA({
+          n1Core: laser.n1Core,
+          n2Cladding: laser.n2Cladding,
+          screenDistanceMm: laser.fibreScreenMm,
+        });
+        recordTrial({
+          psuCh1V: laser.fibreScreenMm,
+          dmmValue: Number(fibre.spotDiameterMm.toFixed(2)),
+          dmmUnit: 'mm',
+          wavelengthLabel: `NA=${fibre.measuredNA.toFixed(3)} · θ=${fibre.acceptanceAngleDeg.toFixed(1)}°`,
+        });
+      }
+      return;
+    }
+    if (spec.benchType === 'optics_planck') {
+      const plk = solvePlanckPhotocell({
+        wavelengthNm: planck.wavelengthNm,
+        retardingVoltsV: planck.retardingVoltsV,
+        intensityMwCm2: planck.intensityMwCm2,
+      });
+      const freq1e14 = SPEED_OF_LIGHT_M_S / (planck.wavelengthNm * 1e-9) / 1e14;
+      recordTrial({
+        psuCh1V: Number(freq1e14.toFixed(2)),
+        dmmValue: Number(planck.retardingVoltsV.toFixed(2)),
+        dmmUnit: 'V',
+        wavelengthLabel: `${planck.wavelengthNm}nm (${plk.isNullPoint ? 'NULL' : `${plk.photocurrentUa.toFixed(2)}uA`})`,
+      });
+      return;
+    }
     const reading = solved.dmmReading;
     const val = reading?.value ?? 0;
     const unit = reading?.unit ?? 'V';
@@ -838,6 +969,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     threePhase,
     transformer,
     dcMachine,
+    microscope,
+    laser,
+    planck,
     components,
     wires,
     selectedHole,
@@ -845,6 +979,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     placingPart,
     hoveredId,
     observations,
+    resetCount,
     solved,
     solvedTransient,
     solvedAcRlc,
@@ -871,6 +1006,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updateTransformer,
     setTransformerMode,
     updateDcMachine,
+    updateMicroscope,
+    updateLaser,
+    updatePlanck,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,
@@ -887,6 +1025,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     removeComponent,
     toggleComponentPresent,
     recordObservation,
+    recordTrial,
     clearObservations,
   };
 

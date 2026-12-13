@@ -845,7 +845,16 @@ export class HardwareInstruments3D {
   }
 
   setStageLayout(
-    benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase' | 'transformer' | 'dc_machine',
+    benchType:
+      | 'optics'
+      | 'optics_microscope'
+      | 'optics_laser'
+      | 'optics_planck'
+      | 'breadboard'
+      | 'ac_rlc'
+      | 'three_phase'
+      | 'transformer'
+      | 'dc_machine',
     showFgenCro = false,
   ) {
     const showDcGear = benchType === 'optics' || benchType === 'breadboard';

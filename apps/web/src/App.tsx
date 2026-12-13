@@ -10,6 +10,9 @@ import {
 import { AcRlcBenchPanel } from './instruments/AcRlcBenchPanel.js';
 import { CrossCheckPanel } from './instruments/CrossCheckPanel.js';
 import { DcMachineBenchPanel } from './instruments/DcMachineBenchPanel.js';
+import { LaserFibrePanel } from './instruments/LaserFibrePanel.js';
+import { OpticsMicroscopePanel } from './instruments/OpticsMicroscopePanel.js';
+import { PlanckPhotocellPanel } from './instruments/PlanckPhotocellPanel.js';
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
 import { ResistorCodeLab } from './instruments/ResistorCodeLab.js';
@@ -54,6 +57,10 @@ function WorkbenchInner() {
     solvedThreePhase,
     solvedTransformer,
     solvedDcMachine,
+    microscope,
+    laser,
+    planck,
+    resetCount,
     guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
@@ -83,7 +90,15 @@ function WorkbenchInner() {
           ? `${(solvedTransformer?.pInputW ?? 0).toFixed(1)} W`
           : spec.benchType === 'dc_machine'
             ? `${(solvedDcMachine?.speedRpm ?? 0).toFixed(0)} RPM`
-            : solved.dmmReading
+            : spec.benchType === 'optics_microscope'
+              ? `${microscope.carriageMm.toFixed(2)} mm`
+              : spec.benchType === 'optics_laser'
+                ? laser.mode === 'diffraction'
+                  ? `${laser.wavelengthNm} nm`
+                  : `L=${laser.fibreScreenMm} mm`
+                : spec.benchType === 'optics_planck'
+                  ? `Vs=${planck.retardingVoltsV.toFixed(2)} V`
+                  : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'FUSE BLOWN'
                 : solved.dmmReading.mode === 'OFF'
@@ -100,7 +115,13 @@ function WorkbenchInner() {
           ? `XF ${transformer.mode} · ${transformer.variacVoltageV}V`
           : spec.benchType === 'dc_machine'
             ? `${dcMachine.mode} · ${dcMachine.supplyVoltageV}V`
-            : !psu.ch1.powerOn
+            : spec.benchType === 'optics_microscope'
+              ? `Na 5893Å · ${microscope.medium}`
+              : spec.benchType === 'optics_laser'
+                ? `${laser.wavelengthNm}nm ${laser.mode}`
+                : spec.benchType === 'optics_planck'
+                  ? `Photocell ${planck.wavelengthNm}nm`
+                  : !psu.ch1.powerOn
           ? 'CH1 OFF'
           : solved.ch1State?.fuseBlown
             ? 'CH1 FUSE!'
@@ -236,7 +257,13 @@ function WorkbenchInner() {
                         ? `1-Ph Transformer ${transformer.mode} · ${wires.length} wires`
                         : spec.benchType === 'dc_machine'
                           ? `DC Shunt ${dcMachine.mode} · Cut-Out Active`
-                          : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
+                          : spec.benchType === 'optics_microscope'
+                            ? `${microscope.mode === 'newton' ? "Newton's Rings" : 'Wedge Film'} · μ=${microscope.medium}`
+                            : spec.benchType === 'optics_laser'
+                              ? `Laser ${laser.mode} · ${laser.wavelengthNm}nm`
+                              : spec.benchType === 'optics_planck'
+                                ? `Photocell · ${planck.wavelengthNm}nm`
+                                : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
                 </span>
               </div>
 
@@ -513,6 +540,12 @@ function WorkbenchInner() {
 
                   {spec.benchType === 'dc_machine' && <DcMachineBenchPanel />}
 
+                  {spec.benchType === 'optics_microscope' && <OpticsMicroscopePanel key={`${experimentId}-${resetCount}`} />}
+
+                  {spec.benchType === 'optics_laser' && <LaserFibrePanel key={`${experimentId}-${resetCount}`} />}
+
+                  {spec.benchType === 'optics_planck' && <PlanckPhotocellPanel key={`${experimentId}-${resetCount}`} />}
+
                   {spec.hasCrossCheck && <CrossCheckPanel />}
 
                   {spec.hasFgenCro && <SignalScopeRack />}
@@ -612,7 +645,9 @@ function WorkbenchInner() {
                     ? solvedDcMachine?.fieldRunawayWarning
                       ? 'OVERSPEED RUNAWAY!'
                       : 'DC MACHINE SOLVED'
-                    : solved.solution.converged
+                    : spec.benchType.startsWith('optics_')
+                      ? 'OPTICS SOLVED'
+                      : solved.solution.converged
                       ? 'MNA CONVERGED'
                       : 'SOLVER FAILED'}
           </span>
@@ -635,6 +670,21 @@ function WorkbenchInner() {
             <>
               <span>{dcMachine.mode}</span>
               <span>N={(solvedDcMachine?.speedRpm ?? 0).toFixed(0)} RPM</span>
+            </>
+          ) : spec.benchType === 'optics_microscope' ? (
+            <>
+              <span>Pos: {microscope.carriageMm.toFixed(2)} mm</span>
+              <span>Medium: {microscope.medium}</span>
+            </>
+          ) : spec.benchType === 'optics_laser' ? (
+            <>
+              <span>λ={laser.wavelengthNm} nm</span>
+              <span>{laser.mode === 'diffraction' ? `${laser.linesPerMm} l/mm` : `L=${laser.fibreScreenMm} mm`}</span>
+            </>
+          ) : spec.benchType === 'optics_planck' ? (
+            <>
+              <span>Filter: {planck.wavelengthNm} nm</span>
+              <span>V_stop={planck.retardingVoltsV.toFixed(2)} V</span>
             </>
           ) : (
             <>

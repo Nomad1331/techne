@@ -5,6 +5,7 @@ import type { TerminalRef } from '@techne/engine';
 import { ACPowerBench3D, type AcBenchPickAction } from '../benches/ACPowerBench.js';
 import { BreadboardBench3D } from '../benches/BreadboardBench.js';
 import { MachinesBench3D, type MachinesPickAction } from '../benches/MachinesBench.js';
+import { OpticsLabBench3D, type Optics2PickAction } from '../benches/OpticsBench2.js';
 import { OpticalBench3D, type OpticalPickAction } from '../benches/OpticalBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
 import {
@@ -27,6 +28,7 @@ export function BenchViewport() {
   const opticsRef = useRef<OpticalBench3D | null>(null);
   const acBenchRef = useRef<ACPowerBench3D | null>(null);
   const machinesRef = useRef<MachinesBench3D | null>(null);
+  const optics2Ref = useRef<OpticsLabBench3D | null>(null);
   const harnessRef = useRef<WireHarness3D | null>(null);
 
   const lab = useLab();
@@ -51,7 +53,11 @@ export function BenchViewport() {
       ? ['overview', 'optics', 'psu', 'dmm']
       : spec.benchType === 'breadboard'
         ? ['overview', 'breadboard', 'psu', 'dmm']
-        : ['overview', 'ac_bench'];
+        : spec.benchType === 'optics_microscope' ||
+            spec.benchType === 'optics_laser' ||
+            spec.benchType === 'optics_planck'
+          ? ['overview']
+          : ['overview', 'ac_bench'];
 
   useEffect(() => {
     const container = hostRef.current;
@@ -80,6 +86,10 @@ export function BenchViewport() {
     machinesRef.current = machines3d;
     controller.benchRoot.add(machines3d.group);
 
+    const optics2_3d = new OpticsLabBench3D();
+    optics2Ref.current = optics2_3d;
+    controller.benchRoot.add(optics2_3d.group);
+
     const harness = new WireHarness3D();
     harnessRef.current = harness;
     controller.benchRoot.add(harness.group);
@@ -93,9 +103,13 @@ export function BenchViewport() {
       bb3d.group.visible = isBreadboard;
       ac3d.setBenchMode(bType);
       machines3d.setBenchMode(bType);
+      optics2_3d.setBenchMode(bType);
       hw3d.setStageLayout(bType, Boolean(curr.spec.hasFgenCro));
 
       if (isOptics) opt3d.sync(curr.optics);
+      else if (bType === 'optics_microscope') optics2_3d.syncMicroscope(curr.microscope);
+      else if (bType === 'optics_laser') optics2_3d.syncLaser(curr.laser);
+      else if (bType === 'optics_planck') optics2_3d.syncPlanck(curr.planck);
       controller.scene.updateMatrixWorld(true);
 
       hw3d.sync(
@@ -205,6 +219,18 @@ export function BenchViewport() {
           const optHits = raycaster.intersectObjects(opt3d.getInteractiveTargets(), true);
           if (optHits.length > 0) {
             const label = (optHits[0].object.userData.hoverLabel as string | undefined) ?? null;
+            if (label !== lastHoverLabel) {
+              lastHoverLabel = label;
+              labRef.current.setHoveredId(label);
+            }
+            return 'pointer';
+          }
+        }
+
+        if (optics2_3d.group.visible) {
+          const o2Hits = raycaster.intersectObjects(optics2_3d.getInteractiveTargets(), true);
+          if (o2Hits.length > 0) {
+            const label = (o2Hits[0].object.userData.hoverLabel as string | undefined) ?? null;
             if (label !== lastHoverLabel) {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
@@ -345,6 +371,33 @@ export function BenchViewport() {
                 }
                 case 'pd-carriage':
                   return true;
+              }
+            }
+          }
+        }
+
+        if (optics2_3d.group.visible) {
+          const o2Hits = raycaster.intersectObjects(optics2_3d.getInteractiveTargets(), true);
+          if (o2Hits.length > 0) {
+            const act = o2Hits[0].object.userData.optics2Action as Optics2PickAction | undefined;
+            if (act) {
+              if (act.kind === 'optics2-medium-cycle') {
+                const order = ['air', 'water', 'oil'] as const;
+                const next = order[(order.indexOf(curr.microscope.medium) + 1) % order.length];
+                curr.updateMicroscope({ medium: next });
+                return true;
+              }
+              if (act.kind === 'optics2-laser-cycle') {
+                const order = [632.8, 532, 405];
+                const idx = order.indexOf(curr.laser.wavelengthNm);
+                curr.updateLaser({ wavelengthNm: order[(idx + 1) % order.length] });
+                return true;
+              }
+              if (act.kind === 'optics2-planck-filter-cycle') {
+                const order = [405, 470, 525, 590, 635, 850];
+                const idx = order.indexOf(curr.planck.wavelengthNm);
+                curr.updatePlanck({ wavelengthNm: order[(idx + 1) % order.length] });
+                return true;
               }
             }
           }
@@ -536,11 +589,13 @@ export function BenchViewport() {
       bb3d.dispose();
       ac3d.dispose();
       machines3d.dispose();
+      optics2_3d.dispose();
       instrumentsRef.current = null;
       opticsRef.current = null;
       breadboardRef.current = null;
       acBenchRef.current = null;
       machinesRef.current = null;
+      optics2Ref.current = null;
       harnessRef.current = null;
       controller.dispose();
       controllerRef.current = null;
@@ -564,7 +619,11 @@ export function BenchViewport() {
     bb3d.group.visible = isBreadboard;
     ac3d.setBenchMode(bType);
     machines3d.setBenchMode(bType);
+    optics2Ref.current?.setBenchMode(bType);
     hw3d.setStageLayout(bType, Boolean(spec.hasFgenCro));
+    if (bType === 'optics_microscope') optics2Ref.current?.syncMicroscope(lab.microscope);
+    else if (bType === 'optics_laser') optics2Ref.current?.syncLaser(lab.laser);
+    else if (bType === 'optics_planck') optics2Ref.current?.syncPlanck(lab.planck);
 
     if (isOptics) opt3d.sync(lab.optics);
     controller.scene.updateMatrixWorld(true);
@@ -623,6 +682,9 @@ export function BenchViewport() {
     lab.threePhase,
     lab.transformer,
     lab.dcMachine,
+    lab.microscope,
+    lab.laser,
+    lab.planck,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -651,7 +713,15 @@ export function BenchViewport() {
           ? `XF ${lab.transformer.mode}: ${(lab.solvedTransformer?.pInputW ?? 0).toFixed(1)} W`
           : spec.benchType === 'dc_machine'
             ? `${(lab.solvedDcMachine?.speedRpm ?? 0).toFixed(0)} RPM`
-            : solved.dmmReading
+            : spec.benchType === 'optics_microscope'
+              ? `Pos: ${(lab.microscope.carriageMm / 10).toFixed(3)} cm (${lab.microscope.medium})`
+              : spec.benchType === 'optics_laser'
+                ? lab.laser.mode === 'diffraction'
+                  ? `λ=${lab.laser.wavelengthNm}nm · ${lab.laser.linesPerMm} l/mm`
+                  : `Fibre L=${lab.laser.fibreScreenMm}mm`
+                : spec.benchType === 'optics_planck'
+                  ? `Photocell ${lab.planck.wavelengthNm}nm · V=${lab.planck.retardingVoltsV.toFixed(2)}V`
+                  : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'DMM: FUSE BLOWN'
                 : `DMM: ${solved.dmmReading.value.toFixed(2)} ${solved.dmmReading.unit}`

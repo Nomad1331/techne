@@ -8,3 +8,4 @@ export * from './circuit/transient.js';
 export * from './circuit/ac_phasor.js';
 export * from './circuit/resistor_codes.js';
 export * from './circuit/machines.js';
+export * from './optics/interference.js';

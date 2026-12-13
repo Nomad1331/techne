@@ -101,8 +101,12 @@ export function ObservationDeck() {
     if (spec.plotSpec.xKey === 'loadOhms') x = row.loadOhms ?? 0;
     else if (spec.plotSpec.xKey === 'frequencyHz') x = row.frequencyHz ?? 0;
     else if (spec.plotSpec.xKey === 'wavelengthNm') {
-      const m = WAVELENGTH_FILTERS.find((f) => f.label === row.wavelengthLabel);
-      x = typeof m?.wavelengthNm === 'number' ? m.wavelengthNm : 0;
+      if (spec.benchType === 'optics_planck') {
+        x = row.psuCh1V;
+      } else {
+        const m = WAVELENGTH_FILTERS.find((f) => f.label === row.wavelengthLabel);
+        x = typeof m?.wavelengthNm === 'number' ? m.wavelengthNm : 0;
+      }
     }
     const y = spec.plotSpec.yKey === 'loadPowerMw' ? row.loadPowerMw ?? 0 : row.dmmValue;
     return { x, y, label: row.wavelengthLabel };
@@ -151,14 +155,23 @@ export function ObservationDeck() {
             <tr style={{ color: 'var(--ink-mute)', textAlign: 'left', borderBottom: '1px solid var(--rule)' }}>
               <th style={{ padding: '4px 6px' }}>#</th>
               <th style={{ padding: '4px 6px' }}>
-                {spec.benchType === 'ac_rlc' ? 'Freq (Hz)' : spec.benchType === 'three_phase' || spec.benchType === 'transformer' || spec.benchType === 'dc_machine' ? 'Input' : 'V_CH1'}
+                {spec.benchType === 'ac_rlc'
+                  ? 'Freq (Hz)'
+                  : spec.benchType === 'optics_planck'
+                    ? 'Freq (10¹⁴Hz)'
+                    : spec.benchType.startsWith('optics_') ||
+                        spec.benchType === 'three_phase' ||
+                        spec.benchType === 'transformer' ||
+                        spec.benchType === 'dc_machine'
+                      ? 'Input'
+                      : 'V_CH1'}
               </th>
               {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && (
                 <th style={{ padding: '4px 6px' }}>V_CH2</th>
               )}
               <th style={{ padding: '4px 6px' }}>Reading</th>
               {spec.variableLoadId && <th style={{ padding: '4px 6px' }}>RL / PL</th>}
-              {spec.benchType === 'optics' && <th style={{ padding: '4px 6px' }}>Filter</th>}
+              {spec.benchType.startsWith('optics') && <th style={{ padding: '4px 6px' }}>Condition</th>}
             </tr>
           </thead>
           <tbody>
@@ -166,7 +179,11 @@ export function ObservationDeck() {
               <tr key={r.id} style={{ borderBottom: '1px solid var(--rule-soft)' }}>
                 <td style={{ padding: '4px 6px' }}>{i + 1}</td>
                 <td style={{ padding: '4px 6px' }}>
-                  {spec.benchType === 'ac_rlc' ? `${r.frequencyHz ?? 0}Hz` : `${r.psuCh1V.toFixed(2)}V`}
+                  {spec.benchType === 'ac_rlc'
+                    ? `${r.frequencyHz ?? 0}Hz`
+                    : spec.benchType.startsWith('optics_')
+                      ? r.psuCh1V.toFixed(2)
+                      : `${r.psuCh1V.toFixed(2)}V`}
                 </td>
                 {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && (
                   <td style={{ padding: '4px 6px' }}>{r.psuCh2V.toFixed(2)}V</td>
@@ -179,7 +196,7 @@ export function ObservationDeck() {
                     {r.loadOhms ?? '--'}Ω / {r.loadPowerMw?.toFixed(2) ?? '--'}mW
                   </td>
                 )}
-                {spec.benchType === 'optics' && (
+                {spec.benchType.startsWith('optics') && (
                   <td style={{ padding: '4px 6px' }}>{r.wavelengthLabel}</td>
                 )}
               </tr>

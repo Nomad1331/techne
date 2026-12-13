@@ -5,6 +5,24 @@
 
 ---
 
+## [0.13.0] - 2026-12-13 08:40 IST (Brick 13 Complete — AP-01 Wedge Film, AP-03 Laser Diffraction, AP-04 Optical Fibre NA, AP-09 Planck Photocell & AP-10 Newton's Rings)
+### Added / Changed
+- **Pure Optics Physics Kernel (`packages/engine/src/optics/interference.ts`, `index.ts`, `tests/optics.test.ts`):**
+  - Built Traveling Microscope Vernier / Micrometer scale solver & validator (`toVernierReading`, `validateVernierReading` enforcing `0.5 mm` MSD + integer `0..49` VSR × `0.01 mm` LC and rejecting `KNOWN-BAD-RED` non-discrete/misread/NaN inputs).
+  - Implemented `AP-01` (`solveWedgeFilm`, `wedgeIntensityAtX`, `computeWedgeThicknessUm` with `<= 0` guards), `AP-10` (`solveNewtonsRings`, `newtonsRingIntensityAtOffset`, OLS `regressNewtonsRings` matching $D_n^2 = 4n\lambda R/\mu$ within `<0.1%` and liquid drop $1/\sqrt{\mu}$ shrinkage), `AP-03` (`solveDiffractionGrating` $d\sin\theta_m = m\lambda$), `AP-04` (`solveOpticalFibreNA` $NA = D/\sqrt{4L^2+D^2}$), and `AP-09` (`solvePlanckPhotocell`, OLS `regressPlanckFromStopping` recovering CODATA $h$ within `<0.1%` and zero emission below $\phi_0$ at `850 nm`).
+- **3D Interference, Laser & Planck Photocell Benches (`OpticsBench2.ts`, `practicals.ts`, `BenchViewport.tsx`, `instruments3d.ts`):**
+  - Built `OpticsLabBench3D` with 3 isolated sub-benches (`optics_microscope`, `optics_laser`, `optics_planck`), clickable 3D pipette/laser/filter-wheel (`Optics2PickAction`), translating microscope carriage & rotating micrometer drum, diffraction order beams & optical fibre acceptance cone with matching screen color, vacuum photocell + OLED microammeter console, and ancestor-visibility-filtered `getInteractiveTargets()`.
+  - Hid all unused DC equipment (`PHY 8240D`, `DMM`, `Breadboard`, `FGEN/CRO`, `ComponentFab`) across all 5 optical labs (`AP-07` preserved untouched).
+- **Interactive Controls, Concentric Sodium Eyepiece & Optical Twins (`OpticsMicroscopePanel.tsx`, `LaserFibrePanel.tsx`, `PlanckPhotocellPanel.tsx`, `SchematicSync.tsx`, `ObservationDeck.tsx`, `labStore.tsx`, `App.tsx`):**
+  - Built `<OpticsMicroscopePanel />` (concentric circular Sodium 5893Å rings for `AP-10` vs parallel fringes for `AP-01` behind fixed Ramsden crosshairs, zoomed Vernier scale SVG, self-read validation & Air/Water diameter shrinkage comparison), `<LaserFibrePanel />`, and `<PlanckPhotocellPanel />` (reverse stopping-potential null detector & OLS $h$ calculation).
+  - Resolved all 6 read-only `pro` Verifier catches before push: aligned `"Record Reading"` X/Y quantities/units across all 5 labs, aligned `AP-01` initial carriage (`18.0 mm`) & duplicate-fringe guard, keyed optics panels on `${experimentId}-${resetCount}`, displayed symmetric `±2` diffraction orders on the 2D schematic, synchronized `NULL POINT` badge current (`0.01 μA`) with OLED & readout, added Three.js ray mesh disposal + `AP-04` screen color match + `632.8 nm` start, and added `Frequency (10¹⁴Hz)` / `Condition` headers in `ObservationDeck`.
+### Verification
+- `npm test`: `@techne/engine` `7` files / `36/36` passed (`739ms`, including 5 tests in `optics.test.ts`); `@techne/web` `wireRouter.test.ts` `4/4` passed (`502ms`).
+- `npm run typecheck`, `npm run build` (`10.03s`), `npm run build:offline` (`8.37s`, `3,175.22 kB` `dist-offline/index.html`), and `npm run verify:docs` (`DOC PARITY OK`): all exited `0`.
+- `npm run verify:e2e`: passed across all 17 experiments (`ok: true`, `0` console/page errors; `AP-10` R = `1004.16 mm` with Vernier misread rejection & `0.8624` Water/Air shrinkage; `AP-01` `18.00 mm` start + duplicate-stop reject + `Reset` clear; `AP-03` λ = `532.0 nm`; `AP-04` Silica `NA = 0.2157`; `AP-09` `850 nm` threshold block + `h` regression error `0.03%`); visually inspected `v7_ap10_newton.png`, `v7_ap03_laser.png`, and `v7_ap09_planck.png`.
+
+---
+
 ## [0.12.0] - 2026-12-13 08:21 IST (Brick 12 & Phase 3 Complete — BEEE-07 Transformer OC/SC, BEEE-08 Explodable DC Machine Cut-Out & BEEE-11* Cross-Check)
 ### Added / Changed
 - **Electrical Machines & Cross-Check Physics (`packages/engine/src/circuit/machines.ts`, `breadboard.ts`, `index.ts`, `tests/machines.test.ts`):**

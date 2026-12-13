@@ -1,5 +1,10 @@
 import {
+  AP_01_WEDGE_FILM,
+  AP_03_LASER_DIFFRACTION,
+  AP_04_OPTICAL_FIBRE,
   AP_07_PHOTODIODE,
+  AP_09_PLANCK_PHOTOCELL,
+  AP_10_NEWTONS_RINGS,
   BEEE_01_SAFETY_INSTRUMENTS,
   BEEE_02_SUPERPOSITION,
   BEEE_03_THEVENIN,
@@ -13,6 +18,9 @@ import {
   BEEE_11_CROSSCHECK,
   type AcRlcPresetConfig,
   type DcMachinePresetConfig,
+  type OpticsLaserPresetConfig,
+  type OpticsMicroscopePresetConfig,
+  type OpticsPlanckPresetConfig,
   type PracticalBenchId,
   type PracticalBenchPreset,
   type ThreePhasePresetConfig,
@@ -87,6 +95,9 @@ export type AcRlcConfig = AcRlcPresetConfig;
 export type ThreePhaseConfig = ThreePhasePresetConfig;
 export type TransformerConfig = TransformerPresetConfig;
 export type DcMachineConfig = DcMachinePresetConfig;
+export type OpticsMicroscopeConfig = OpticsMicroscopePresetConfig;
+export type OpticsLaserConfig = OpticsLaserPresetConfig;
+export type OpticsPlanckConfig = OpticsPlanckPresetConfig;
 
 export function makeTransformerWires(mode: TransformerConfig['mode']): JumperWire[] {
   const wires: JumperWire[] = [
@@ -157,7 +168,16 @@ export interface ExperimentSpec {
   title: string;
   manualTitle?: string;
   subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase' | 'transformer' | 'dc_machine';
+  benchType:
+    | 'optics'
+    | 'optics_microscope'
+    | 'optics_laser'
+    | 'optics_planck'
+    | 'breadboard'
+    | 'ac_rlc'
+    | 'three_phase'
+    | 'transformer'
+    | 'dc_machine';
   defaultCamera: CameraPresetId;
   videoUrl: string;
   videoTitle: string;
@@ -170,6 +190,9 @@ export interface ExperimentSpec {
   initialThreePhase: ThreePhaseConfig;
   initialTransformer: TransformerConfig;
   initialDcMachine: DcMachineConfig;
+  initialMicroscope: OpticsMicroscopeConfig;
+  initialLaser: OpticsLaserConfig;
+  initialPlanck: OpticsPlanckConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -248,6 +271,32 @@ const DEFAULT_DC_MACHINE: DcMachineConfig = {
   explodedCutout: true,
 };
 
+const DEFAULT_MICROSCOPE: OpticsMicroscopeConfig = {
+  mode: 'newton',
+  wavelengthNm: 589.3,
+  medium: 'air',
+  carriageMm: 20.0,
+  lensRadiusMm: 1000,
+  wireThicknessUm: 29.5,
+  plateLengthMm: 50,
+};
+
+const DEFAULT_LASER: OpticsLaserConfig = {
+  mode: 'diffraction',
+  wavelengthNm: 632.8,
+  linesPerMm: 300,
+  screenDistanceCm: 35,
+  n1Core: 1.492,
+  n2Cladding: 1.417,
+  fibreScreenMm: 25,
+};
+
+const DEFAULT_PLANCK: OpticsPlanckConfig = {
+  wavelengthNm: 470,
+  retardingVoltsV: 0,
+  intensityMwCm2: 18,
+};
+
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
   return {
@@ -260,6 +309,9 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     initialThreePhase: preset.initialThreePhase ?? DEFAULT_THREE_PHASE,
     initialTransformer: preset.initialTransformer ?? DEFAULT_TRANSFORMER,
     initialDcMachine: preset.initialDcMachine ?? DEFAULT_DC_MACHINE,
+    initialMicroscope: preset.initialMicroscope ?? DEFAULT_MICROSCOPE,
+    initialLaser: preset.initialLaser ?? DEFAULT_LASER,
+    initialPlanck: preset.initialPlanck ?? DEFAULT_PLANCK,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -286,7 +338,12 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
 }
 
 export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
+  'AP-01': fromPreset(AP_01_WEDGE_FILM),
+  'AP-03': fromPreset(AP_03_LASER_DIFFRACTION),
+  'AP-04': fromPreset(AP_04_OPTICAL_FIBRE),
   'AP-07': fromPreset(AP_07_PHOTODIODE),
+  'AP-09': fromPreset(AP_09_PLANCK_PHOTOCELL),
+  'AP-10': fromPreset(AP_10_NEWTONS_RINGS),
   'BEEE-01': fromPreset(BEEE_01_SAFETY_INSTRUMENTS),
   'BEEE-02': fromPreset(BEEE_02_SUPERPOSITION),
   'BEEE-03': fromPreset(BEEE_03_THEVENIN),
@@ -313,6 +370,9 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     initialThreePhase: DEFAULT_THREE_PHASE,
     initialTransformer: DEFAULT_TRANSFORMER,
     initialDcMachine: DEFAULT_DC_MACHINE,
+    initialMicroscope: DEFAULT_MICROSCOPE,
+    initialLaser: DEFAULT_LASER,
+    initialPlanck: DEFAULT_PLANCK,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -358,7 +418,12 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
 };
 
 export const EXPERIMENT_ORDER: ExperimentId[] = [
+  'AP-01',
+  'AP-03',
+  'AP-04',
   'AP-07',
+  'AP-09',
+  'AP-10',
   'BEEE-01',
   'BEEE-02',
   'BEEE-03',

@@ -115,9 +115,9 @@
 
 ---
 
-## Phase 4: Applied Physics Optics, Sensors & Electron Microscopy (`AP-01..06, 08..11`) ⏸️
+## Phase 4: Applied Physics Optics, Sensors & Electron Microscopy (`AP-01..06, 08..11`) ⏳
 
-### [ ] Brick 13: Optics Physics Kernel + Interference & Diffraction Bench (`AP-01, 03, 04, 09, 10`) 🔴
+### [x] Brick 13: Optics Physics Kernel + Interference & Diffraction Bench (`AP-01, 03, 04, 09, 10`) 🟢
 * **Target Files:** `packages/engine/src/optics/*.ts`, `apps/web/src/benches/OpticsBench2.ts`
 * **Scope:**
   * `AP-01` Wedge-Shaped Film & `AP-10` Newton's Rings: interactive sodium lamp (`5893 Å`), 45° glass plate, liquid drop pipette (`air` vs `water`/`oil`), and **turnable traveling microscope micrometer drum + vernier scale** where students align crosshairs on dark rings/fringes and read MSR + VSR themselves!

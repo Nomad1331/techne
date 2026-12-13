@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import ELK, { type ElkExtendedEdge } from 'elkjs/lib/elk.bundled.js';
-import type { CircuitComponent, NetId } from '@techne/engine';
+import {
+  OPTICAL_MEDIA,
+  solveDiffractionGrating,
+  solveNewtonsRings,
+  solveOpticalFibreNA,
+  solvePlanckPhotocell,
+  solveWedgeFilm,
+  type CircuitComponent,
+  type NetId,
+} from '@techne/engine';
 import { WAVELENGTH_FILTERS } from '../data/experiments.js';
 import { useLab } from '../store/labStore.js';
 
@@ -255,6 +264,9 @@ export function SchematicSync() {
     solvedTransformer,
     dcMachine,
     solvedDcMachine,
+    microscope,
+    laser,
+    planck,
   } = useLab();
   const [elkNodes, setElkNodes] = useState<NodeLayout[] | null>(null);
   const [elkEdges, setElkEdges] = useState<RoutedEdge[] | null>(null);
@@ -648,6 +660,174 @@ export function SchematicSync() {
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: hazard ? '#ff7a93' : 'var(--ink-mute)' }}>
           <span>DC Shunt {dcMachine.mode} Equivalent</span>
           <span>{hazard ? 'RUNAWAY HAZARD!' : 'Safe Active Excitation'}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'optics_microscope') {
+    const isNewton = microscope.mode === 'newton';
+    const med = OPTICAL_MEDIA[microscope.medium];
+    const beta = solveWedgeFilm({
+      wavelengthNm: microscope.wavelengthNm,
+      wireThicknessUm: microscope.wireThicknessUm,
+      plateLengthMm: microscope.plateLengthMm,
+      medium: microscope.medium,
+    }).fringeWidthMm;
+    const rings = solveNewtonsRings({
+      wavelengthNm: microscope.wavelengthNm,
+      lensRadiusMm: microscope.lensRadiusMm,
+      medium: microscope.medium,
+    });
+    const shiftPx = Math.max(-28, Math.min(28, (microscope.carriageMm - 20) * 5));
+    const medColor = microscope.medium === 'water' ? '#38bdf8' : microscope.medium === 'oil' ? '#fbbf24' : '#94a3b8';
+
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Sodium Lamp Box */}
+          <rect x={28} y={66} width={58} height={36} rx={4} fill="#1e293b" stroke="#facc15" strokeWidth={1.8} />
+          <text x={57} y={88} textAnchor="middle" fill="#facc15" fontSize={10} fontFamily="IBM Plex Mono, monospace">Na 589nm</text>
+          {/* Collimated Horizontal Beam */}
+          <line x1={86} y1={84} x2={215} y2={84} stroke="#facc15" strokeWidth={2.2} strokeDasharray="5 3" />
+          {/* 45 deg Glass Plate Beam Splitter */}
+          <line x1={194} y1={105} x2={236} y2={63} stroke="#38bdf8" strokeWidth={2.8} />
+          <text x={246} y={70} fill="#38bdf8" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">45° Plate</text>
+          {/* Reflected Vertical Ray + Travelling Microscope Objective */}
+          <line x1={215 + shiftPx * 0.4} y1={24} x2={215 + shiftPx * 0.4} y2={132} stroke="#fde047" strokeWidth={2} />
+          <rect x={198 + shiftPx * 0.4} y={14} width={34} height={24} rx={3} fill="#0f172a" stroke="#e2e8f0" strokeWidth={1.6} />
+          <text x={215 + shiftPx * 0.4} y={29} textAnchor="middle" fill="#e2e8f0" fontSize={8.5} fontFamily="IBM Plex Mono, monospace">Scope</text>
+          {/* Film Apparatus Base */}
+          <rect x={148} y={136} width={134} height={14} rx={2} fill="#1e293b" stroke="#64748b" strokeWidth={1.5} />
+          {isNewton ? (
+            <path d="M 155 124 Q 215 144 275 124 Z" fill={medColor} fillOpacity={0.28} stroke={medColor} strokeWidth={1.8} />
+          ) : (
+            <polygon points="155,136 275,136 275,123" fill={medColor} fillOpacity={0.25} stroke={medColor} strokeWidth={1.8} />
+          )}
+          <text x={215} y={168} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            {isNewton
+              ? `D₂=${(rings.rings[1]?.diameterMm ?? 0).toFixed(2)}mm · R=${microscope.lensRadiusMm}mm · ${med.label}`
+              : `β=${beta.toFixed(4)}mm · Wire=${microscope.wireThicknessUm.toFixed(1)}µm · ${med.label}`}
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>{isNewton ? "Newton's Rings Interference Twin" : 'Air-Wedge Film Optics Twin'}</span>
+          <span>x = {microscope.carriageMm.toFixed(2)} mm</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'optics_laser') {
+    const beamHex = laser.wavelengthNm < 450 ? '#8b5cf6' : laser.wavelengthNm < 560 ? '#22c55e' : '#ef4444';
+    if (laser.mode === 'diffraction') {
+      const diff = solveDiffractionGrating({
+        wavelengthNm: laser.wavelengthNm,
+        linesPerMm: laser.linesPerMm,
+        screenDistanceCm: laser.screenDistanceCm,
+      });
+      const y1 = diff.orders.find((o) => o.orderM === 1)?.screenYCm ?? 0;
+      const scrX = 270 + ((laser.screenDistanceCm - 20) / 40) * 105;
+      return (
+        <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+          <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+            <rect x={24} y={76} width={64} height={24} rx={3} fill="#0f172a" stroke={beamHex} strokeWidth={1.8} />
+            <text x={56} y={92} textAnchor="middle" fill={beamHex} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">Laser</text>
+            <line x1={88} y1={88} x2={155} y2={88} stroke={beamHex} strokeWidth={2.4} />
+            <rect x={155} y={54} width={8} height={68} fill="#38bdf8" />
+            <text x={159} y={46} textAnchor="middle" fill="#38bdf8" fontSize={9} fontFamily="IBM Plex Mono, monospace">{laser.linesPerMm} l/mm</text>
+            <line x1={scrX} y1={24} x2={scrX} y2={152} stroke="#94a3b8" strokeWidth={3} />
+            {diff.orders
+              .filter((o) => Math.abs(o.orderM) <= 2)
+              .map((o) => {
+              const hitY = Math.max(26, Math.min(150, 88 - o.screenYCm * 1.4));
+              return (
+                <g key={o.orderM}>
+                  <line x1={163} y1={88} x2={scrX} y2={hitY} stroke={beamHex} strokeWidth={o.orderM === 0 ? 2.2 : 1.3} opacity={0.85} />
+                  <circle cx={scrX} cy={hitY} r={o.orderM === 0 ? 4 : 2.8} fill={beamHex} />
+                </g>
+              );
+            })}
+            <text x={215} y={170} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+              D={laser.screenDistanceCm}cm · m=±1 y₁=±{y1.toFixed(2)}cm · d sinθ = mλ
+            </text>
+          </svg>
+          <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+            <span>Diffraction Grating Geometry</span>
+            <span>λ = {laser.wavelengthNm} nm</span>
+          </div>
+        </div>
+      );
+    }
+    const fibre = solveOpticalFibreNA({
+      n1Core: laser.n1Core,
+      n2Cladding: laser.n2Cladding,
+      screenDistanceMm: laser.fibreScreenMm,
+    });
+    const scrX = 240 + ((laser.fibreScreenMm - 10) / 50) * 135;
+    const halfSpread = Math.min(54, fibre.spotDiameterMm * 0.9);
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          <rect x={24} y={76} width={60} height={24} rx={3} fill="#0f172a" stroke={beamHex} strokeWidth={1.8} />
+          <text x={54} y={92} textAnchor="middle" fill={beamHex} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">Source</text>
+          <path d="M 84 88 C 120 62, 136 112, 174 88" fill="none" stroke={beamHex} strokeWidth={3.2} />
+          <polygon points={`174,88 ${scrX},${88 - halfSpread} ${scrX},${88 + halfSpread}`} fill={beamHex} fillOpacity={0.22} stroke={beamHex} strokeWidth={1.6} />
+          <line x1={scrX} y1={24} x2={scrX} y2={152} stroke="#94a3b8" strokeWidth={3} />
+          <text x={215} y={170} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            L={laser.fibreScreenMm}mm · Spot D={fibre.spotDiameterMm.toFixed(1)}mm · NA={fibre.measuredNA.toFixed(3)} · θₐ={fibre.acceptanceAngleDeg.toFixed(1)}°
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>Optical Fibre Acceptance Cone</span>
+          <span>n₁={laser.n1Core.toFixed(3)} / n₂={laser.n2Cladding.toFixed(3)}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'optics_planck') {
+    const res = solvePlanckPhotocell({
+      wavelengthNm: planck.wavelengthNm,
+      retardingVoltsV: planck.retardingVoltsV,
+      intensityMwCm2: planck.intensityMwCm2,
+    });
+    const beamHex =
+      planck.wavelengthNm < 440
+        ? '#8b5cf6'
+        : planck.wavelengthNm < 500
+          ? '#3b82f6'
+          : planck.wavelengthNm < 560
+            ? '#22c55e'
+            : planck.wavelengthNm < 610
+              ? '#eab308'
+              : '#ef4444';
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          <rect x={22} y={56} width={52} height={34} rx={3} fill="#0f172a" stroke="#cbd5e1" strokeWidth={1.6} />
+          <text x={48} y={77} textAnchor="middle" fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">Lamp</text>
+          <rect x={92} y={48} width={10} height={50} rx={2} fill={beamHex} />
+          <line x1={74} y1={73} x2={156} y2={73} stroke={beamHex} strokeWidth={2.5} />
+          {/* Vacuum Phototube */}
+          <circle cx={194} cy={73} r={34} fill="rgba(15,23,42,0.75)" stroke="#64748b" strokeWidth={2} />
+          <path d="M 210 52 A 22 22 0 0 1 210 94" fill="none" stroke="#c084fc" strokeWidth={3} />
+          <line x1={174} y1={60} x2={174} y2={86} stroke="#38bdf8" strokeWidth={2.5} />
+          {/* Retarding Loop */}
+          <polyline points="212,73 340,73 340,136 174,136 174,86" fill="none" stroke={res.isNullPoint ? '#22e56b' : '#38bdf8'} strokeWidth={1.9} />
+          <circle cx={340} cy={104} r={14} fill="#0f141c" stroke={res.isNullPoint ? '#22e56b' : '#38bdf8'} strokeWidth={2} />
+          <text x={340} y={108} textAnchor="middle" fill={res.isNullPoint ? '#22e56b' : '#38bdf8'} fontSize={9.5} fontWeight="700" fontFamily="IBM Plex Mono, monospace">μA</text>
+          <rect x={228} y={125} width={54} height={20} rx={3} fill="#0f141c" stroke="#f59e0b" strokeWidth={1.6} />
+          <text x={255} y={139} textAnchor="middle" fill="#f59e0b" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            {planck.retardingVoltsV.toFixed(2)}V
+          </text>
+          <text x={215} y={170} textAnchor="middle" fill={res.isNullPoint ? '#22e56b' : '#cbd5e1'} fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            {planck.wavelengthNm}nm (hν={res.photonEnergyEv.toFixed(2)}eV) · I_ph={res.photocurrentUa.toFixed(2)}μA {res.isNullPoint ? '· NULL' : ''}
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>Vacuum Photocell Retarding Circuit</span>
+          <span>hν - φ₀ = eV_s</span>
         </div>
       </div>
     );

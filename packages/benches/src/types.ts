@@ -1,7 +1,12 @@
 import type { CircuitComponent, DmmMode, JumperWire, TerminalRef } from '@techne/engine';
 
 export type PracticalBenchId =
+  | 'AP-01'
+  | 'AP-03'
+  | 'AP-04'
   | 'AP-07'
+  | 'AP-09'
+  | 'AP-10'
   | 'BEEE-01'
   | 'BEEE-02'
   | 'BEEE-03'
@@ -14,6 +19,32 @@ export type PracticalBenchId =
   | 'BEEE-10'
   | 'BEEE-11*'
   | 'FREESTYLE';
+
+export interface OpticsMicroscopePresetConfig {
+  mode: 'wedge' | 'newton';
+  wavelengthNm: number;
+  medium: 'air' | 'water' | 'oil';
+  wireThicknessUm: number;
+  plateLengthMm: number;
+  lensRadiusMm: number;
+  carriageMm: number;
+}
+
+export interface OpticsLaserPresetConfig {
+  mode: 'diffraction' | 'fibre';
+  wavelengthNm: number;
+  linesPerMm: number;
+  screenDistanceCm: number;
+  n1Core: number;
+  n2Cladding: number;
+  fibreScreenMm: number;
+}
+
+export interface OpticsPlanckPresetConfig {
+  wavelengthNm: number;
+  retardingVoltsV: number;
+  intensityMwCm2: number;
+}
 
 export interface TransformerPresetConfig {
   mode: 'OC' | 'SC' | 'LOAD';
@@ -59,7 +90,16 @@ export interface PracticalBenchPreset {
   shortCode: string;
   title: string;
   subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase' | 'transformer' | 'dc_machine';
+  benchType:
+    | 'optics'
+    | 'optics_microscope'
+    | 'optics_laser'
+    | 'optics_planck'
+    | 'breadboard'
+    | 'ac_rlc'
+    | 'three_phase'
+    | 'transformer'
+    | 'dc_machine';
   defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench';
   formulaNote: string;
   initialCh1V: number;
@@ -79,6 +119,9 @@ export interface PracticalBenchPreset {
   initialThreePhase?: ThreePhasePresetConfig;
   initialTransformer?: TransformerPresetConfig;
   initialDcMachine?: DcMachinePresetConfig;
+  initialMicroscope?: OpticsMicroscopePresetConfig;
+  initialLaser?: OpticsLaserPresetConfig;
+  initialPlanck?: OpticsPlanckPresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;

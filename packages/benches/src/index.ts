@@ -1,6 +1,13 @@
 export * from './types.js';
 export { AP_07_PHOTODIODE } from './ap/photodiode.js';
 export {
+  AP_01_WEDGE_FILM,
+  AP_03_LASER_DIFFRACTION,
+  AP_04_OPTICAL_FIBRE,
+  AP_09_PLANCK_PHOTOCELL,
+  AP_10_NEWTONS_RINGS,
+} from './ap/practicals.js';
+export {
   BEEE_01_SAFETY_INSTRUMENTS,
   BEEE_02_SUPERPOSITION,
   BEEE_03_THEVENIN,
