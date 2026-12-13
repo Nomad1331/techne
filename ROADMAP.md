@@ -90,9 +90,9 @@
 
 ---
 
-## Phase 3: AC Solver & Remaining BEEE Labs (`BEEE-01, 05–08, 10–11*`) ⏸️ *(Post-ESE Sprint)*
+## Phase 3: AC Solver & Remaining BEEE Labs (`BEEE-01, 05–08, 10–11*`) ⚡
 
-### [ ] Brick 09: Complex AC Phasor MNA Solver (`RLC Resonance`, `3-Phase Star/Delta`, `Transformer`) 🔴
+### [x] Brick 09: Complex AC Phasor MNA Solver (`RLC Resonance`, `3-Phase Star/Delta`, `Transformer`) 🟢
 * **Target Files:** `packages/engine/src/circuit/ac_phasor.ts`, `packages/engine/tests/ac_phasor.test.ts`
 * **Interfaces Required:**
   * Complex nodal admittance matrix $Y(\omega)\mathbf{V} = \mathbf{I}$ solving magnitude & phase angle for `R`, `L` ($j\omega L$), `C` ($1 / j\omega C$), transformer T-equivalent **including explicit shunt core-loss branch $R_c \parallel jX_m$** (so Open-Circuit `OC` test accurately predicts real core loss $W_0$ alongside `SC` copper loss $W_{sc}$!), and balanced/unbalanced 3-Phase Star & Delta loads ($V_L = \sqrt{3}V_{ph}$ vs $I_L = \sqrt{3}I_{ph}$).

@@ -5,6 +5,17 @@
 
 ---
 
+## [0.9.0] - 2026-12-13 07:24 IST (Brick 09 Complete — Complex AC Phasor MNA Solver for RLC Resonance, Transformer OC/SC & 3-Phase Star/Delta)
+### Added / Changed
+- **Complex AC Phasor MNA Engine (`packages/engine/src/circuit/ac_phasor.ts`, `index.ts`):**
+  - Built pure complex nodal admittance solver $Y(\omega)\mathbf{V} = \mathbf{I}$ (`solveComplexLinearSystem` with partial pivoting) supporting `resistor`, `capacitor`, `inductor`, `impedance`, `switch`, `ac_voltage_source`, `ac_current_source`, and 4-terminal `transformer_t` T-equivalent with explicit shunt core-loss + magnetizing branch $R_c \parallel j\omega L_m$.
+  - Built `sweepSeriesRLC()` computing exact resonance $f_r = \frac{1}{2\pi\sqrt{LC}}$, $Q$-factor, bandwidth, complex impedance phase, and coil/capacitor voltage magnification.
+  - Built `solveThreePhaseSystem()` solving full balanced/unbalanced Star (`Y`) & Delta (`Δ`) networks via complex MNA, supporting explicit open-line and floating-neutral faults (`openLines`).
+- **Verification Suite (`packages/engine/tests/ac_phasor.test.ts`):**
+  - Verified RLC resonance ($f_r = 1591.55\ \text{Hz}$, $Q = 10$, $\phi = 0^\circ$, $V_L = V_C = 100\ \text{V}$), Transformer OC core loss (`55..70 W`) & secondary voltage (`115 V`) + SC copper loss (`> 20 W`) with complex power balance error `< 1e-6 VA` + `KNOWN-BAD-RED` infinite-$R_c$ core-loss collapse, 3-Phase Star ($V_L/V_{ph} = \sqrt{3} \pm 0.001$) & Delta ($I_L/I_{ph} = \sqrt{3} \pm 0.001$), and `KNOWN-BAD-RED` open-line asymmetry across all 3 line currents & neutral current.
+
+---
+
 ## [0.8.2] - 2026-12-13 07:22 IST (Floating Searchable Component Bubble FAB, HV Unlock & Zero-Hairpin Direct Breadboard Leads)
 ### Added / Changed
 - **Floating `+ Add Part` Bubble & 3D Hole Placement (`apps/web/src/lab/ComponentFab.tsx`, `BenchViewport.tsx`, `App.tsx`):**
