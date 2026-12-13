@@ -163,6 +163,7 @@ export function ObservationDeck() {
                     : spec.benchType.startsWith('optics_') ||
                         spec.benchType.startsWith('sensor_') ||
                         spec.benchType.startsWith('em_') ||
+                        spec.benchType.startsWith('mech_') ||
                         spec.benchType === 'three_phase' ||
                         spec.benchType === 'transformer' ||
                         spec.benchType === 'dc_machine'
@@ -176,7 +177,8 @@ export function ObservationDeck() {
               {spec.variableLoadId && <th style={{ padding: '4px 6px' }}>RL / PL</th>}
               {(spec.benchType.startsWith('optics') ||
                 spec.benchType.startsWith('sensor_') ||
-                spec.benchType.startsWith('em_')) && <th style={{ padding: '4px 6px' }}>Condition</th>}
+                spec.benchType.startsWith('em_') ||
+                spec.benchType.startsWith('mech_')) && <th style={{ padding: '4px 6px' }}>Condition</th>}
             </tr>
           </thead>
           <tbody>
@@ -188,7 +190,8 @@ export function ObservationDeck() {
                     ? `${r.frequencyHz ?? 0}Hz`
                     : spec.benchType.startsWith('optics_') ||
                         spec.benchType.startsWith('sensor_') ||
-                        spec.benchType.startsWith('em_')
+                        spec.benchType.startsWith('em_') ||
+                        spec.benchType.startsWith('mech_')
                       ? r.psuCh1V.toFixed(2)
                       : `${r.psuCh1V.toFixed(2)}V`}
                 </td>
@@ -205,7 +208,8 @@ export function ObservationDeck() {
                 )}
                 {(spec.benchType.startsWith('optics') ||
                   spec.benchType.startsWith('sensor_') ||
-                  spec.benchType.startsWith('em_')) && (
+                  spec.benchType.startsWith('em_') ||
+                  spec.benchType.startsWith('mech_')) && (
                   <td style={{ padding: '4px 6px' }}>{r.wavelengthLabel}</td>
                 )}
               </tr>

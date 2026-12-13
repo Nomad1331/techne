@@ -1,4 +1,13 @@
 import {
+  AMRD_01_FORCE_TABLE,
+  AMRD_02_POLYGON_BOARD,
+  AMRD_03_NONCONCURRENT_BAR,
+  AMRD_04_LAMI_TABLE,
+  AMRD_05_BELL_CRANK,
+  AMRD_06_JIB_CRANE,
+  AMRD_07_BEAM_REACTIONS,
+  AMRD_08_FRICTION_PLANE,
+  AMRD_09_RESTITUTION,
   AP_01_WEDGE_FILM,
   AP_02_PT100,
   AP_03_LASER_DIFFRACTION,
@@ -22,9 +31,16 @@ import {
   BEEE_10_CE_AMPLIFIER,
   BEEE_11_CROSSCHECK,
   type AcRlcPresetConfig,
+  type BenchType,
   type DcMachinePresetConfig,
   type ElectronScopePresetConfig,
   type HallEffectPresetConfig,
+  type MechBeamPresetConfig,
+  type MechBellCrankPresetConfig,
+  type MechForceRigPresetConfig,
+  type MechFrictionPresetConfig,
+  type MechJibCranePresetConfig,
+  type MechRestitutionPresetConfig,
   type OpticsLaserPresetConfig,
   type OpticsMicroscopePresetConfig,
   type OpticsPlanckPresetConfig,
@@ -111,6 +127,12 @@ export type Pt100Config = Pt100PresetConfig;
 export type HallEffectConfig = HallEffectPresetConfig;
 export type UltrasonicConfig = UltrasonicPresetConfig;
 export type ElectronScopeConfig = ElectronScopePresetConfig;
+export type MechForceRigConfig = MechForceRigPresetConfig;
+export type MechBellCrankConfig = MechBellCrankPresetConfig;
+export type MechJibCraneConfig = MechJibCranePresetConfig;
+export type MechBeamConfig = MechBeamPresetConfig;
+export type MechFrictionConfig = MechFrictionPresetConfig;
+export type MechRestitutionConfig = MechRestitutionPresetConfig;
 
 export function makeTransformerWires(mode: TransformerConfig['mode']): JumperWire[] {
   const wires: JumperWire[] = [
@@ -180,22 +202,8 @@ export interface ExperimentSpec {
   shortCode: string;
   title: string;
   manualTitle?: string;
-  subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType:
-    | 'optics'
-    | 'optics_microscope'
-    | 'optics_laser'
-    | 'optics_planck'
-    | 'sensor_pt100'
-    | 'sensor_hall'
-    | 'sensor_ultrasonic'
-    | 'em_sem'
-    | 'em_tem'
-    | 'breadboard'
-    | 'ac_rlc'
-    | 'three_phase'
-    | 'transformer'
-    | 'dc_machine';
+  subject: 'AP' | 'BEEE' | 'AMRD' | 'SANDBOX';
+  benchType: BenchType;
   defaultCamera: CameraPresetId;
   videoUrl: string;
   videoTitle: string;
@@ -215,6 +223,12 @@ export interface ExperimentSpec {
   initialHall: HallEffectConfig;
   initialUltrasonic: UltrasonicConfig;
   initialElectronScope: ElectronScopeConfig;
+  initialMechForceRig: MechForceRigConfig;
+  initialMechBellCrank: MechBellCrankConfig;
+  initialMechJibCrane: MechJibCraneConfig;
+  initialMechBeam: MechBeamConfig;
+  initialMechFriction: MechFrictionConfig;
+  initialMechRestitution: MechRestitutionConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -366,6 +380,13 @@ const DEFAULT_ELECTRON_SCOPE: ElectronScopeConfig = {
   cameraLengthMm: 600,
 };
 
+const DEFAULT_MECH_FORCE_RIG: MechForceRigConfig = AMRD_01_FORCE_TABLE.initialMechForceRig!;
+const DEFAULT_MECH_BELL_CRANK: MechBellCrankConfig = AMRD_05_BELL_CRANK.initialMechBellCrank!;
+const DEFAULT_MECH_JIB_CRANE: MechJibCraneConfig = AMRD_06_JIB_CRANE.initialMechJibCrane!;
+const DEFAULT_MECH_BEAM: MechBeamConfig = AMRD_07_BEAM_REACTIONS.initialMechBeam!;
+const DEFAULT_MECH_FRICTION: MechFrictionConfig = AMRD_08_FRICTION_PLANE.initialMechFriction!;
+const DEFAULT_MECH_RESTITUTION: MechRestitutionConfig = AMRD_09_RESTITUTION.initialMechRestitution!;
+
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
   return {
@@ -385,6 +406,12 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     initialHall: preset.initialHall ?? DEFAULT_HALL,
     initialUltrasonic: preset.initialUltrasonic ?? DEFAULT_ULTRASONIC,
     initialElectronScope: preset.initialElectronScope ?? DEFAULT_ELECTRON_SCOPE,
+    initialMechForceRig: preset.initialMechForceRig ?? DEFAULT_MECH_FORCE_RIG,
+    initialMechBellCrank: preset.initialMechBellCrank ?? DEFAULT_MECH_BELL_CRANK,
+    initialMechJibCrane: preset.initialMechJibCrane ?? DEFAULT_MECH_JIB_CRANE,
+    initialMechBeam: preset.initialMechBeam ?? DEFAULT_MECH_BEAM,
+    initialMechFriction: preset.initialMechFriction ?? DEFAULT_MECH_FRICTION,
+    initialMechRestitution: preset.initialMechRestitution ?? DEFAULT_MECH_RESTITUTION,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -433,6 +460,15 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'BEEE-09': fromPreset(BEEE_09_ZENER),
   'BEEE-10': fromPreset(BEEE_10_CE_AMPLIFIER),
   'BEEE-11*': fromPreset(BEEE_11_CROSSCHECK),
+  'AMRD-01': fromPreset(AMRD_01_FORCE_TABLE),
+  'AMRD-02': fromPreset(AMRD_02_POLYGON_BOARD),
+  'AMRD-03': fromPreset(AMRD_03_NONCONCURRENT_BAR),
+  'AMRD-04': fromPreset(AMRD_04_LAMI_TABLE),
+  'AMRD-05': fromPreset(AMRD_05_BELL_CRANK),
+  'AMRD-06': fromPreset(AMRD_06_JIB_CRANE),
+  'AMRD-07': fromPreset(AMRD_07_BEAM_REACTIONS),
+  'AMRD-08': fromPreset(AMRD_08_FRICTION_PLANE),
+  'AMRD-09': fromPreset(AMRD_09_RESTITUTION),
   FREESTYLE: {
     id: 'FREESTYLE',
     shortCode: 'FREE',
@@ -455,6 +491,12 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     initialHall: DEFAULT_HALL,
     initialUltrasonic: DEFAULT_ULTRASONIC,
     initialElectronScope: DEFAULT_ELECTRON_SCOPE,
+    initialMechForceRig: DEFAULT_MECH_FORCE_RIG,
+    initialMechBellCrank: DEFAULT_MECH_BELL_CRANK,
+    initialMechJibCrane: DEFAULT_MECH_JIB_CRANE,
+    initialMechBeam: DEFAULT_MECH_BEAM,
+    initialMechFriction: DEFAULT_MECH_FRICTION,
+    initialMechRestitution: DEFAULT_MECH_RESTITUTION,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -522,5 +564,14 @@ export const EXPERIMENT_ORDER: ExperimentId[] = [
   'BEEE-09',
   'BEEE-10',
   'BEEE-11*',
+  'AMRD-01',
+  'AMRD-02',
+  'AMRD-03',
+  'AMRD-04',
+  'AMRD-05',
+  'AMRD-06',
+  'AMRD-07',
+  'AMRD-08',
+  'AMRD-09',
   'FREESTYLE',
 ];

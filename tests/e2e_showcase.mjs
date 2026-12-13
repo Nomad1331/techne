@@ -814,6 +814,181 @@ async function run() {
       await page.screenshot({ path: `${SHOT_DIR}/v9_ap11_tem_saed.png` });
     }
 
+    // ── 21. AMRD-01..09 Mechanics Statics, Beams, Friction & Restitution ──
+    await page.getByTestId('experiment-select').selectOption('AMRD-01');
+    await page.waitForSelector('[data-testid="mech-force-panel"]');
+    await page.waitForTimeout(150);
+    if ((await page.locator('[data-testid="panel-psu"]').count()) !== 0) {
+      throw new Error('DC PSU panel must stay hidden on AMRD mechanics benches');
+    }
+    const a01Init = await page.getByTestId('mech-force-status').innerText();
+    if (!a01Init.includes('EQUILIBRIUM')) {
+      throw new Error(`Expected AMRD-01 initial equilibrium, got "${a01Init}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd01_force_table.png` });
+    }
+    await page.getByTestId('mech-force-mag-0').fill('16');
+    const a01Unbal = await page.getByTestId('mech-force-status').innerText();
+    if (a01Unbal.includes('EQUILIBRIUM')) {
+      throw new Error(`Expected AMRD-01 force change to break equilibrium, got "${a01Unbal}"`);
+    }
+
+    // AMRD-02 Polygon Force Board
+    await page.getByTestId('experiment-select').selectOption('AMRD-02');
+    await page.waitForSelector('[data-testid="mech-force-panel"]');
+    await page.waitForTimeout(120);
+    const a02Init = await page.getByTestId('mech-force-status').innerText();
+    if (!a02Init.includes('EQUILIBRIUM')) {
+      throw new Error(`Expected AMRD-02 closed pentagon initially, got "${a02Init}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd02_polygon.png` });
+    }
+    await page.getByTestId('mech-force-mag-4').fill('10');
+    const a02Open = await page.getByTestId('mech-force-status').innerText();
+    if (a02Open.includes('EQUILIBRIUM')) {
+      throw new Error(`Expected AMRD-02 gap to open when F5 changes, got "${a02Open}"`);
+    }
+
+    // AMRD-03 Non-Concurrent Moment Bar
+    await page.getByTestId('experiment-select').selectOption('AMRD-03');
+    await page.waitForSelector('[data-testid="mech-force-panel"]');
+    await page.waitForTimeout(120);
+    const a03Init = await page.getByTestId('mech-force-status').innerText();
+    if (!a03Init.includes('EQUILIBRIUM')) {
+      throw new Error(`Expected AMRD-03 rigid bar equilibrium initially, got "${a03Init}"`);
+    }
+    await page.getByTestId('mech-force-x-2').fill('0.1');
+    const a03Unbal = await page.getByTestId('mech-force-status').innerText();
+    if (a03Unbal.includes('EQUILIBRIUM')) {
+      throw new Error(`Expected shifting W1 lever arm to break moment equilibrium, got "${a03Unbal}"`);
+    }
+
+    // AMRD-04 Lami's Theorem + KNOWN-BAD-RED half-plane check
+    await page.getByTestId('experiment-select').selectOption('AMRD-04');
+    await page.waitForSelector('[data-testid="mech-lami-ratios"]');
+    await page.waitForTimeout(120);
+    const lamiOk = await page.getByTestId('mech-force-status').innerText();
+    if (!lamiOk.includes('LAMI BALANCED')) {
+      throw new Error(`Expected AMRD-04 LAMI BALANCED initially, got "${lamiOk}"`);
+    }
+    await page.getByTestId('mech-force-ang-2').fill('120');
+    const lamiHalfPlane = await page.getByTestId('mech-force-status').innerText();
+    if (!lamiHalfPlane.includes('HALF-PLANE')) {
+      throw new Error(`Expected AMRD-04 half-plane angles (0,90,120) to trigger HALF-PLANE guard, got "${lamiHalfPlane}"`);
+    }
+
+    // AMRD-05 Bell Crank Lever
+    await page.getByTestId('experiment-select').selectOption('AMRD-05');
+    await page.waitForSelector('[data-testid="mech-bell-panel"]');
+    await page.waitForTimeout(150);
+    const bellInit = await page.getByTestId('mech-bell-status').innerText();
+    if (!bellInit.includes('LEVEL')) {
+      throw new Error(`Expected AMRD-05 LEVEL initially, got "${bellInit}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd05_bell_crank.png` });
+    }
+    await page.getByTestId('mech-bell-tension-slider').fill('12');
+    const bellTilt = await page.getByTestId('mech-bell-status').innerText();
+    if (!bellTilt.includes('TILT -')) {
+      throw new Error(`Expected reduced spring tension to cause downward negative TILT, got "${bellTilt}"`);
+    }
+
+    // AMRD-06 Jib Crane + KNOWN-BAD-RED triangle check
+    await page.getByTestId('experiment-select').selectOption('AMRD-06');
+    await page.waitForSelector('[data-testid="mech-jib-panel"]');
+    await page.waitForTimeout(150);
+    const jibOk = await page.getByTestId('mech-jib-status').innerText();
+    if (!jibOk.includes('C=60.0N') || !jibOk.includes('T=48.0N')) {
+      throw new Error(`Expected AMRD-06 C=60.0N T=48.0N at W=40N H=1 L=1.5 Tie=1.2, got "${jibOk}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd06_jib_crane.png` });
+    }
+    await page.getByTestId('mech-jib-tie-slider').fill('2.6');
+    const jibInvalid = await page.getByTestId('mech-jib-status').innerText();
+    const jibDisabled = await page.getByTestId('mech-capture-btn').isDisabled();
+    if (!jibInvalid.includes('INVALID TRIANGLE') || !jibDisabled) {
+      throw new Error(`Expected tie=2.6m (exceeds H+L_jib=2.5m) to trigger INVALID TRIANGLE, got "${jibInvalid}" disabled=${jibDisabled}`);
+    }
+
+    // AMRD-07 Parallel Force Beam + UDL + Cantilever
+    await page.getByTestId('experiment-select').selectOption('AMRD-07');
+    await page.waitForSelector('[data-testid="mech-beam-panel"]');
+    await page.waitForTimeout(150);
+    const beamInit = await page.getByTestId('mech-beam-readout').innerText();
+    if (!beamInit.includes('R_A=46.0 N') || !beamInit.includes('R_B=54.0 N')) {
+      throw new Error(`Expected AMRD-07 initial reactions R_A=46.0 R_B=54.0, got "${beamInit}"`);
+    }
+    await page.getByTestId('mech-beam-udl-toggle').click();
+    await page.waitForTimeout(120);
+    const beamUdl = await page.getByTestId('mech-beam-readout').innerText();
+    if (!beamUdl.includes('R_A=86.0 N')) {
+      throw new Error(`Expected UDL (20 N/m * 4m = +80N total => +40 each) to bump R_A=86.0, got "${beamUdl}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd07_beam.png` });
+    }
+    await page.getByTestId('mech-beam-cantilever').click();
+    const beamCant = await page.getByTestId('mech-beam-readout').innerText();
+    if (!beamCant.includes('Wall: R_y=180.0 N')) {
+      throw new Error(`Expected Cantilever Wall R_y=180.0 N, got "${beamCant}"`);
+    }
+
+    // AMRD-08 Friction Plane
+    await page.getByTestId('experiment-select').selectOption('AMRD-08');
+    await page.waitForSelector('[data-testid="mech-friction-panel"]');
+    await page.waitForTimeout(150);
+    const frStatic = await page.getByTestId('mech-friction-state').innerText();
+    if (!frStatic.includes('STATIC')) {
+      throw new Error(`Expected AMRD-08 static hold at 20 deg steel/wood, got "${frStatic}"`);
+    }
+    await page.getByTestId('mech-fric-angle-slider').fill('28');
+    await page.waitForTimeout(150);
+    const frSlipDown = await page.getByTestId('mech-friction-state').innerText();
+    if (!frSlipDown.includes('SLIPPING_DOWN')) {
+      throw new Error(`Expected slip down past 24.2 deg angle of repose, got "${frSlipDown}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd08_friction.png` });
+    }
+    await page.getByTestId('mech-fric-surface-glass_glass').click();
+    const frGlassHold = await page.getByTestId('mech-friction-state').innerText();
+    if (!frGlassHold.includes('STATIC')) {
+      throw new Error(`Expected glass_glass (mu_s=0.90 => repose 42 deg) to hold STATIC at 28 deg, got "${frGlassHold}"`);
+    }
+
+    // AMRD-09 Coefficient of Restitution Drop & 1D Collision
+    await page.getByTestId('experiment-select').selectOption('AMRD-09');
+    await page.waitForSelector('[data-testid="mech-restitution-panel"]');
+    await page.waitForTimeout(150);
+    const restSteel = await page.getByTestId('mech-rest-readout').innerText();
+    if (!restSteel.includes('= 0.88')) {
+      throw new Error(`Expected AMRD-09 steel_steel e=0.88, got "${restSteel}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v10_amrd09_restitution.png` });
+    }
+    await page.getByTestId('mech-rest-mat-putty').click();
+    const restPutty = await page.getByTestId('mech-rest-readout').innerText();
+    if (!restPutty.includes('= 0.08')) {
+      throw new Error(`Expected putty material e=0.08, got "${restPutty}"`);
+    }
+    await page.getByTestId('mech-rest-mode-collision').click();
+    const restCol = await page.getByTestId('mech-rest-readout').innerText();
+    if (!restCol.includes('v₁=1.42 m/s') || !restCol.includes('v₂=1.62 m/s') || !restCol.includes('ΔK=1.86 J')) {
+      throw new Error(`Expected 1D collision velocities v1=1.42 v2=1.62 dK=1.86, got "${restCol}"`);
+    }
+    await page.getByTestId('mech-capture-btn').click();
+    await page.getByTestId('tab-observations').click();
+    await page.waitForSelector('[data-testid="observation-table"]');
+    const amrdObsText = await page.getByTestId('observation-table').innerText();
+    if (!amrdObsText.includes('1.62 m/s') || !amrdObsText.includes('v1=1.42 e=0.08')) {
+      throw new Error(`Expected captured AMRD-09 trial row in observation table, got "${amrdObsText}"`);
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -842,6 +1017,17 @@ async function run() {
           ap06_ultrasonic: { recoveredC, echoLostBadge },
           ap08_sem: { semSharpBadge, semWdShiftBadge },
           ap11_tem: { r111_600, r111_1200, r111_80 },
+          amrd01_09: {
+            a01Unbal,
+            a02Open,
+            a03Unbal,
+            lamiHalfPlane,
+            bellTilt,
+            jibOk,
+            beamUdl,
+            frSlipDown,
+            restSteel,
+          },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

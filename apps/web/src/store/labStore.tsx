@@ -5,21 +5,30 @@ import {
   compileBreadboardNetlist,
   createDefaultBenchRegistry,
   solveACPhasor,
+  solveBeamReactions,
+  solveBellCrankLever,
   solveBridgeCrossCheck,
+  solveCoplanarSystem,
   solveDCMachine,
   solveDiffractionGrating,
+  solveDirectCollision,
   solveElectronMicroscope,
   solveHallEffect,
+  solveInclinedFriction,
+  solveJibCrane,
+  solveLamiTheorem,
   solveNonlinearDC,
   solveOpticalFibreNA,
   solvePlanckPhotocell,
   solvePt100,
+  solveRestitutionDrop,
   solveThreePhaseSystem,
   solveTransformerBench,
   solveTransient,
   solveUltrasonic,
   sweepSeriesRLC,
   type ACPhasorSolution,
+  type BeamLoadInput,
   type BridgeCrossCheckResult,
   type CircuitComponent,
   type CompiledNetlist,
@@ -49,6 +58,12 @@ import {
   type FgenConfig,
   type HallEffectConfig,
   type LabMode,
+  type MechBeamConfig,
+  type MechBellCrankConfig,
+  type MechForceRigConfig,
+  type MechFrictionConfig,
+  type MechJibCraneConfig,
+  type MechRestitutionConfig,
   type OpticalConfig,
   type OpticsLaserConfig,
   type OpticsMicroscopeConfig,
@@ -121,6 +136,12 @@ export interface LabContextValue {
   hall: HallEffectConfig;
   ultrasonic: UltrasonicConfig;
   electronScope: ElectronScopeConfig;
+  mechForceRig: MechForceRigConfig;
+  mechBellCrank: MechBellCrankConfig;
+  mechJibCrane: MechJibCraneConfig;
+  mechBeam: MechBeamConfig;
+  mechFriction: MechFrictionConfig;
+  mechRestitution: MechRestitutionConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -164,6 +185,12 @@ export interface LabContextValue {
   updateHall: (patch: Partial<HallEffectConfig>) => void;
   updateUltrasonic: (patch: Partial<UltrasonicConfig>) => void;
   updateElectronScope: (patch: Partial<ElectronScopeConfig>) => void;
+  updateMechForceRig: (patch: Partial<MechForceRigConfig>) => void;
+  updateMechBellCrank: (patch: Partial<MechBellCrankConfig>) => void;
+  updateMechJibCrane: (patch: Partial<MechJibCraneConfig>) => void;
+  updateMechBeam: (patch: Partial<MechBeamConfig>) => void;
+  updateMechFriction: (patch: Partial<MechFrictionConfig>) => void;
+  updateMechRestitution: (patch: Partial<MechRestitutionConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -318,6 +345,24 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   );
   const [electronScope, setElectronScope] = useState<ElectronScopeConfig>(() =>
     structuredClone(initialSpec.initialElectronScope),
+  );
+  const [mechForceRig, setMechForceRig] = useState<MechForceRigConfig>(() =>
+    structuredClone(initialSpec.initialMechForceRig),
+  );
+  const [mechBellCrank, setMechBellCrank] = useState<MechBellCrankConfig>(() =>
+    structuredClone(initialSpec.initialMechBellCrank),
+  );
+  const [mechJibCrane, setMechJibCrane] = useState<MechJibCraneConfig>(() =>
+    structuredClone(initialSpec.initialMechJibCrane),
+  );
+  const [mechBeam, setMechBeam] = useState<MechBeamConfig>(() =>
+    structuredClone(initialSpec.initialMechBeam),
+  );
+  const [mechFriction, setMechFriction] = useState<MechFrictionConfig>(() =>
+    structuredClone(initialSpec.initialMechFriction),
+  );
+  const [mechRestitution, setMechRestitution] = useState<MechRestitutionConfig>(() =>
+    structuredClone(initialSpec.initialMechRestitution),
   );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
@@ -554,7 +599,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.benchType === 'sensor_hall' ||
       spec.benchType === 'sensor_ultrasonic' ||
       spec.benchType === 'em_sem' ||
-      spec.benchType === 'em_tem'
+      spec.benchType === 'em_tem' ||
+      spec.benchType.startsWith('mech_')
     ) {
       return true;
     }
@@ -594,6 +640,12 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setHall(structuredClone(nextSpec.initialHall));
     setUltrasonic(structuredClone(nextSpec.initialUltrasonic));
     setElectronScope(structuredClone(nextSpec.initialElectronScope));
+    setMechForceRig(structuredClone(nextSpec.initialMechForceRig));
+    setMechBellCrank(structuredClone(nextSpec.initialMechBellCrank));
+    setMechJibCrane(structuredClone(nextSpec.initialMechJibCrane));
+    setMechBeam(structuredClone(nextSpec.initialMechBeam));
+    setMechFriction(structuredClone(nextSpec.initialMechFriction));
+    setMechRestitution(structuredClone(nextSpec.initialMechRestitution));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -728,6 +780,30 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const updateHall = (patch: Partial<HallEffectConfig>) => {
     setHall((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechForceRig = (patch: Partial<MechForceRigConfig>) => {
+    setMechForceRig((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechBellCrank = (patch: Partial<MechBellCrankConfig>) => {
+    setMechBellCrank((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechJibCrane = (patch: Partial<MechJibCraneConfig>) => {
+    setMechJibCrane((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechBeam = (patch: Partial<MechBeamConfig>) => {
+    setMechBeam((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechFriction = (patch: Partial<MechFrictionConfig>) => {
+    setMechFriction((prev) => ({ ...prev, ...patch }));
+  };
+
+  const updateMechRestitution = (patch: Partial<MechRestitutionConfig>) => {
+    setMechRestitution((prev) => ({ ...prev, ...patch }));
   };
 
   const updateUltrasonic = (patch: Partial<UltrasonicConfig>) => {
@@ -1021,6 +1097,146 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       }
       return;
     }
+    if (
+      spec.benchType === 'mech_force_table' ||
+      spec.benchType === 'mech_force_board' ||
+      spec.benchType === 'mech_nonconcurrent'
+    ) {
+      const sys = solveCoplanarSystem(mechForceRig.forces);
+      if (mechForceRig.variant === 'lami' && mechForceRig.forces.length === 3) {
+        const lami = solveLamiTheorem({
+          forces: [mechForceRig.forces[0], mechForceRig.forces[1], mechForceRig.forces[2]],
+        });
+        recordTrial({
+          psuCh1V: mechForceRig.forces[0]?.magnitudeN ?? 0,
+          dmmValue: Number(lami.meanRatioN.toFixed(2)),
+          dmmUnit: 'N',
+          wavelengthLabel: `${lami.isBalanced ? 'Balanced' : 'Unbalanced'} (Δ=${(lami.maxRelativeDeviation * 100).toFixed(1)}%)`,
+        });
+      } else if (mechForceRig.variant === 'nonconcurrent') {
+        recordTrial({
+          psuCh1V: mechForceRig.forces[2]?.magnitudeN ?? 0,
+          dmmValue: Number(Math.abs(sys.sumMomentOriginNm).toFixed(3)),
+          dmmUnit: 'N·m',
+          wavelengthLabel: `ΣFx=${sys.sumFxN.toFixed(1)} ΣFy=${sys.sumFyN.toFixed(1)}`,
+        });
+      } else {
+        const fRef =
+          mechForceRig.variant === 'concurrent'
+            ? mechForceRig.forces[0]?.magnitudeN ?? 0
+            : mechForceRig.forces[mechForceRig.forces.length - 1]?.magnitudeN ?? 0;
+        recordTrial({
+          psuCh1V: Number(fRef.toFixed(2)),
+          dmmValue: Number(sys.resultantN.toFixed(3)),
+          dmmUnit: 'N',
+          wavelengthLabel: sys.inEquilibrium ? 'Closed Polygon' : `Gap=${sys.resultantN.toFixed(2)}N`,
+        });
+      }
+      return;
+    }
+    if (spec.benchType === 'mech_bell_crank') {
+      const bc = solveBellCrankLever({
+        loads: mechBellCrank.loads,
+        springArmLengthM: mechBellCrank.springArmLengthM,
+        springTensionN: mechBellCrank.springTensionN,
+        leverAngleDeg: mechBellCrank.leverAngleDeg,
+      });
+      recordTrial({
+        psuCh1V: Number(bc.loadMomentNm.toFixed(2)),
+        dmmValue: Number(mechBellCrank.springTensionN.toFixed(2)),
+        dmmUnit: 'N',
+        wavelengthLabel: bc.isBalanced ? 'Level (Balanced)' : `Tilt ${bc.tiltDeg.toFixed(1)}°`,
+      });
+      return;
+    }
+    if (spec.benchType === 'mech_jib_crane') {
+      const jc = solveJibCrane(mechJibCrane);
+      recordTrial({
+        psuCh1V: mechJibCrane.loadN,
+        dmmValue: Number(jc.jibCompressionN.toFixed(2)),
+        dmmUnit: 'N',
+        wavelengthLabel: `Tie T=${jc.tieTensionN.toFixed(1)}N`,
+      });
+      return;
+    }
+    if (spec.benchType === 'mech_beam') {
+      const isCant = mechBeam.supportStyle === 'cantilever';
+      const supports = isCant
+        ? [{ id: 'W', kind: 'fixed' as const, xM: 0 }]
+        : [
+            { id: 'A', kind: 'hinge' as const, xM: mechBeam.supportAXM },
+            { id: 'B', kind: 'roller' as const, xM: mechBeam.supportBXM },
+          ];
+      const loads: BeamLoadInput[] = mechBeam.pointLoads.map((p) => ({
+        id: p.id,
+        kind: 'point',
+        magnitudeN: p.magnitudeN,
+        xM: p.xM,
+        angleDeg: p.angleDeg,
+      }));
+      if (mechBeam.udlEnabled) {
+        loads.push({
+          kind: 'distributed',
+          startXM: mechBeam.udlStartM,
+          endXM: mechBeam.udlEndM,
+          startIntensityNpm: mechBeam.udlStartNpm,
+          endIntensityNpm: mechBeam.udlEndNpm,
+        });
+      }
+      if (Math.abs(mechBeam.appliedMomentNm) > 1e-6) {
+        loads.push({ kind: 'moment', momentNm: mechBeam.appliedMomentNm, xM: mechBeam.appliedMomentXM });
+      }
+      const sol = solveBeamReactions(mechBeam.lengthM, supports, loads);
+      const val = isCant ? sol.supports[0]?.ryN ?? 0 : sol.supports[1]?.ryN ?? 0;
+      recordTrial({
+        psuCh1V: mechBeam.pointLoads[0]?.xM ?? 0,
+        dmmValue: Number(val.toFixed(2)),
+        dmmUnit: 'N',
+        wavelengthLabel: isCant ? `M_wall=${(sol.supports[0]?.momentNm ?? 0).toFixed(1)}N·m` : `R_A=${(sol.supports[0]?.ryN ?? 0).toFixed(1)}N`,
+      });
+      return;
+    }
+    if (spec.benchType === 'mech_friction') {
+      const fr = solveInclinedFriction(mechFriction);
+      recordTrial({
+        psuCh1V: mechFriction.inclineDeg,
+        dmmValue: Number(Math.abs(fr.accelerationMps2).toFixed(3)),
+        dmmUnit: 'm/s²',
+        wavelengthLabel: `${mechFriction.surfaceId} · ${fr.motionState}`,
+      });
+      return;
+    }
+    if (spec.benchType === 'mech_restitution') {
+      if (mechRestitution.mode === 'drop') {
+        const dr = solveRestitutionDrop({
+          materialId: mechRestitution.materialId,
+          restitutionE: mechRestitution.restitutionE,
+          dropHeightM: mechRestitution.dropHeightM,
+          bounceCount: 3,
+        });
+        recordTrial({
+          psuCh1V: mechRestitution.dropHeightM,
+          dmmValue: Number(dr.firstReboundHeightM.toFixed(3)),
+          dmmUnit: 'm',
+          wavelengthLabel: `${mechRestitution.materialId} · e=${dr.restitutionE.toFixed(2)}`,
+        });
+      } else {
+        const col = solveDirectCollision({
+          m1Kg: mechRestitution.m1Kg,
+          u1Mps: mechRestitution.u1Mps,
+          m2Kg: mechRestitution.m2Kg,
+          u2Mps: mechRestitution.u2Mps,
+          restitutionE: mechRestitution.restitutionE,
+        });
+        recordTrial({
+          psuCh1V: mechRestitution.u1Mps,
+          dmmValue: Number(col.v2Mps.toFixed(3)),
+          dmmUnit: 'm/s',
+          wavelengthLabel: `v1=${col.v1Mps.toFixed(2)} e=${mechRestitution.restitutionE.toFixed(2)}`,
+        });
+      }
+      return;
+    }
     const reading = solved.dmmReading;
     const val = reading?.value ?? 0;
     const unit = reading?.unit ?? 'V';
@@ -1105,6 +1321,12 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     hall,
     ultrasonic,
     electronScope,
+    mechForceRig,
+    mechBellCrank,
+    mechJibCrane,
+    mechBeam,
+    mechFriction,
+    mechRestitution,
     components,
     wires,
     selectedHole,
@@ -1146,6 +1368,12 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updateHall,
     updateUltrasonic,
     updateElectronScope,
+    updateMechForceRig,
+    updateMechBellCrank,
+    updateMechJibCrane,
+    updateMechBeam,
+    updateMechFriction,
+    updateMechRestitution,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

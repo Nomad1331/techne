@@ -5,6 +5,18 @@
 
 ---
 
+## [0.17.0] - 2026-12-13 13:30 IST (Brick 17 — Interactive 3D Mechanics Rigs & 2D FBD Twins AMRD-01..09)
+- **Presets & Declarative Types (`packages/benches/src/types.ts`, `packages/benches/src/amrd/practicals.ts`, `packages/benches/src/index.ts`, `apps/web/src/data/experiments.ts`):**
+  - Exported shared `BenchType` union and declarative configurations for `AMRD-01..09` (`AMRD-01` Force Table, `AMRD-02` Polygon Force Board, `AMRD-03` Non-Concurrent Moment Bar, `AMRD-04` Lami Universal Table, `AMRD-05` Bell Crank Lever, `AMRD-06` Jib Crane, `AMRD-07` Parallel-Force Beam, `AMRD-08` Inclined Friction Plane, `AMRD-09` Restitution Drop Tower & 1D Collision Track).
+- **3D Mechanics Apparatus, Panel Controls & 2D FBD/Polygon/SFD+BMD Twins (`MechanicsStaticsRigs.ts`, `MechanicsBench.ts`, `MechanicsLabPanel.tsx`, `MechanicsSchematicTwin.tsx`, `labStore.tsx`, `BenchViewport.tsx`, `ObservationDeck.tsx`, `App.tsx`):**
+  - Built 8 tactile 3D apparatus assemblies with live `CanvasTexture` dial/paper updates, direct 3D raycast controls, real-time block sliding animation (`AMRD-08`) and geometric multi-bounce freefall/rebound (`AMRD-09`), synchronized 2D SVG engineering diagrams (`ArrowLine`, tip-to-tail polygon, space/force triangles, live SFD $V(x)$ / BMD $M(x)$, inclined FBD, restitution decay), and trial capture into `ObservationDeck`.
+- **Independent Verifier Audit & Visual Polish (`Brick 17 Pro Verifier`, logged as `[2026-12-13 · LOG-07]` in `I:\Career\IMPROVS.md`):**
+  - Fixed `AMRD-08` hanging pan cord string-conservation sign (`0.72 + fricSlideS * 0.45`), added ancestor `.visible` raycast filtering to `MechanicsBench3D.getInteractiveTargets()`, anchored the `AMRD-08` handwheel onto a pillow-block axle, shifted the `AMRD-06` readout clear of the weight stack + hid boom/tie when invalid, fixed `ObservationDeck` `mech_*` headers & `AMRD-01` `F1` capture key, and verified clean rendering across inspected PNGs (`v10_amrd01..09`).
+- **Verification (directly observed after final edit):**
+  - `npm run typecheck`: exit `0`; `npm test`: `10/10` engine files (`49/49` tests) + `1/1` web file (`4/4` tests).
+  - `npm run build`: `10.66s`; `npm run build:offline`: `3,392.52 kB`; `npm run verify:docs`: `DOC PARITY OK`.
+  - `npm run verify:e2e`: `ok: true` across all 31 practicals (`AP-01..11`, `BEEE-01..11*`, `AMRD-01..09`), `consoleErrors: 0`, `pageErrors: 0`, proving `AMRD-04` half-plane rejection, `AMRD-06` triangle check, `AMRD-07` UDL + Cantilever reactions, `AMRD-08` repose slip vs `glass_glass` hold, and `AMRD-09` drop + 1D impact (`v1=1.42 m/s`, `v2=1.62 m/s`, `ΔK=1.86 J`) capture.
+
 ## [0.16.0] - 2026-12-13 13:08 IST (Brick 16 — AMRD Mechanics Statics, Beams, Dynamics & D-H Kinematics Kernel)
 - **Headless Physics Kernel (`packages/engine/src/mechanics/`, re-exported in `packages/engine/src/index.ts`):**
   - `statics.ts` (`AMRD-01..06, 11`): Coplanar concurrent & non-concurrent force system resolution, polygon tip-to-tail vertices, force-table center-pin contact check, Varignon perpendicular distance & X/Y line-of-action intercepts, Lami's theorem with half-plane/collinear guards, 90°/arbitrary-angle Bell Crank Lever moments & fulcrum reaction, and Jib Crane 2×2 equilibrium matrix solver via shared `DenseMatrixSystem` (compression vs tension signs & triangle inequality checks).

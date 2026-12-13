@@ -15,6 +15,7 @@ import {
   type NetId,
 } from '@techne/engine';
 import { WAVELENGTH_FILTERS } from '../data/experiments.js';
+import { MechanicsSchematicTwin } from './MechanicsSchematicTwin.js';
 import { useLab } from '../store/labStore.js';
 
 interface NodeLayout {
@@ -1079,6 +1080,10 @@ export function SchematicSync() {
         </div>
       </div>
     );
+  }
+
+  if (spec.benchType.startsWith('mech_')) {
+    return <MechanicsSchematicTwin />;
   }
 
   return (

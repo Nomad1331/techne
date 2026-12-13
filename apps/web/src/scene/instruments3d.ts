@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BenchType } from '@techne/benches';
 import type { DmmMode, DmmReading, SupplyState, TerminalRef, TransientSolution } from '@techne/engine';
 import type { DmmConfig, FgenConfig, PsuConfig } from '../data/experiments.js';
 import type { ChassisObstacle, WireTerminalPose } from './wireRouter.js';
@@ -844,24 +845,7 @@ export class HardwareInstruments3D {
     }
   }
 
-  setStageLayout(
-    benchType:
-      | 'optics'
-      | 'optics_microscope'
-      | 'optics_laser'
-      | 'optics_planck'
-      | 'sensor_pt100'
-      | 'sensor_hall'
-      | 'sensor_ultrasonic'
-      | 'em_sem'
-      | 'em_tem'
-      | 'breadboard'
-      | 'ac_rlc'
-      | 'three_phase'
-      | 'transformer'
-      | 'dc_machine',
-    showFgenCro = false,
-  ) {
+  setStageLayout(benchType: BenchType, showFgenCro = false) {
     const showDcGear = benchType === 'optics' || benchType === 'breadboard';
     this.psuRoot.visible = showDcGear;
     this.dmmRoot.visible = showDcGear;

@@ -11,6 +11,7 @@ import { AcRlcBenchPanel } from './instruments/AcRlcBenchPanel.js';
 import { CrossCheckPanel } from './instruments/CrossCheckPanel.js';
 import { DcMachineBenchPanel } from './instruments/DcMachineBenchPanel.js';
 import { LaserFibrePanel } from './instruments/LaserFibrePanel.js';
+import { MechanicsLabPanel } from './instruments/MechanicsLabPanel.js';
 import { OpticsMicroscopePanel } from './instruments/OpticsMicroscopePanel.js';
 import { PlanckPhotocellPanel } from './instruments/PlanckPhotocellPanel.js';
 import { ElectronScopePanel } from './instruments/ElectronScopePanel.js';
@@ -68,6 +69,11 @@ function WorkbenchInner() {
     hall,
     ultrasonic,
     electronScope,
+    mechBeam,
+    mechBellCrank,
+    mechFriction,
+    mechJibCrane,
+    mechRestitution,
     resetCount,
     guidedProgress,
     topologyMatchesTarget,
@@ -114,7 +120,19 @@ function WorkbenchInner() {
                         ? `d=${ultrasonic.reflectorCm.toFixed(1)} cm`
                         : spec.benchType === 'em_sem' || spec.benchType === 'em_tem'
                           ? `${electronScope.beamKv}kV · ${electronScope.magnification}×`
-                          : solved.dmmReading
+                          : spec.benchType.startsWith('mech_')
+                            ? spec.benchType === 'mech_friction'
+                              ? `θ=${mechFriction.inclineDeg.toFixed(1)}°`
+                              : spec.benchType === 'mech_restitution'
+                                ? `e=${mechRestitution.restitutionE.toFixed(2)}`
+                                : spec.benchType === 'mech_jib_crane'
+                                  ? `W=${mechJibCrane.loadN}N`
+                                  : spec.benchType === 'mech_bell_crank'
+                                    ? `T=${mechBellCrank.springTensionN.toFixed(1)}N`
+                                    : spec.benchType === 'mech_beam'
+                                      ? `L=${mechBeam.lengthM}m`
+                                      : `${spec.shortCode}`
+                            : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'FUSE BLOWN'
                 : solved.dmmReading.mode === 'OFF'
@@ -147,7 +165,9 @@ function WorkbenchInner() {
                           ? `SEM ${electronScope.beamKv}kV · ${electronScope.detectorMode}`
                           : spec.benchType === 'em_tem'
                             ? `TEM ${electronScope.beamKv}kV · ${electronScope.temMode}`
-                            : !psu.ch1.powerOn
+                            : spec.benchType.startsWith('mech_')
+                              ? `AMRD Mechanics (${spec.shortCode})`
+                              : !psu.ch1.powerOn
           ? 'CH1 OFF'
           : solved.ch1State?.fuseBlown
             ? 'CH1 FUSE!'
@@ -299,7 +319,9 @@ function WorkbenchInner() {
                                         ? `SEM Column · WD=${electronScope.workingDistanceMm}mm`
                                         : spec.benchType === 'em_tem'
                                           ? `TEM Column · L=${electronScope.cameraLengthMm}mm`
-                                          : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
+                                          : spec.benchType.startsWith('mech_')
+                                            ? `Mechanics Engine · @techne/engine`
+                                            : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
                 </span>
               </div>
 
@@ -592,6 +614,10 @@ function WorkbenchInner() {
                     <ElectronScopePanel key={`${experimentId}-${resetCount}`} />
                   )}
 
+                  {spec.benchType.startsWith('mech_') && (
+                    <MechanicsLabPanel key={`${experimentId}-${resetCount}`} />
+                  )}
+
                   {spec.hasCrossCheck && <CrossCheckPanel />}
 
                   {spec.hasFgenCro && <SignalScopeRack />}
@@ -697,7 +723,9 @@ function WorkbenchInner() {
                         ? 'SENSORS SOLVED'
                         : spec.benchType.startsWith('em_')
                           ? 'ELECTRON OPTICS SOLVED'
-                          : solved.solution.converged
+                          : spec.benchType.startsWith('mech_')
+                            ? 'MECHANICS SOLVED'
+                            : solved.solution.converged
                       ? 'MNA CONVERGED'
                       : 'SOLVER FAILED'}
           </span>
@@ -755,6 +783,11 @@ function WorkbenchInner() {
             <>
               <span>HV={electronScope.beamKv} kV</span>
               <span>{electronScope.scope === 'TEM' ? electronScope.temMode : electronScope.detectorMode}</span>
+            </>
+          ) : spec.benchType.startsWith('mech_') ? (
+            <>
+              <span>Rig: {spec.benchType}</span>
+              <span>{spec.shortCode}</span>
             </>
           ) : (
             <>

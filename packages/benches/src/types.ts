@@ -23,6 +23,15 @@ export type PracticalBenchId =
   | 'BEEE-09'
   | 'BEEE-10'
   | 'BEEE-11*'
+  | 'AMRD-01'
+  | 'AMRD-02'
+  | 'AMRD-03'
+  | 'AMRD-04'
+  | 'AMRD-05'
+  | 'AMRD-06'
+  | 'AMRD-07'
+  | 'AMRD-08'
+  | 'AMRD-09'
   | 'FREESTYLE';
 
 export interface OpticsMicroscopePresetConfig {
@@ -137,26 +146,101 @@ export interface ThreePhasePresetConfig {
   openLines: { R: boolean; Y: boolean; B: boolean; N: boolean };
 }
 
+export type BenchType =
+  | 'optics'
+  | 'optics_microscope'
+  | 'optics_laser'
+  | 'optics_planck'
+  | 'sensor_pt100'
+  | 'sensor_hall'
+  | 'sensor_ultrasonic'
+  | 'em_sem'
+  | 'em_tem'
+  | 'breadboard'
+  | 'ac_rlc'
+  | 'three_phase'
+  | 'transformer'
+  | 'dc_machine'
+  | 'mech_force_table'
+  | 'mech_force_board'
+  | 'mech_nonconcurrent'
+  | 'mech_bell_crank'
+  | 'mech_jib_crane'
+  | 'mech_beam'
+  | 'mech_friction'
+  | 'mech_restitution';
+
+export interface MechForceEntry {
+  id: string;
+  label: string;
+  magnitudeN: number;
+  angleDeg: number;
+  xM: number;
+  yM: number;
+}
+
+export interface MechForceRigPresetConfig {
+  variant: 'concurrent' | 'polygon' | 'nonconcurrent' | 'lami';
+  barLengthM: number;
+  forces: MechForceEntry[];
+}
+
+export interface MechBellCrankPresetConfig {
+  leverAngleDeg: number;
+  springArmLengthM: number;
+  springTensionN: number;
+  loads: Array<{ id: string; weightN: number; distanceM: number }>;
+}
+
+export interface MechJibCranePresetConfig {
+  loadN: number;
+  postHeightM: number;
+  jibLengthM: number;
+  tieLengthM: number;
+}
+
+export interface MechBeamPresetConfig {
+  lengthM: number;
+  supportStyle: 'simply_supported' | 'cantilever';
+  supportAXM: number;
+  supportBXM: number;
+  pointLoads: Array<{ id: string; magnitudeN: number; xM: number; angleDeg: number }>;
+  udlEnabled: boolean;
+  udlStartM: number;
+  udlEndM: number;
+  udlStartNpm: number;
+  udlEndNpm: number;
+  appliedMomentNm: number;
+  appliedMomentXM: number;
+}
+
+export interface MechFrictionPresetConfig {
+  surfaceId: 'wood_wood' | 'steel_wood' | 'brass_steel' | 'glass_glass' | 'custom';
+  muStatic: number;
+  muKinetic: number;
+  inclineDeg: number;
+  blockMassKg: number;
+  panMassKg: number;
+}
+
+export interface MechRestitutionPresetConfig {
+  mode: 'drop' | 'collision';
+  materialId: 'steel_steel' | 'glass_marble' | 'rubber_steel' | 'brass_wood' | 'putty' | 'custom';
+  restitutionE: number;
+  dropHeightM: number;
+  m1Kg: number;
+  u1Mps: number;
+  m2Kg: number;
+  u2Mps: number;
+  dropSeq: number;
+}
+
 export interface PracticalBenchPreset {
   id: PracticalBenchId;
   shortCode: string;
   title: string;
-  subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType:
-    | 'optics'
-    | 'optics_microscope'
-    | 'optics_laser'
-    | 'optics_planck'
-    | 'sensor_pt100'
-    | 'sensor_hall'
-    | 'sensor_ultrasonic'
-    | 'em_sem'
-    | 'em_tem'
-    | 'breadboard'
-    | 'ac_rlc'
-    | 'three_phase'
-    | 'transformer'
-    | 'dc_machine';
+  subject: 'AP' | 'BEEE' | 'AMRD' | 'SANDBOX';
+  benchType: BenchType;
   defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench';
   formulaNote: string;
   initialCh1V: number;
@@ -183,6 +267,12 @@ export interface PracticalBenchPreset {
   initialHall?: HallEffectPresetConfig;
   initialUltrasonic?: UltrasonicPresetConfig;
   initialElectronScope?: ElectronScopePresetConfig;
+  initialMechForceRig?: MechForceRigPresetConfig;
+  initialMechBellCrank?: MechBellCrankPresetConfig;
+  initialMechJibCrane?: MechJibCranePresetConfig;
+  initialMechBeam?: MechBeamPresetConfig;
+  initialMechFriction?: MechFrictionPresetConfig;
+  initialMechRestitution?: MechRestitutionPresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;

@@ -7,6 +7,7 @@ import { BreadboardBench3D } from '../benches/BreadboardBench.js';
 import { MachinesBench3D, type MachinesPickAction } from '../benches/MachinesBench.js';
 import { OpticsLabBench3D, type Optics2PickAction } from '../benches/OpticsBench2.js';
 import { ElectronScopeBench3D, type ElectronScopePickAction } from '../benches/ElectronScopeBench.js';
+import { MechanicsBench3D, type MechPickAction } from '../benches/MechanicsBench.js';
 import { SensorLabBench3D, type SensorPickAction } from '../benches/SensorBench.js';
 import { OpticalBench3D, type OpticalPickAction } from '../benches/OpticalBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
@@ -33,6 +34,7 @@ export function BenchViewport() {
   const optics2Ref = useRef<OpticsLabBench3D | null>(null);
   const sensorsRef = useRef<SensorLabBench3D | null>(null);
   const emRef = useRef<ElectronScopeBench3D | null>(null);
+  const mechRef = useRef<MechanicsBench3D | null>(null);
   const harnessRef = useRef<WireHarness3D | null>(null);
 
   const lab = useLab();
@@ -64,7 +66,8 @@ export function BenchViewport() {
             spec.benchType === 'sensor_hall' ||
             spec.benchType === 'sensor_ultrasonic' ||
             spec.benchType === 'em_sem' ||
-            spec.benchType === 'em_tem'
+            spec.benchType === 'em_tem' ||
+            spec.benchType.startsWith('mech_')
           ? ['overview']
           : ['overview', 'ac_bench'];
 
@@ -107,6 +110,10 @@ export function BenchViewport() {
     emRef.current = em3d;
     controller.benchRoot.add(em3d.group);
 
+    const mech3d = new MechanicsBench3D();
+    mechRef.current = mech3d;
+    controller.benchRoot.add(mech3d.group);
+
     const harness = new WireHarness3D();
     harnessRef.current = harness;
     controller.benchRoot.add(harness.group);
@@ -123,6 +130,7 @@ export function BenchViewport() {
       optics2_3d.setBenchMode(bType);
       sensors3d.setBenchMode(bType);
       em3d.setBenchMode(bType);
+      mech3d.setBenchMode(bType);
       hw3d.setStageLayout(bType, Boolean(curr.spec.hasFgenCro));
 
       if (isOptics) opt3d.sync(curr.optics);
@@ -133,6 +141,13 @@ export function BenchViewport() {
       else if (bType === 'sensor_hall') sensors3d.syncHall(curr.hall);
       else if (bType === 'sensor_ultrasonic') sensors3d.syncUltrasonic(curr.ultrasonic);
       else if (bType === 'em_sem' || bType === 'em_tem') em3d.sync(curr.electronScope);
+      else if (bType === 'mech_force_table' || bType === 'mech_force_board' || bType === 'mech_nonconcurrent') {
+        mech3d.syncForceRig(curr.mechForceRig);
+      } else if (bType === 'mech_bell_crank') mech3d.syncBellCrank(curr.mechBellCrank);
+      else if (bType === 'mech_jib_crane') mech3d.syncJibCrane(curr.mechJibCrane);
+      else if (bType === 'mech_beam') mech3d.syncBeam(curr.mechBeam);
+      else if (bType === 'mech_friction') mech3d.syncFriction(curr.mechFriction);
+      else if (bType === 'mech_restitution') mech3d.syncRestitution(curr.mechRestitution);
       controller.scene.updateMatrixWorld(true);
 
       hw3d.sync(
@@ -280,6 +295,18 @@ export function BenchViewport() {
           const eHits = raycaster.intersectObjects(em3d.getInteractiveTargets(), true);
           if (eHits.length > 0) {
             const label = (eHits[0].object.userData.hoverLabel as string | undefined) ?? null;
+            if (label !== lastHoverLabel) {
+              lastHoverLabel = label;
+              labRef.current.setHoveredId(label);
+            }
+            return 'pointer';
+          }
+        }
+
+        if (mech3d.group.visible) {
+          const mcHits = raycaster.intersectObjects(mech3d.getInteractiveTargets(), true);
+          if (mcHits.length > 0) {
+            const label = (mcHits[0].object.userData.hoverLabel as string | undefined) ?? null;
             if (label !== lastHoverLabel) {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
@@ -553,6 +580,81 @@ export function BenchViewport() {
           }
         }
 
+        if (mech3d.group.visible) {
+          const mcHits = raycaster.intersectObjects(mech3d.getInteractiveTargets(), true);
+          if (mcHits.length > 0) {
+            const act = mcHits[0].object.userData.mechAction as MechPickAction | undefined;
+            if (act) {
+              if (act.kind === 'force-select') {
+                const f = curr.mechForceRig.forces[act.index];
+                if (f) {
+                  const next = curr.mechForceRig.forces.map((item, i) =>
+                    i === act.index ? { ...item, magnitudeN: Number(((item.magnitudeN + 2) % 32 || 2).toFixed(1)) } : item,
+                  );
+                  curr.updateMechForceRig({ forces: next });
+                }
+                return true;
+              }
+              if (act.kind === 'bell-tension-nudge') {
+                const nextT = curr.mechBellCrank.springTensionN + act.deltaN;
+                curr.updateMechBellCrank({ springTensionN: nextT > 55 ? 10 : nextT });
+                return true;
+              }
+              if (act.kind === 'jib-load-cycle') {
+                const steps = [20, 40, 60, 80, 100];
+                const idx = steps.indexOf(curr.mechJibCrane.loadN);
+                curr.updateMechJibCrane({ loadN: steps[(idx + 1) % steps.length] });
+                return true;
+              }
+              if (act.kind === 'jib-tie-nudge') {
+                const next = Number((curr.mechJibCrane.tieLengthM + act.deltaM).toFixed(2));
+                curr.updateMechJibCrane({ tieLengthM: next > 2.0 ? 0.9 : next });
+                return true;
+              }
+              if (act.kind === 'friction-surface-cycle') {
+                const order = ['wood_wood', 'steel_wood', 'brass_steel', 'glass_glass'] as const;
+                const nextId = order[(order.indexOf(curr.mechFriction.surfaceId as typeof order[number]) + 1) % order.length];
+                const muMap = {
+                  wood_wood: [0.42, 0.28],
+                  steel_wood: [0.45, 0.3],
+                  brass_steel: [0.35, 0.22],
+                  glass_glass: [0.9, 0.4],
+                } as const;
+                curr.updateMechFriction({
+                  surfaceId: nextId,
+                  muStatic: muMap[nextId][0],
+                  muKinetic: muMap[nextId][1],
+                });
+                return true;
+              }
+              if (act.kind === 'friction-angle-nudge') {
+                const next = curr.mechFriction.inclineDeg + act.deltaDeg;
+                curr.updateMechFriction({ inclineDeg: next > 55 ? 5 : next });
+                return true;
+              }
+              if (act.kind === 'restitution-drop') {
+                curr.updateMechRestitution({ dropSeq: curr.mechRestitution.dropSeq + 1 });
+                return true;
+              }
+              if (act.kind === 'restitution-material-cycle') {
+                const order = ['steel_steel', 'glass_marble', 'rubber_steel', 'brass_wood', 'putty'] as const;
+                const eMap = { steel_steel: 0.88, glass_marble: 0.82, rubber_steel: 0.72, brass_wood: 0.52, putty: 0.08 } as const;
+                const nextId = order[(order.indexOf(curr.mechRestitution.materialId as typeof order[number]) + 1) % order.length];
+                curr.updateMechRestitution({
+                  materialId: nextId,
+                  restitutionE: eMap[nextId],
+                  dropSeq: curr.mechRestitution.dropSeq + 1,
+                });
+                return true;
+              }
+              if (act.kind === 'beam-udl-toggle') {
+                curr.updateMechBeam({ udlEnabled: !curr.mechBeam.udlEnabled });
+                return true;
+              }
+            }
+          }
+        }
+
         if (ac3d.group.visible) {
           const acHits = raycaster.intersectObjects(ac3d.getInteractiveTargets(), true);
           if (acHits.length > 0) {
@@ -737,6 +839,7 @@ export function BenchViewport() {
       onUpdate: (dt) => {
         machines3d.update(dt);
         sensors3d.update(dt);
+        mech3d.update(dt, labRef.current.mechFriction.inclineDeg);
       },
     });
 
@@ -750,6 +853,7 @@ export function BenchViewport() {
       optics2_3d.dispose();
       sensors3d.dispose();
       em3d.dispose();
+      mech3d.dispose();
       instrumentsRef.current = null;
       opticsRef.current = null;
       breadboardRef.current = null;
@@ -758,6 +862,7 @@ export function BenchViewport() {
       optics2Ref.current = null;
       sensorsRef.current = null;
       emRef.current = null;
+      mechRef.current = null;
       harnessRef.current = null;
       controller.dispose();
       controllerRef.current = null;
@@ -784,6 +889,7 @@ export function BenchViewport() {
     optics2Ref.current?.setBenchMode(bType);
     sensorsRef.current?.setBenchMode(bType);
     emRef.current?.setBenchMode(bType);
+    mechRef.current?.setBenchMode(bType);
     hw3d.setStageLayout(bType, Boolean(spec.hasFgenCro));
     if (bType === 'optics_microscope') optics2Ref.current?.syncMicroscope(lab.microscope);
     else if (bType === 'optics_laser') optics2Ref.current?.syncLaser(lab.laser);
@@ -792,6 +898,13 @@ export function BenchViewport() {
     else if (bType === 'sensor_hall') sensorsRef.current?.syncHall(lab.hall);
     else if (bType === 'sensor_ultrasonic') sensorsRef.current?.syncUltrasonic(lab.ultrasonic);
     else if (bType === 'em_sem' || bType === 'em_tem') emRef.current?.sync(lab.electronScope);
+    else if (bType === 'mech_force_table' || bType === 'mech_force_board' || bType === 'mech_nonconcurrent') {
+      mechRef.current?.syncForceRig(lab.mechForceRig);
+    } else if (bType === 'mech_bell_crank') mechRef.current?.syncBellCrank(lab.mechBellCrank);
+    else if (bType === 'mech_jib_crane') mechRef.current?.syncJibCrane(lab.mechJibCrane);
+    else if (bType === 'mech_beam') mechRef.current?.syncBeam(lab.mechBeam);
+    else if (bType === 'mech_friction') mechRef.current?.syncFriction(lab.mechFriction);
+    else if (bType === 'mech_restitution') mechRef.current?.syncRestitution(lab.mechRestitution);
 
     if (isOptics) opt3d.sync(lab.optics);
     controller.scene.updateMatrixWorld(true);
@@ -857,6 +970,12 @@ export function BenchViewport() {
     lab.hall,
     lab.ultrasonic,
     lab.electronScope,
+    lab.mechForceRig,
+    lab.mechBellCrank,
+    lab.mechJibCrane,
+    lab.mechBeam,
+    lab.mechFriction,
+    lab.mechRestitution,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -901,7 +1020,9 @@ export function BenchViewport() {
                         ? `Ultrasonic d=${lab.ultrasonic.reflectorCm.toFixed(1)}cm`
                         : spec.benchType === 'em_sem' || spec.benchType === 'em_tem'
                           ? `${lab.electronScope.scope} ${lab.electronScope.beamKv}kV · ${lab.electronScope.magnification}×`
-                          : solved.dmmReading
+                          : spec.benchType.startsWith('mech_')
+                            ? `${spec.shortCode} Mechanics Rig`
+                            : solved.dmmReading
               ? solved.dmmReading.fuseBlown
                 ? 'DMM: FUSE BLOWN'
                 : `DMM: ${solved.dmmReading.value.toFixed(2)} ${solved.dmmReading.unit}`
