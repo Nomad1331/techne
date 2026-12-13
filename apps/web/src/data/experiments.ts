@@ -6,12 +6,17 @@ import {
   BEEE_04_NORTON_MPT,
   BEEE_05_RLC_RESONANCE,
   BEEE_06_THREE_PHASE,
+  BEEE_07_TRANSFORMER,
+  BEEE_08_DC_MACHINE,
   BEEE_09_ZENER,
   BEEE_10_CE_AMPLIFIER,
+  BEEE_11_CROSSCHECK,
   type AcRlcPresetConfig,
+  type DcMachinePresetConfig,
   type PracticalBenchId,
   type PracticalBenchPreset,
   type ThreePhasePresetConfig,
+  type TransformerPresetConfig,
 } from '@techne/benches';
 import type {
   CircuitComponent,
@@ -80,6 +85,24 @@ export interface FgenConfig {
 
 export type AcRlcConfig = AcRlcPresetConfig;
 export type ThreePhaseConfig = ThreePhasePresetConfig;
+export type TransformerConfig = TransformerPresetConfig;
+export type DcMachineConfig = DcMachinePresetConfig;
+
+export function makeTransformerWires(mode: TransformerConfig['mode']): JumperWire[] {
+  const wires: JumperWire[] = [
+    { id: 'w-xf-1', from: 'XF:VAR_P1', to: 'XF:PRI_H1', color: '#ef4444' },
+    { id: 'w-xf-2', from: 'XF:VAR_P2', to: 'XF:PRI_H2', color: '#1e293b' },
+  ];
+  if (mode === 'SC') {
+    wires.push({ id: 'w-xf-sc', from: 'XF:SEC_X1', to: 'XF:SEC_X2', color: '#f59e0b' });
+  } else if (mode === 'LOAD') {
+    wires.push(
+      { id: 'w-xf-l1', from: 'XF:SEC_X1', to: 'XF:LOAD_A', color: '#38bdf8' },
+      { id: 'w-xf-l2', from: 'XF:SEC_X2', to: 'XF:LOAD_B', color: '#1e293b' },
+    );
+  }
+  return wires;
+}
 
 export function makeThreePhaseWires(connection: 'STAR' | 'DELTA', neutralConnected: boolean): JumperWire[] {
   const feeds: JumperWire[] = [
@@ -134,16 +157,19 @@ export interface ExperimentSpec {
   title: string;
   manualTitle?: string;
   subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase';
+  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase' | 'transformer' | 'dc_machine';
   defaultCamera: CameraPresetId;
   videoUrl: string;
   videoTitle: string;
   formulaNote: string;
   hasFgenCro?: boolean;
+  hasCrossCheck?: boolean;
   colorCodeTargetId?: string;
   initialFgen: FgenConfig;
   initialAcRlc: AcRlcConfig;
   initialThreePhase: ThreePhaseConfig;
+  initialTransformer: TransformerConfig;
+  initialDcMachine: DcMachineConfig;
   initialPsu: PsuConfig;
   initialDmm: DmmConfig;
   initialOptics: OpticalConfig;
@@ -202,6 +228,26 @@ const DEFAULT_THREE_PHASE: ThreePhaseConfig = {
   openLines: { R: false, Y: false, B: false, N: false },
 };
 
+const DEFAULT_TRANSFORMER: TransformerConfig = {
+  mode: 'OC',
+  variacVoltageV: 230,
+  frequencyHz: 50,
+  loadResistanceOhms: 50,
+  loadInductanceH: 0,
+};
+
+const DEFAULT_DC_MACHINE: DcMachineConfig = {
+  mode: 'MOTOR',
+  supplyVoltageV: 220,
+  armatureRheostatOhms: 0,
+  fieldRheostatOhms: 0,
+  loadTorqueNm: 1.2,
+  primeMoverRpm: 1500,
+  generatorLoadOhms: 40,
+  fieldOpenFault: false,
+  explodedCutout: true,
+};
+
 function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
   const cat = catalogInfo(preset.id);
   return {
@@ -212,6 +258,8 @@ function fromPreset(preset: PracticalBenchPreset): ExperimentSpec {
     initialFgen: preset.initialFgen ?? { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
     initialAcRlc: preset.initialAcRlc ?? DEFAULT_AC_RLC,
     initialThreePhase: preset.initialThreePhase ?? DEFAULT_THREE_PHASE,
+    initialTransformer: preset.initialTransformer ?? DEFAULT_TRANSFORMER,
+    initialDcMachine: preset.initialDcMachine ?? DEFAULT_DC_MACHINE,
     initialPsu: {
       ch1: {
         powerOn: preset.initialCh1PowerOn ?? true,
@@ -245,8 +293,11 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
   'BEEE-04': fromPreset(BEEE_04_NORTON_MPT),
   'BEEE-05': fromPreset(BEEE_05_RLC_RESONANCE),
   'BEEE-06': fromPreset(BEEE_06_THREE_PHASE),
+  'BEEE-07': fromPreset(BEEE_07_TRANSFORMER),
+  'BEEE-08': fromPreset(BEEE_08_DC_MACHINE),
   'BEEE-09': fromPreset(BEEE_09_ZENER),
   'BEEE-10': fromPreset(BEEE_10_CE_AMPLIFIER),
+  'BEEE-11*': fromPreset(BEEE_11_CROSSCHECK),
   FREESTYLE: {
     id: 'FREESTYLE',
     shortCode: 'FREE',
@@ -260,6 +311,8 @@ export const EXPERIMENTS: Record<ExperimentId, ExperimentSpec> = {
     initialFgen: { enabled: false, amplitudeMv: 20, frequencyHz: 1000 },
     initialAcRlc: DEFAULT_AC_RLC,
     initialThreePhase: DEFAULT_THREE_PHASE,
+    initialTransformer: DEFAULT_TRANSFORMER,
+    initialDcMachine: DEFAULT_DC_MACHINE,
     initialPsu: {
       ch1: {
         powerOn: true,
@@ -312,7 +365,10 @@ export const EXPERIMENT_ORDER: ExperimentId[] = [
   'BEEE-04',
   'BEEE-05',
   'BEEE-06',
+  'BEEE-07',
+  'BEEE-08',
   'BEEE-09',
   'BEEE-10',
+  'BEEE-11*',
   'FREESTYLE',
 ];

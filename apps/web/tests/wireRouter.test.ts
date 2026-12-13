@@ -272,5 +272,39 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
       const curve = routeBenchWire(a, b, tpObstacles, i);
       expect(findCurveCollisions(curve, tpObstacles), `BEEE-06 wire ${i} collision`).toEqual([]);
     });
+
+    // 3. BEEE-07 1-Phase Transformer OC/SC/Load patch cords matching MachinesBench3D
+    const xfObstacles: ChassisObstacle[] = [
+      {
+        id: 'XF_VARIAC_CONSOLE',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(-3.6, 0.86, -0.25), new THREE.Vector3(2.64, 1.7, 1.84)),
+        allowTopPass: false,
+      },
+      {
+        id: 'XF_POWER_CORE',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(0.1, 0.86, 0.05), new THREE.Vector3(2.34, 1.7, 1.68)),
+        allowTopPass: true,
+      },
+      {
+        id: 'XF_LOAD_BANK',
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(3.85, 0.82, -0.15), new THREE.Vector3(2.7, 1.6, 1.7)),
+        allowTopPass: false,
+      },
+    ];
+    const xfPose = (x: number, y: number, z: number): WireTerminalPose => ({
+      position: new THREE.Vector3(x, y, z + 0.17),
+      normal: new THREE.Vector3(0, 0.25, 1).normalize(),
+      isBreadboard: false,
+    });
+    const xfWires: Array<[WireTerminalPose, WireTerminalPose]> = [
+      [xfPose(-4.15, 0.34, 0.66), xfPose(-0.68, 0.22, 0.88)],
+      [xfPose(-3.25, 0.34, 0.66), xfPose(-0.22, 0.22, 0.88)],
+      [xfPose(0.35, 0.22, 0.88), xfPose(3.4, 0.34, 0.685)],
+      [xfPose(0.82, 0.22, 0.88), xfPose(4.3, 0.34, 0.685)],
+    ];
+    xfWires.forEach(([a, b], i) => {
+      const curve = routeBenchWire(a, b, xfObstacles, i);
+      expect(findCurveCollisions(curve, xfObstacles), `BEEE-07 wire ${i} collision`).toEqual([]);
+    });
   });
 });

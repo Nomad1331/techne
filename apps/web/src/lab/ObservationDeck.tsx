@@ -151,9 +151,9 @@ export function ObservationDeck() {
             <tr style={{ color: 'var(--ink-mute)', textAlign: 'left', borderBottom: '1px solid var(--rule)' }}>
               <th style={{ padding: '4px 6px' }}>#</th>
               <th style={{ padding: '4px 6px' }}>
-                {spec.benchType === 'ac_rlc' ? 'Freq (Hz)' : spec.benchType === 'three_phase' ? 'V_L' : 'V_CH1'}
+                {spec.benchType === 'ac_rlc' ? 'Freq (Hz)' : spec.benchType === 'three_phase' || spec.benchType === 'transformer' || spec.benchType === 'dc_machine' ? 'Input' : 'V_CH1'}
               </th>
-              {spec.benchType !== 'ac_rlc' && spec.benchType !== 'three_phase' && (
+              {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && (
                 <th style={{ padding: '4px 6px' }}>V_CH2</th>
               )}
               <th style={{ padding: '4px 6px' }}>Reading</th>
@@ -168,7 +168,7 @@ export function ObservationDeck() {
                 <td style={{ padding: '4px 6px' }}>
                   {spec.benchType === 'ac_rlc' ? `${r.frequencyHz ?? 0}Hz` : `${r.psuCh1V.toFixed(2)}V`}
                 </td>
-                {spec.benchType !== 'ac_rlc' && spec.benchType !== 'three_phase' && (
+                {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && (
                   <td style={{ padding: '4px 6px' }}>{r.psuCh2V.toFixed(2)}V</td>
                 )}
                 <td style={{ padding: '4px 6px', color: 'var(--trace)' }}>

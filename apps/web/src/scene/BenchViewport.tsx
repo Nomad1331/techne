@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import type { TerminalRef } from '@techne/engine';
 import { ACPowerBench3D, type AcBenchPickAction } from '../benches/ACPowerBench.js';
 import { BreadboardBench3D } from '../benches/BreadboardBench.js';
+import { MachinesBench3D, type MachinesPickAction } from '../benches/MachinesBench.js';
 import { OpticalBench3D, type OpticalPickAction } from '../benches/OpticalBench.js';
 import { HardwareInstruments3D, cycleDmmMode, type InstrumentControlAction } from './instruments3d.js';
 import {
@@ -25,6 +26,7 @@ export function BenchViewport() {
   const breadboardRef = useRef<BreadboardBench3D | null>(null);
   const opticsRef = useRef<OpticalBench3D | null>(null);
   const acBenchRef = useRef<ACPowerBench3D | null>(null);
+  const machinesRef = useRef<MachinesBench3D | null>(null);
   const harnessRef = useRef<WireHarness3D | null>(null);
 
   const lab = useLab();
@@ -74,6 +76,10 @@ export function BenchViewport() {
     acBenchRef.current = ac3d;
     controller.benchRoot.add(ac3d.group);
 
+    const machines3d = new MachinesBench3D();
+    machinesRef.current = machines3d;
+    controller.benchRoot.add(machines3d.group);
+
     const harness = new WireHarness3D();
     harnessRef.current = harness;
     controller.benchRoot.add(harness.group);
@@ -86,6 +92,7 @@ export function BenchViewport() {
       opt3d.group.visible = isOptics;
       bb3d.group.visible = isBreadboard;
       ac3d.setBenchMode(bType);
+      machines3d.setBenchMode(bType);
       hw3d.setStageLayout(bType, Boolean(curr.spec.hasFgenCro));
 
       if (isOptics) opt3d.sync(curr.optics);
@@ -107,6 +114,10 @@ export function BenchViewport() {
         ac3d.syncRlc(curr.acRlc, curr.solvedAcRlc);
       } else if (bType === 'three_phase') {
         ac3d.syncThreePhase(curr.threePhase, curr.solvedThreePhase);
+      } else if (bType === 'transformer') {
+        machines3d.syncTransformer(curr.transformer, curr.solvedTransformer);
+      } else if (bType === 'dc_machine') {
+        machines3d.syncDcMachine(curr.dcMachine, curr.solvedDcMachine);
       }
 
       const poses = new Map<TerminalRef, WireTerminalPose>([
@@ -115,7 +126,9 @@ export function BenchViewport() {
           ? opt3d.getTerminalPoses()
           : isBreadboard
             ? bb3d.getHolePoses()
-            : ac3d.getTerminalPoses()),
+            : bType === 'transformer' || bType === 'dc_machine'
+              ? machines3d.getTerminalPoses()
+              : ac3d.getTerminalPoses()),
       ]);
       const obstacles: ChassisObstacle[] = [
         ...hw3d.getObstacles(),
@@ -123,7 +136,9 @@ export function BenchViewport() {
           ? opt3d.getObstacles()
           : isBreadboard
             ? bb3d.getObstacles()
-            : ac3d.getObstacles()),
+            : bType === 'transformer' || bType === 'dc_machine'
+              ? machines3d.getObstacles()
+              : ac3d.getObstacles()),
       ];
       harness.sync(curr.wires, poses, obstacles, curr.hoveredId);
     };
@@ -157,6 +172,13 @@ export function BenchViewport() {
         const acHits = raycaster.intersectObjects(ac3d.getInteractiveTargets(), true);
         if (acHits.length > 0) {
           const act = acHits[0].object.userData.acAction as AcBenchPickAction | undefined;
+          if (act?.kind === 'terminal') return act.terminal;
+        }
+      }
+      if (machines3d.group.visible) {
+        const mHits = raycaster.intersectObjects(machines3d.getInteractiveTargets(), true);
+        if (mHits.length > 0) {
+          const act = mHits[0].object.userData.machineAction as MachinesPickAction | undefined;
           if (act?.kind === 'terminal') return act.terminal;
         }
       }
@@ -195,6 +217,18 @@ export function BenchViewport() {
           const acHits = raycaster.intersectObjects(ac3d.getInteractiveTargets(), true);
           if (acHits.length > 0) {
             const label = (acHits[0].object.userData.hoverLabel as string | undefined) ?? null;
+            if (label !== lastHoverLabel) {
+              lastHoverLabel = label;
+              labRef.current.setHoveredId(label);
+            }
+            return 'pointer';
+          }
+        }
+
+        if (machines3d.group.visible) {
+          const mHits = raycaster.intersectObjects(machines3d.getInteractiveTargets(), true);
+          if (mHits.length > 0) {
+            const label = (mHits[0].object.userData.hoverLabel as string | undefined) ?? null;
             if (label !== lastHoverLabel) {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
@@ -361,6 +395,41 @@ export function BenchViewport() {
           }
         }
 
+        if (machines3d.group.visible) {
+          const mHits = raycaster.intersectObjects(machines3d.getInteractiveTargets(), true);
+          if (mHits.length > 0) {
+            const act = mHits[0].object.userData.machineAction as MachinesPickAction | undefined;
+            if (act) {
+              if (act.kind === 'xf-mode-cycle') {
+                const order = ['OC', 'SC', 'LOAD'] as const;
+                const next = order[(order.indexOf(curr.transformer.mode) + 1) % order.length];
+                curr.setTransformerMode(next);
+                return true;
+              }
+              if (act.kind === 'dcm-explode') {
+                curr.updateDcMachine({ explodedCutout: !curr.dcMachine.explodedCutout });
+                return true;
+              }
+              if (act.kind === 'dcm-field-fault') {
+                curr.updateDcMachine({ fieldOpenFault: !curr.dcMachine.fieldOpenFault });
+                return true;
+              }
+              if (act.kind === 'terminal') {
+                const t = act.terminal;
+                if (curr.selectedHole && curr.selectedHole !== t) {
+                  curr.addWire(curr.selectedHole, t, '#38bdf8');
+                  curr.setSelectedHole(null);
+                  wireDragStart = null;
+                } else {
+                  curr.setSelectedHole(t);
+                  wireDragStart = t;
+                }
+                return true;
+              }
+            }
+          }
+        }
+
         // Click wire to unplug it cleanly
         const wireHits = raycaster.intersectObjects(harness.wireMeshes, false);
         if (wireHits.length > 0) {
@@ -454,6 +523,10 @@ export function BenchViewport() {
         knobDrag = null;
         wireDragStart = null;
       },
+
+      onUpdate: (dt) => {
+        machines3d.update(dt);
+      },
     });
 
     return () => {
@@ -462,10 +535,12 @@ export function BenchViewport() {
       opt3d.dispose();
       bb3d.dispose();
       ac3d.dispose();
+      machines3d.dispose();
       instrumentsRef.current = null;
       opticsRef.current = null;
       breadboardRef.current = null;
       acBenchRef.current = null;
+      machinesRef.current = null;
       harnessRef.current = null;
       controller.dispose();
       controllerRef.current = null;
@@ -477,9 +552,10 @@ export function BenchViewport() {
     const opt3d = opticsRef.current;
     const bb3d = breadboardRef.current;
     const ac3d = acBenchRef.current;
+    const machines3d = machinesRef.current;
     const harness = harnessRef.current;
     const controller = controllerRef.current;
-    if (!hw3d || !opt3d || !bb3d || !ac3d || !harness || !controller) return;
+    if (!hw3d || !opt3d || !bb3d || !ac3d || !machines3d || !harness || !controller) return;
 
     const bType = spec.benchType;
     const isOptics = bType === 'optics';
@@ -487,6 +563,7 @@ export function BenchViewport() {
     opt3d.group.visible = isOptics;
     bb3d.group.visible = isBreadboard;
     ac3d.setBenchMode(bType);
+    machines3d.setBenchMode(bType);
     hw3d.setStageLayout(bType, Boolean(spec.hasFgenCro));
 
     if (isOptics) opt3d.sync(lab.optics);
@@ -508,6 +585,10 @@ export function BenchViewport() {
       ac3d.syncRlc(lab.acRlc, lab.solvedAcRlc);
     } else if (bType === 'three_phase') {
       ac3d.syncThreePhase(lab.threePhase, lab.solvedThreePhase);
+    } else if (bType === 'transformer') {
+      machines3d.syncTransformer(lab.transformer, lab.solvedTransformer);
+    } else if (bType === 'dc_machine') {
+      machines3d.syncDcMachine(lab.dcMachine, lab.solvedDcMachine);
     }
 
     const poses = new Map<TerminalRef, WireTerminalPose>([
@@ -516,7 +597,9 @@ export function BenchViewport() {
         ? opt3d.getTerminalPoses()
         : isBreadboard
           ? bb3d.getHolePoses()
-          : ac3d.getTerminalPoses()),
+          : bType === 'transformer' || bType === 'dc_machine'
+            ? machines3d.getTerminalPoses()
+            : ac3d.getTerminalPoses()),
     ]);
     const obstacles: ChassisObstacle[] = [
       ...hw3d.getObstacles(),
@@ -524,7 +607,9 @@ export function BenchViewport() {
         ? opt3d.getObstacles()
         : isBreadboard
           ? bb3d.getObstacles()
-          : ac3d.getObstacles()),
+          : bType === 'transformer' || bType === 'dc_machine'
+            ? machines3d.getObstacles()
+            : ac3d.getObstacles()),
     ];
     harness.sync(lab.wires, poses, obstacles, lab.hoveredId);
   }, [
@@ -536,6 +621,8 @@ export function BenchViewport() {
     lab.fgen,
     lab.acRlc,
     lab.threePhase,
+    lab.transformer,
+    lab.dcMachine,
     lab.components,
     lab.wires,
     lab.selectedHole,
@@ -547,6 +634,8 @@ export function BenchViewport() {
     lab.solvedTransient,
     lab.solvedAcRlc,
     lab.solvedThreePhase,
+    lab.solvedTransformer,
+    lab.solvedDcMachine,
   ]);
 
   useEffect(() => {
@@ -558,11 +647,15 @@ export function BenchViewport() {
       ? `AC Meter: ${((lab.solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) * 1000).toFixed(1)} mA`
       : spec.benchType === 'three_phase'
         ? `3-Ph Bank: P = ${(lab.solvedThreePhase?.totalActivePowerW ?? 0).toFixed(0)} W`
-        : solved.dmmReading
-          ? solved.dmmReading.fuseBlown
-            ? 'DMM: FUSE BLOWN'
-            : `DMM: ${solved.dmmReading.value.toFixed(2)} ${solved.dmmReading.unit}`
-          : 'DMM: ---';
+        : spec.benchType === 'transformer'
+          ? `XF ${lab.transformer.mode}: ${(lab.solvedTransformer?.pInputW ?? 0).toFixed(1)} W`
+          : spec.benchType === 'dc_machine'
+            ? `${(lab.solvedDcMachine?.speedRpm ?? 0).toFixed(0)} RPM`
+            : solved.dmmReading
+              ? solved.dmmReading.fuseBlown
+                ? 'DMM: FUSE BLOWN'
+                : `DMM: ${solved.dmmReading.value.toFixed(2)} ${solved.dmmReading.unit}`
+              : 'DMM: ---';
 
   return (
     <section className="viewport-pane" aria-label="3D Hardware Bench">

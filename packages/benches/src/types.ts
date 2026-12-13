@@ -8,9 +8,32 @@ export type PracticalBenchId =
   | 'BEEE-04'
   | 'BEEE-05'
   | 'BEEE-06'
+  | 'BEEE-07'
+  | 'BEEE-08'
   | 'BEEE-09'
   | 'BEEE-10'
+  | 'BEEE-11*'
   | 'FREESTYLE';
+
+export interface TransformerPresetConfig {
+  mode: 'OC' | 'SC' | 'LOAD';
+  variacVoltageV: number;
+  frequencyHz: number;
+  loadResistanceOhms: number;
+  loadInductanceH: number;
+}
+
+export interface DcMachinePresetConfig {
+  mode: 'MOTOR' | 'GENERATOR';
+  supplyVoltageV: number;
+  armatureRheostatOhms: number;
+  fieldRheostatOhms: number;
+  loadTorqueNm: number;
+  primeMoverRpm: number;
+  generatorLoadOhms: number;
+  fieldOpenFault: boolean;
+  explodedCutout: boolean;
+}
 
 export interface AcRlcPresetConfig {
   rmsV: number;
@@ -36,7 +59,7 @@ export interface PracticalBenchPreset {
   shortCode: string;
   title: string;
   subject: 'AP' | 'BEEE' | 'SANDBOX';
-  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase';
+  benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase' | 'transformer' | 'dc_machine';
   defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench';
   formulaNote: string;
   initialCh1V: number;
@@ -45,6 +68,7 @@ export interface PracticalBenchPreset {
   ch2PowerOn: boolean;
   initialDmmMode: DmmMode;
   hasFgenCro?: boolean;
+  hasCrossCheck?: boolean;
   colorCodeTargetId?: string;
   initialFgen?: {
     enabled: boolean;
@@ -53,6 +77,8 @@ export interface PracticalBenchPreset {
   };
   initialAcRlc?: AcRlcPresetConfig;
   initialThreePhase?: ThreePhasePresetConfig;
+  initialTransformer?: TransformerPresetConfig;
+  initialDcMachine?: DcMachinePresetConfig;
   components: CircuitComponent[];
   assistedWires: JumperWire[];
   variableLoadId?: string;

@@ -4,13 +4,18 @@ import {
   compileBreadboardNetlist,
   createDefaultBenchRegistry,
   solveACPhasor,
+  solveBridgeCrossCheck,
+  solveDCMachine,
   solveNonlinearDC,
   solveThreePhaseSystem,
+  solveTransformerBench,
   solveTransient,
   sweepSeriesRLC,
   type ACPhasorSolution,
+  type BridgeCrossCheckResult,
   type CircuitComponent,
   type CompiledNetlist,
+  type DCMachineResult,
   type DmmMode,
   type DmmReading,
   type JumperWire,
@@ -19,13 +24,16 @@ import {
   type SupplyState,
   type TerminalRef,
   type ThreePhaseResult,
+  type TransformerBenchResult,
   type TransientSolution,
 } from '@techne/engine';
 import {
   EXPERIMENTS,
   WAVELENGTH_FILTERS,
   makeThreePhaseWires,
+  makeTransformerWires,
   type AcRlcConfig,
+  type DcMachineConfig,
   type DmmConfig,
   type ExperimentId,
   type ExperimentSpec,
@@ -35,6 +43,7 @@ import {
   type PsuChannelConfig,
   type PsuConfig,
   type ThreePhaseConfig,
+  type TransformerConfig,
   type WavelengthFilterId,
 } from '../data/experiments.js';
 import type { CameraPresetId } from '../scene/SceneController.js';
@@ -88,6 +97,8 @@ export interface LabContextValue {
   fgen: FgenConfig;
   acRlc: AcRlcConfig;
   threePhase: ThreePhaseConfig;
+  transformer: TransformerConfig;
+  dcMachine: DcMachineConfig;
   components: CircuitComponent[];
   wires: JumperWire[];
   selectedHole: TerminalRef | null;
@@ -100,6 +111,9 @@ export interface LabContextValue {
   solvedAcRlc: ACPhasorSolution | null;
   solvedAcSweep: RLCFrequencySweepResult | null;
   solvedThreePhase: ThreePhaseResult | null;
+  solvedTransformer: TransformerBenchResult | null;
+  solvedDcMachine: DCMachineResult | null;
+  solvedCrossCheck: BridgeCrossCheckResult | null;
   guidedProgress: GuidedStepStatus[];
   topologyMatchesTarget: boolean;
 
@@ -117,6 +131,9 @@ export interface LabContextValue {
   updateAcRlc: (patch: Partial<AcRlcConfig>) => void;
   updateThreePhase: (patch: Partial<ThreePhaseConfig>) => void;
   setThreePhaseConnection: (conn: 'STAR' | 'DELTA') => void;
+  updateTransformer: (patch: Partial<TransformerConfig>) => void;
+  setTransformerMode: (xfMode: TransformerConfig['mode']) => void;
+  updateDcMachine: (patch: Partial<DcMachineConfig>) => void;
   installFilterLens: (filterId: WavelengthFilterId) => void;
   removeFilterLens: () => void;
 
@@ -244,6 +261,12 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [threePhase, setThreePhase] = useState<ThreePhaseConfig>(() =>
     structuredClone(initialSpec.initialThreePhase),
   );
+  const [transformer, setTransformer] = useState<TransformerConfig>(() =>
+    structuredClone(initialSpec.initialTransformer),
+  );
+  const [dcMachine, setDcMachine] = useState<DcMachineConfig>(() =>
+    structuredClone(initialSpec.initialDcMachine),
+  );
   const [components, setComponents] = useState<CircuitComponent[]>(() => cloneComponents(initialSpec.components));
   const [wires, setWires] = useState<JumperWire[]>(() => structuredClone(initialSpec.assistedWires));
   const [selectedHole, setSelectedHole] = useState<TerminalRef | null>(null);
@@ -260,7 +283,12 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const solved = useMemo<SolvedLabState>(() => {
     const t0 = performance.now();
-    if (spec.benchType === 'ac_rlc' || spec.benchType === 'three_phase') {
+    if (
+      spec.benchType === 'ac_rlc' ||
+      spec.benchType === 'three_phase' ||
+      spec.benchType === 'transformer' ||
+      spec.benchType === 'dc_machine'
+    ) {
       const emptyNetlist = compileBreadboardNetlist({ components: [], wires: [] }, benchRegistry);
       const solution: NonlinearDCSolution = {
         converged: true,
@@ -368,6 +396,46 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     });
   }, [spec.benchType, threePhase, wires]);
 
+  const solvedTransformer = useMemo<TransformerBenchResult | null>(() => {
+    if (spec.benchType !== 'transformer') return null;
+    const hasPair = (a: TerminalRef, b: TerminalRef) =>
+      wires.some((w) => (w.from === a && w.to === b) || (w.from === b && w.to === a));
+    const primaryPatched =
+      (hasPair('XF:VAR_P1', 'XF:PRI_H1') && hasPair('XF:VAR_P2', 'XF:PRI_H2')) ||
+      (hasPair('XF:VAR_P1', 'XF:PRI_H2') && hasPair('XF:VAR_P2', 'XF:PRI_H1'));
+    const secShorted = hasPair('XF:SEC_X1', 'XF:SEC_X2');
+    const secLoaded =
+      (hasPair('XF:SEC_X1', 'XF:LOAD_A') && hasPair('XF:SEC_X2', 'XF:LOAD_B')) ||
+      (hasPair('XF:SEC_X1', 'XF:LOAD_B') && hasPair('XF:SEC_X2', 'XF:LOAD_A'));
+    const effectiveMode = secShorted ? 'SC' : secLoaded ? 'LOAD' : 'OC';
+    return solveTransformerBench({
+      ...transformer,
+      mode: effectiveMode,
+      primaryPatched,
+      secondaryPatched: true,
+    });
+  }, [spec.benchType, transformer, wires]);
+
+  const solvedDcMachine = useMemo<DCMachineResult | null>(() => {
+    if (spec.benchType !== 'dc_machine') return null;
+    return solveDCMachine(dcMachine);
+  }, [spec.benchType, dcMachine]);
+
+  const solvedCrossCheck = useMemo<BridgeCrossCheckResult | null>(() => {
+    if (!spec.hasCrossCheck) return null;
+    const getR = (id: string, fallback: number | null): number | null => {
+      const c = components.find((item) => item.id === id);
+      return c && c.kind === 'resistor' ? c.resistanceOhms : fallback;
+    };
+    const r1 = getR('R1', 1000) ?? 1000;
+    const r2 = getR('R2', 2200) ?? 2200;
+    const r3 = getR('R3', 1500) ?? 1500;
+    const r4 = getR('R4', 1000) ?? 1000;
+    const rl = getR('RL', null);
+    const vsV = solved.ch1State?.terminalVoltageV ?? (psu.ch1.powerOn ? psu.ch1.coarseV + psu.ch1.fineV : 0);
+    return solveBridgeCrossCheck({ vsV, r1Ohms: r1, r2Ohms: r2, r3Ohms: r3, r4Ohms: r4, rlOhms: rl });
+  }, [spec.hasCrossCheck, components, psu.ch1, solved.ch1State]);
+
   // Latch real blown fuse conditions back into instrument state until replaced/reset
   useEffect(() => {
     if (solved.dmmReading?.fuseBlown && !dmm.fuseBlown) {
@@ -400,13 +468,22 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     if (spec.benchType === 'ac_rlc') {
       return (solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) >= 1e-4;
     }
-    if (spec.benchType === 'three_phase') {
-      const iMax = Math.max(
-        solvedThreePhase?.iPhase1A.mag ?? 0,
-        solvedThreePhase?.iPhase2A.mag ?? 0,
-        solvedThreePhase?.iPhase3A.mag ?? 0,
-      );
-      return iMax >= 0.05;
+    if (spec.benchType === 'transformer') {
+      const hasPair = (a: TerminalRef, b: TerminalRef) =>
+        wires.some((w) => (w.from === a && w.to === b) || (w.from === b && w.to === a));
+      const priOk =
+        (hasPair('XF:VAR_P1', 'XF:PRI_H1') && hasPair('XF:VAR_P2', 'XF:PRI_H2')) ||
+        (hasPair('XF:VAR_P1', 'XF:PRI_H2') && hasPair('XF:VAR_P2', 'XF:PRI_H1'));
+      const secOk =
+        transformer.mode === 'OC'
+          ? true
+          : transformer.mode === 'SC'
+            ? hasPair('XF:SEC_X1', 'XF:SEC_X2')
+            : hasPair('XF:SEC_X1', 'XF:LOAD_A') && hasPair('XF:SEC_X2', 'XF:LOAD_B');
+      return priOk && secOk;
+    }
+    if (spec.benchType === 'dc_machine') {
+      return !dcMachine.fieldOpenFault;
     }
     const targetComps = buildEngineComponents(
       spec.components,
@@ -422,7 +499,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     );
     const res = areTopologiesEquivalent(solved.netlist, targetNetlist, { checkValues: false });
     return res.equivalent;
-  }, [spec, solved.netlist, solvedAcRlc, wires]);
+  }, [spec, solved.netlist, solvedAcRlc, transformer.mode, dcMachine.fieldOpenFault, wires]);
 
   const loadPreset = (targetId: ExperimentId, targetMode: LabMode) => {
     const nextSpec = EXPERIMENTS[targetId];
@@ -435,6 +512,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setFgen(structuredClone(nextSpec.initialFgen));
     setAcRlc(structuredClone(nextSpec.initialAcRlc));
     setThreePhase(structuredClone(nextSpec.initialThreePhase));
+    setTransformer(structuredClone(nextSpec.initialTransformer));
+    setDcMachine(structuredClone(nextSpec.initialDcMachine));
     setComponents(cloneComponents(nextSpec.components));
     setWires(targetMode === 'guided' ? [] : structuredClone(nextSpec.assistedWires));
     setSelectedHole(null);
@@ -457,7 +536,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       setWires(
         spec.benchType === 'three_phase'
           ? makeThreePhaseWires(threePhase.connection, threePhase.neutralConnected)
-          : structuredClone(spec.assistedWires),
+          : spec.benchType === 'transformer'
+            ? makeTransformerWires(transformer.mode)
+            : structuredClone(spec.assistedWires),
       );
       setComponents(cloneComponents(spec.components));
       setSelectedHole(null);
@@ -529,6 +610,23 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const setThreePhaseConnection = (conn: 'STAR' | 'DELTA') => {
     updateThreePhase({ connection: conn });
+  };
+
+  const updateTransformer = (patch: Partial<TransformerConfig>) => {
+    const next = { ...transformer, ...patch };
+    setTransformer(next);
+    if (spec.benchType === 'transformer' && mode !== 'guided' && patch.mode !== undefined) {
+      setWires(makeTransformerWires(next.mode));
+    }
+  };
+
+  const setTransformerMode = (xfMode: TransformerConfig['mode']) => {
+    const suggestedV = xfMode === 'SC' ? 15 : 230;
+    updateTransformer({ mode: xfMode, variacVoltageV: suggestedV });
+  };
+
+  const updateDcMachine = (patch: Partial<DcMachineConfig>) => {
+    setDcMachine((prev) => ({ ...prev, ...patch }));
   };
 
   const installFilterLens = (filterId: WavelengthFilterId) => {
@@ -690,9 +788,13 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       psuCh1V:
         spec.benchType === 'three_phase'
           ? threePhase.lineVoltageRmsV
-          : psu.ch1.powerOn
-            ? Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(2))
-            : 0,
+          : spec.benchType === 'transformer'
+            ? transformer.variacVoltageV
+            : spec.benchType === 'dc_machine'
+              ? dcMachine.supplyVoltageV
+              : psu.ch1.powerOn
+                ? Number((psu.ch1.coarseV + psu.ch1.fineV).toFixed(2))
+                : 0,
       psuCh2V: psu.ch2.powerOn ? Number((psu.ch2.coarseV + psu.ch2.fineV).toFixed(2)) : 0,
       dmmMode: dmm.mode,
       dmmValue:
@@ -700,8 +802,19 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
           ? Number(((solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) * 1000).toFixed(2))
           : spec.benchType === 'three_phase'
             ? Number((solvedThreePhase?.totalActivePowerW ?? 0).toFixed(2))
-            : Number(val.toFixed(3)),
-      dmmUnit: spec.benchType === 'ac_rlc' ? 'mA' : spec.benchType === 'three_phase' ? 'W' : unit,
+            : spec.benchType === 'transformer'
+              ? Number((solvedTransformer?.pInputW ?? 0).toFixed(2))
+              : spec.benchType === 'dc_machine'
+                ? Number((solvedDcMachine?.speedRpm ?? 0).toFixed(1))
+                : Number(val.toFixed(3)),
+      dmmUnit:
+        spec.benchType === 'ac_rlc'
+          ? 'mA'
+          : spec.benchType === 'three_phase' || spec.benchType === 'transformer'
+            ? 'W'
+            : spec.benchType === 'dc_machine'
+              ? 'RPM'
+              : unit,
       wavelengthLabel,
       loadOhms,
       loadPowerMw,
@@ -723,6 +836,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     fgen,
     acRlc,
     threePhase,
+    transformer,
+    dcMachine,
     components,
     wires,
     selectedHole,
@@ -735,6 +850,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     solvedAcRlc,
     solvedAcSweep,
     solvedThreePhase,
+    solvedTransformer,
+    solvedDcMachine,
+    solvedCrossCheck,
     guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
@@ -750,6 +868,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     updateAcRlc,
     updateThreePhase,
     setThreePhaseConnection,
+    updateTransformer,
+    setTransformerMode,
+    updateDcMachine,
     installFilterLens,
     removeFilterLens,
     setSelectedHole,

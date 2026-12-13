@@ -90,7 +90,7 @@
 
 ---
 
-## Phase 3: AC Solver & Remaining BEEE Labs (`BEEE-01, 05–08, 10–11*`) ⚡
+## Phase 3: AC Solver & Remaining BEEE Labs (`BEEE-01, 05–08, 10–11*`) 🟢
 
 ### [x] Brick 09: Complex AC Phasor MNA Solver (`RLC Resonance`, `3-Phase Star/Delta`, `Transformer`) 🟢
 * **Target Files:** `packages/engine/src/circuit/ac_phasor.ts`, `packages/engine/tests/ac_phasor.test.ts`
@@ -108,9 +108,10 @@
 * **Scope:** Heavy AC lab rack with Variable AC Source, physical `R/L/C` decade boxes & True-RMS Ammeter (`BEEE-05`), 415V 3-Phase Variac/RYBN breaker console & Star (`Y`) / Delta (`Δ`) lamp-inductor load rack (`BEEE-06`), cleanly isolating away DC PSU/DMM/Breadboard/Optical apparatus in 3D and React UI.
 * **Verification Gate:** Tuning to $f_r = 1299\,\text{Hz}$ hits resonance phase $\approx 0^\circ$ (`498.7 mA`, `Q = 6.12 · BW = 212 Hz`) and scales through `4799 Hz`; balanced Star (`V_L/V_ph = 1.732`, `I_N = 0 A`) & Delta (`I_L/I_ph = 1.732`), Two-Wattmeter `W1 + W2 = P`, and open R-line / disconnected Star bridge wiring update all meters & lamps authentically; all AC/3P cables route with `0` collisions.
 
-### [ ] Brick 12: `BEEE-07` Single-Phase Transformer OC/SC + `BEEE-08` DC Motor/Generator & Cut-Out Bench + `BEEE-11*` Cross-Check Bench 🔴
-* **Scope:** Interactive Variac knob + resistive/inductive loading switches for Transformer OC/SC efficiency test; explodable 3D DC machine cut-out (commutator, split rings, brushes, field/armature windings) with live field/armature rheostat speed & back-EMF control; side-by-side analytical vs MNA simulation cross-checker for `BEEE-11*`.
-* **Verification Gate:** OC test predicts core loss $W_0$, SC test predicts copper loss $W_{sc}$; lowering shunt field current raises DC motor speed accurately (`KNOWN-BAD-RED` zero-field runaway warning).
+### [x] Brick 12: `BEEE-07` Single-Phase Transformer OC/SC + `BEEE-08` DC Motor/Generator & Cut-Out Bench + `BEEE-11*` Cross-Check Bench 🟢
+* **Target Files:** `packages/engine/src/circuit/machines.ts`, `packages/engine/tests/machines.test.ts`, `packages/benches/src/beee/practicals.ts`, `apps/web/src/benches/MachinesBench.ts`, `apps/web/src/instruments/TransformerBenchPanel.tsx`, `apps/web/src/instruments/DcMachineBenchPanel.tsx`, `apps/web/src/instruments/CrossCheckPanel.tsx`
+* **Scope:** Interactive Variac + 230/115V exposed laminated-core transformer OC/SC & loaded efficiency test (`BEEE-07`); explodable 3D DC shunt machine cut-out (detachable stator yoke revealing field poles, rotor coils, 12-segment copper commutator, stationary carbon brushes & RPM-synced rotation) with live field/armature rheostats & open-field runaway alarm (`BEEE-08`); side-by-side closed-form vs `@techne/engine` MNA bridge parity cross-checker (`BEEE-11*`).
+* **Verification Gate:** OC test predicts core loss $W_0 \approx 62.2\,\text{W}$, SC test predicts copper loss $W_{sc} > 20\,\text{W}$, direct efficiency matches OC+SC prediction `< 1.2%`; lowering shunt field current raises DC motor speed while `KNOWN-BAD-RED` open-field triggers runaway `> 3500 RPM`; `BEEE-11*` analytical vs MNA matches `< 1e-6 V` & `< 1e-9 A`.
 
 ---
 

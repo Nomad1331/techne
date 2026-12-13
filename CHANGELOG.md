@@ -5,6 +5,25 @@
 
 ---
 
+## [0.12.0] - 2026-12-13 08:21 IST (Brick 12 & Phase 3 Complete — BEEE-07 Transformer OC/SC, BEEE-08 Explodable DC Machine Cut-Out & BEEE-11* Cross-Check)
+### Added / Changed
+- **Electrical Machines & Cross-Check Physics (`packages/engine/src/circuit/machines.ts`, `breadboard.ts`, `index.ts`, `tests/machines.test.ts`):**
+  - Built `solveTransformerBench()` (wrapper over `solveACPhasor` with `transformer_t` T-equivalent + post-$Z_1$ core voltage $V_1 - I_1 Z_1$ for exact OC core loss $W_0$, SC copper loss $W_{sc}$, and direct LOAD $\eta\%$) and `estimateEfficiencyFromOCSC()`.
+  - Built `solveDCMachine()` (KVL + magnetic saturation $\Phi(I_f)$ + steady-state torque balance covering field-weakening speed increase, `KNOWN-BAD-RED` open-field runaway `> 3500 RPM`, and DC Generator mode) plus `solveBridgeCrossCheck()`.
+  - Registered `XF:VAR_P1..XF:LOAD_B` in `createDefaultBenchRegistry()`.
+- **Dedicated 3D Transformer & Explodable DC Machine Cut-Out (`MachinesBench.ts`, `BenchViewport.tsx`, `instruments3d.ts`):**
+  - Built `MachinesBench3D`: `BEEE-07` (Variac console -> laminated E-I steel transformer with pri/sec copper bobbins -> OC/SC/Load rack + glowing load resistor) and `BEEE-08` (interactive starter/field-breaker console + **explodable 3D DC Machine Cut-Out** revealing 4 wound stator poles, 12-coil slotted armature, 12-segment copper commutator, stationary carbon brushes, and RPM-synced spinning fan).
+  - Strictly isolated DC PSU/DMM/Breadboard/Optical gear off the desk for `transformer` & `dc_machine` benches (`getInteractiveTargets()`).
+- **Interactive Controls & Analytical Parity (`TransformerBenchPanel.tsx`, `DcMachineBenchPanel.tsx`, `CrossCheckPanel.tsx`, `SchematicSync.tsx`, `ObservationDeck.tsx`, `labStore.tsx`, `App.tsx`, `practicals.ts`):**
+  - Added `<TransformerBenchPanel />`, `<DcMachineBenchPanel />` (switching `V_a` to `Gen R_L` cleanly in Generator mode), and `<CrossCheckPanel />` for **`BEEE-11*`**.
+  - Resolved every `pro` Verifier audit catch pre-push: corrected `lowerCradle`/`upperShell` `CylinderGeometry` `thetaStart` and fan blade rotation sign in `MachinesBench3D`, aligned `pCoreW` to post-$Z_1$ core node (`OC+SC Pred 79.83%` vs `Direct 79.74%`), wired `BEEE-07` secondary topology (`SC` / `LOAD` / `OC`) directly to actual 3D patch cords, fixed `Pull RL` lookup (`A18/A26` fallback) in `CrossCheckPanel`, and included `dcMachine.fieldOpenFault` + `transformer.mode` in `topologyMatchesTarget` dependencies.
+### Verification
+- `npm test`: `@techne/engine` `6` files / `31/31` passed (`697ms`); `@techne/web` `wireRouter.test.ts` `4/4` passed (`515ms`, zero `BEEE-07` chassis collisions).
+- `npm run typecheck`, `npm run build` (`8.71s`), `npm run build:offline` (`7.29s`, `3,114.71 kB` `dist-offline/index.html`), and `npm run verify:docs` (`DOC PARITY OK`): all exited `0`.
+- `npm run verify:e2e`: passed (`ok: true`, `0` console/page errors across all **12 experiments** including `BEEE-07` `61.8 W` core / `44.7 W` copper / `79.74%` vs `79.83%` eff, `BEEE-08` `1451 -> 2101 RPM` field weakening, `3588 RPM` open-field runaway alarm, `218.2 V` generator output, and `BEEE-11*` `EXACT PARITY` `2.8e-5 V` both loaded and after `Pull RL`); inspected `v6_beee07_xfmr.png`, `v6_beee08_dcmotor.png`, and `v6_beee11_crosscheck.png`.
+
+---
+
 ## [0.11.0] - 2026-12-13 08:05 IST (Brick 11 Complete — BEEE-05 Series RLC Resonance & BEEE-06 3-Phase Star/Delta Benches)
 ### Added / Changed
 - **AC Phasor & Two-Wattmeter Extensions (`packages/engine/src/circuit/ac_phasor.ts`, `breadboard.ts`, `types.ts`, `tests/ac_phasor.test.ts`):**

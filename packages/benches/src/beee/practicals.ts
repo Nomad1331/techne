@@ -225,6 +225,138 @@ export const BEEE_06_THREE_PHASE: PracticalBenchPreset = {
   ],
 };
 
+export const BEEE_07_TRANSFORMER: PracticalBenchPreset = {
+  id: 'BEEE-07',
+  shortCode: 'BEEE-07',
+  title: 'BEEE-07 · 1-Phase Transformer OC/SC & Efficiency',
+  subject: 'BEEE',
+  benchType: 'transformer',
+  defaultCamera: 'overview',
+  formulaNote: 'OC (230V): W_0 ≈ V_1^2/R_c core loss  |  SC (15V): W_sc = I^2 R_eq copper loss  |  η = P_out / (P_out + W_0 + x^2 W_sc)',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'AC_VOLTS',
+  initialTransformer: {
+    mode: 'OC',
+    variacVoltageV: 230,
+    frequencyHz: 50,
+    loadResistanceOhms: 50,
+    loadInductanceH: 0,
+  },
+  components: [],
+  assistedWires: [
+    { id: 'w-xf-1', from: 'XF:VAR_P1', to: 'XF:PRI_H1', color: '#ef4444' },
+    { id: 'w-xf-2', from: 'XF:VAR_P2', to: 'XF:PRI_H2', color: '#1e293b' },
+  ],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Transformer Efficiency vs Load',
+    xLabel: 'Primary Variac (V)',
+    yLabel: 'Input Power / Output Power (W)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [
+    {
+      id: 'b07-pri',
+      title: 'Energize primary winding from Variac (secondary open for OC test)',
+      detail: 'Patch XF:VAR_P1 -> XF:PRI_H1 and XF:VAR_P2 -> XF:PRI_H2.',
+      requiredWires: [
+        ['XF:VAR_P1', 'XF:PRI_H1'],
+        ['XF:VAR_P2', 'XF:PRI_H2'],
+      ],
+    },
+  ],
+};
+
+export const BEEE_08_DC_MACHINE: PracticalBenchPreset = {
+  id: 'BEEE-08',
+  shortCode: 'BEEE-08',
+  title: 'BEEE-08 · DC Motor/Generator & 3D Cut-Out Bench',
+  subject: 'BEEE',
+  benchType: 'dc_machine',
+  defaultCamera: 'overview',
+  formulaNote: 'Motor: N ∝ (V_a - I_a R_a) / Φ (field ↓ raises N!)  |  Generator: E_g = k·Φ·ω  |  Never open field!',
+  initialCh1V: 0,
+  initialCh1PowerOn: false,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'DC_VOLTS',
+  initialDcMachine: {
+    mode: 'MOTOR',
+    supplyVoltageV: 220,
+    armatureRheostatOhms: 0,
+    fieldRheostatOhms: 0,
+    loadTorqueNm: 1.2,
+    primeMoverRpm: 1500,
+    generatorLoadOhms: 40,
+    fieldOpenFault: false,
+    explodedCutout: true,
+  },
+  components: [],
+  assistedWires: [],
+  schematicHints: [],
+  plotSpec: {
+    title: 'DC Machine Speed / Voltage Characteristics',
+    xLabel: 'Armature Supply (V)',
+    yLabel: 'Speed (RPM) / Voltage (V)',
+    xKey: 'psuCh1V',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [],
+};
+
+export const BEEE_11_CROSSCHECK: PracticalBenchPreset = {
+  id: 'BEEE-11*',
+  shortCode: 'BEEE-11*',
+  title: 'BEEE-11* · Bridge Analytical vs MNA Cross-Check',
+  subject: 'BEEE',
+  benchType: 'breadboard',
+  defaultCamera: 'breadboard',
+  formulaNote: 'Cross-checks closed-form nodal/Thevenin equations V_A, V_B, I_L against live MNA simulation (< 1e-6 V diff)',
+  initialCh1V: 12,
+  initialCh1PowerOn: true,
+  initialCh2V: 0,
+  ch2PowerOn: false,
+  initialDmmMode: 'DC_VOLTS',
+  hasCrossCheck: true,
+  variableLoadId: 'RL',
+  components: [
+    { id: 'R1', kind: 'resistor', pins: ['A10', 'A18'], resistanceOhms: 1000 },
+    { id: 'R2', kind: 'resistor', pins: ['B18', 'BOT-:18'], resistanceOhms: 2200 },
+    { id: 'R3', kind: 'resistor', pins: ['A10', 'A26'], resistanceOhms: 1500 },
+    { id: 'R4', kind: 'resistor', pins: ['B26', 'BOT-:26'], resistanceOhms: 1000 },
+    { id: 'RL', kind: 'resistor', pins: ['C18', 'C26'], resistanceOhms: 680 },
+  ],
+  assistedWires: [
+    { id: 'w-b11-1', from: 'PHY8240D:CH1+', to: 'E10', color: '#ef4444' },
+    { id: 'w-b11-2', from: 'PHY8240D:CH1-', to: 'BOT-:5', color: '#1e293b' },
+    { id: 'w-b11-3', from: 'D18', to: 'DMM:VOmA', color: '#ef4444' },
+    { id: 'w-b11-4', from: 'DMM:COM', to: 'D26', color: '#1e293b' },
+  ],
+  schematicHints: [],
+  plotSpec: {
+    title: 'Bridge Offset V_AB vs Load R_L',
+    xLabel: 'Load Resistance R_L (Ω)',
+    yLabel: 'Bridge Differential V_AB (V)',
+    xKey: 'loadOhms',
+    yKey: 'dmmValue',
+  },
+  guidedSteps: [
+    {
+      id: 'b11-bridge',
+      title: 'Energize 4-arm asymmetric Wheatstone bridge and probe V_AB across RL',
+      detail: 'Wire CH1+ -> E10, CH1- -> BOT-:5, DMM VΩmA -> D18, and COM -> D26.',
+      requiredWires: [
+        ['PHY8240D:CH1+', 'E10'],
+        ['D18', 'DMM:VOmA'],
+      ],
+    },
+  ],
+};
+
 export const BEEE_02_SUPERPOSITION: PracticalBenchPreset = {
   id: 'BEEE-02',
   shortCode: 'BEEE-02',

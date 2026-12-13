@@ -241,7 +241,21 @@ function ComponentSymbol({
 }
 
 export function SchematicSync() {
-  const { spec, optics, solved, hoveredId, setHoveredId, acRlc, solvedAcRlc, threePhase, solvedThreePhase } = useLab();
+  const {
+    spec,
+    optics,
+    solved,
+    hoveredId,
+    setHoveredId,
+    acRlc,
+    solvedAcRlc,
+    threePhase,
+    solvedThreePhase,
+    transformer,
+    solvedTransformer,
+    dcMachine,
+    solvedDcMachine,
+  } = useLab();
   const [elkNodes, setElkNodes] = useState<NodeLayout[] | null>(null);
   const [elkEdges, setElkEdges] = useState<RoutedEdge[] | null>(null);
 
@@ -316,7 +330,13 @@ export function SchematicSync() {
 
   // Dynamic ELK orthogonal fallback for arbitrary Freestyle circuits
   useEffect(() => {
-    if (useDeclarative || spec.benchType === 'ac_rlc' || spec.benchType === 'three_phase') {
+    if (
+      useDeclarative ||
+      spec.benchType === 'ac_rlc' ||
+      spec.benchType === 'three_phase' ||
+      spec.benchType === 'transformer' ||
+      spec.benchType === 'dc_machine'
+    ) {
       setElkNodes(null);
       setElkEdges(null);
       return;
@@ -550,6 +570,84 @@ export function SchematicSync() {
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
           <span>3-Phase {threePhase.connection} Phasor Twin</span>
           <span>V_L/V_ph={(res?.lineToPhaseVoltageRatio ?? 0).toFixed(3)} · I_L/I_ph={(res?.lineToPhaseCurrentRatio ?? 0).toFixed(3)}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'transformer') {
+    const res = solvedTransformer;
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Variac Source */}
+          <circle cx={68} cy={92} r={18} fill="#0f141c" stroke="#f59e0b" strokeWidth={2} />
+          <text x={68} y={96} textAnchor="middle" fill="#f59e0b" fontSize={14} fontFamily="IBM Plex Mono, monospace">~</text>
+          <text x={68} y={125} textAnchor="middle" fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">V1 {(res?.v1V ?? 0).toFixed(0)}V</text>
+          <polyline points="86,62 178,62" fill="none" stroke="#ef4444" strokeWidth={2} />
+          <polyline points="86,122 178,122" fill="none" stroke="#64748b" strokeWidth={2} />
+          {/* Primary & Secondary Inductors + Laminated Core Bars */}
+          <path d="M 178 62 A 8 8 0 0 1 178 78 A 8 8 0 0 1 178 94 A 8 8 0 0 1 178 110 L 178 122" fill="none" stroke="#f59e0b" strokeWidth={2.2} />
+          <line x1={206} y1={52} x2={206} y2={132} stroke="#94a3b8" strokeWidth={2.4} />
+          <line x1={214} y1={52} x2={214} y2={132} stroke="#94a3b8" strokeWidth={2.4} />
+          <path d="M 242 62 A 8 8 0 0 0 242 78 A 8 8 0 0 0 242 94 A 8 8 0 0 0 242 110 L 242 122" fill="none" stroke="#38bdf8" strokeWidth={2.2} />
+          {/* Secondary Wires / OC / SC / Load */}
+          <polyline points="242,62 344,62" fill="none" stroke="#38bdf8" strokeWidth={2} />
+          <polyline points="242,122 344,122" fill="none" stroke="#64748b" strokeWidth={2} />
+          {res?.mode === 'SC' && <line x1={344} y1={62} x2={344} y2={122} stroke="#fbbf24" strokeWidth={3} />}
+          {res?.mode === 'LOAD' && (
+            <path d="M 344 62 L 344 74 L 352 80 L 336 88 L 352 96 L 336 104 L 344 110 L 344 122" fill="none" stroke="#22e56b" strokeWidth={2.2} />
+          )}
+          <text x={358} y={96} fill="#38bdf8" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            {res?.mode === 'SC' ? `SHORT (${(res?.i2A ?? 0).toFixed(1)}A)` : res?.mode === 'LOAD' ? `RL ${transformer.loadResistanceOhms}Ω` : `OPEN (${(res?.v2V ?? 0).toFixed(1)}V)`}
+          </text>
+          <text x={215} y={160} textAnchor="middle" fill="#cbd5e1" fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            Core W0={(res?.pCoreW ?? 0).toFixed(1)}W · Copper Wcu={(res?.pCopperW ?? 0).toFixed(1)}W · η={(res?.efficiencyPct ?? 0).toFixed(1)}%
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
+          <span>230/115V T-Equivalent Core Model</span>
+          <span>Mode: {transformer.mode}</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (spec.benchType === 'dc_machine') {
+    const res = solvedDcMachine;
+    const hazard = Boolean(res?.fieldRunawayWarning);
+    return (
+      <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
+        <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
+          {/* Shunt DC Supply + Armature + Field Parallel Branches */}
+          <polyline points="54,132 54,48 338,48 338,132 54,132" fill="none" stroke="#38bdf8" strokeWidth={2} />
+          <line x1={212} y1={48} x2={212} y2={132} stroke="#fbbf24" strokeWidth={2} />
+          <circle cx={54} cy={90} r={15} fill="#0f141c" stroke="#22e56b" strokeWidth={2} />
+          <text x={54} y={94} textAnchor="middle" fill="#22e56b" fontSize={10} fontWeight="700" fontFamily="IBM Plex Mono, monospace">{dcMachine.mode === 'MOTOR' ? 'Vs' : 'Load'}</text>
+          <text x={54} y={120} textAnchor="middle" fill="#cbd5e1" fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            {dcMachine.mode === 'MOTOR' ? `${dcMachine.supplyVoltageV}V` : `${dcMachine.generatorLoadOhms}Ω`}
+          </text>
+          {/* Shunt Field Branch with Open Breaker Switch */}
+          {dcMachine.fieldOpenFault ? (
+            <line x1={212} y1={58} x2={228} y2={70} stroke="#ff385c" strokeWidth={2.5} />
+          ) : (
+            <path d="M 212 70 A 6 6 0 0 1 212 82 A 6 6 0 0 1 212 94 A 6 6 0 0 1 212 106" fill="none" stroke="#fbbf24" strokeWidth={2.2} />
+          )}
+          <text x={224} y={92} fill={dcMachine.fieldOpenFault ? '#ff7a93' : '#fbbf24'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+            If={(res?.fieldCurrentA ?? 0).toFixed(2)}A
+          </text>
+          {/* Armature Circle */}
+          <circle cx={338} cy={90} r={22} fill="#0f141c" stroke={hazard ? '#ff385c' : '#22e56b'} strokeWidth={2.4} />
+          <text x={338} y={95} textAnchor="middle" fill={hazard ? '#ff385c' : '#22e56b'} fontSize={14} fontWeight="700" fontFamily="IBM Plex Mono, monospace">
+            {dcMachine.mode === 'MOTOR' ? 'M' : 'G'}
+          </text>
+          <text x={215} y={162} textAnchor="middle" fill={hazard ? '#ff385c' : '#cbd5e1'} fontSize={10} fontFamily="IBM Plex Mono, monospace">
+            N={(res?.speedRpm ?? 0).toFixed(0)} RPM · Ia={(res?.armatureCurrentA ?? 0).toFixed(1)}A · Eb={(res?.backEmfOrEgV ?? 0).toFixed(1)}V
+          </text>
+        </svg>
+        <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: hazard ? '#ff7a93' : 'var(--ink-mute)' }}>
+          <span>DC Shunt {dcMachine.mode} Equivalent</span>
+          <span>{hazard ? 'RUNAWAY HAZARD!' : 'Safe Active Excitation'}</span>
         </div>
       </div>
     );

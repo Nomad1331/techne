@@ -844,7 +844,10 @@ export class HardwareInstruments3D {
     }
   }
 
-  setStageLayout(benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase', showFgenCro = false) {
+  setStageLayout(
+    benchType: 'optics' | 'breadboard' | 'ac_rlc' | 'three_phase' | 'transformer' | 'dc_machine',
+    showFgenCro = false,
+  ) {
     const showDcGear = benchType === 'optics' || benchType === 'breadboard';
     this.psuRoot.visible = showDcGear;
     this.dmmRoot.visible = showDcGear;

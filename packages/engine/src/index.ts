@@ -7,3 +7,4 @@ export * from './circuit/nonlinear.js';
 export * from './circuit/transient.js';
 export * from './circuit/ac_phasor.js';
 export * from './circuit/resistor_codes.js';
+export * from './circuit/machines.js';

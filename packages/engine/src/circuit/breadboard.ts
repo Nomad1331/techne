@@ -88,6 +88,15 @@ export function createDefaultBenchRegistry(): TerminalRegistry {
     { id: '3P:Z2_B', instrument: 'three_phase_panel', label: 'Load Bank Z2 Terminal B', polarity: 'signal' },
     { id: '3P:Z3_A', instrument: 'three_phase_panel', label: 'Load Bank Z3 Terminal A', polarity: 'signal' },
     { id: '3P:Z3_B', instrument: 'three_phase_panel', label: 'Load Bank Z3 Terminal B', polarity: 'signal' },
+    // Single-Phase Transformer OC/SC Bench terminals (BEEE-07)
+    { id: 'XF:VAR_P1', instrument: 'ac_decade', label: 'Variac Phase Output', polarity: 'signal' },
+    { id: 'XF:VAR_P2', instrument: 'ac_decade', label: 'Variac Neutral', polarity: 'neutral' },
+    { id: 'XF:PRI_H1', instrument: 'ac_decade', label: 'Transformer Primary H1', polarity: 'signal' },
+    { id: 'XF:PRI_H2', instrument: 'ac_decade', label: 'Transformer Primary H2', polarity: 'neutral' },
+    { id: 'XF:SEC_X1', instrument: 'ac_decade', label: 'Transformer Secondary X1', polarity: 'signal' },
+    { id: 'XF:SEC_X2', instrument: 'ac_decade', label: 'Transformer Secondary X2', polarity: 'neutral' },
+    { id: 'XF:LOAD_A', instrument: 'ac_decade', label: 'Secondary Load Terminal A', polarity: 'signal' },
+    { id: 'XF:LOAD_B', instrument: 'ac_decade', label: 'Secondary Load Terminal B', polarity: 'neutral' },
   ]);
 }
 

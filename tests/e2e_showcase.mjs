@@ -366,6 +366,96 @@ async function run() {
       await page.screenshot({ path: `${SHOT_DIR}/v5_beee06_3phase.png` });
     }
 
+    // ── 10. BEEE-07 1-Phase Transformer OC / SC / Load Efficiency ─────────
+    await page.getByTestId('experiment-select').selectOption('BEEE-07');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-transformer"]');
+    await page.waitForTimeout(250);
+
+    const xfOcCore = parseMeasurement(await page.getByTestId('xf-pcore-w').innerText()).val;
+    if (!(xfOcCore > 58 && xfOcCore < 66)) {
+      throw new Error(`Expected BEEE-07 OC core loss ~62.2W, got ${xfOcCore}W`);
+    }
+
+    await page.getByTestId('xf-mode-SC').click();
+    await page.waitForTimeout(200);
+    const xfScCopper = parseMeasurement(await page.getByTestId('xf-pcu-w').innerText()).val;
+    if (!(xfScCopper > 20)) {
+      throw new Error(`Expected BEEE-07 SC copper loss > 20W, got ${xfScCopper}W`);
+    }
+
+    await page.getByTestId('xf-mode-LOAD').click();
+    await page.waitForTimeout(250);
+    const xfEffSummary = await page.getByTestId('xf-eff-pct').innerText();
+    if (!xfEffSummary.includes('Direct') || !xfEffSummary.includes('OC+SC Pred')) {
+      throw new Error(`Expected LOAD + OC+SC efficiency prediction summary, got "${xfEffSummary}"`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v6_beee07_xfmr.png` });
+    }
+
+    // ── 11. BEEE-08 Explodable DC Machine Cut-Out + Open-Field Runaway ────
+    await page.getByTestId('experiment-select').selectOption('BEEE-08');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-dc-machine"]');
+    await page.waitForTimeout(300);
+
+    const dcmBaseRpm = parseMeasurement(await page.getByTestId('dcm-rpm').innerText()).val;
+    await page.getByTestId('dcm-rf-slider').fill('180');
+    await page.waitForTimeout(150);
+    const dcmWeakRpm = parseMeasurement(await page.getByTestId('dcm-rpm').innerText()).val;
+    if (!(dcmWeakRpm > dcmBaseRpm * 1.15)) {
+      throw new Error(`Expected weakening field to increase RPM (${dcmBaseRpm} -> ${dcmWeakRpm})`);
+    }
+
+    // Trigger KNOWN-BAD-RED open-field fault -> runaway hazard banner + RPM > 3500!
+    await page.getByTestId('dcm-field-open-btn').click();
+    await page.waitForTimeout(200);
+    await page.waitForSelector('[data-testid="dcm-runaway-warning"]');
+    const dcmRunawayRpm = parseMeasurement(await page.getByTestId('dcm-rpm').innerText()).val;
+    if (!(dcmRunawayRpm > 3500)) {
+      throw new Error(`Expected open-field runaway > 3500 RPM, got ${dcmRunawayRpm}`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v6_beee08_dcmotor.png` });
+    }
+
+    // Restore field circuit & check weakened vs rated Generator terminal voltage
+    await page.getByTestId('dcm-field-open-btn').click();
+    await page.getByTestId('dcm-mode-gen').click();
+    await page.waitForTimeout(150);
+    const dcmGenWeakV = parseMeasurement(await page.getByTestId('dcm-emf-v').innerText()).val;
+    await page.getByTestId('dcm-rf-slider').fill('0');
+    await page.waitForTimeout(150);
+    const dcmGenV = parseMeasurement(await page.getByTestId('dcm-emf-v').innerText()).val;
+    if (!(dcmGenV > dcmGenWeakV && dcmGenV > 190)) {
+      throw new Error(`Expected DC generator rated terminal > 190V & > weakened ${dcmGenWeakV}V, got ${dcmGenV}V`);
+    }
+
+    // ── 12. BEEE-11* Analytical vs MNA Cross-Check Bench ──────────────────
+    await page.getByTestId('experiment-select').selectOption('BEEE-11*');
+    await page.getByTestId('tab-instruments').click();
+    await page.waitForSelector('[data-testid="panel-crosscheck"]');
+    await page.waitForTimeout(250);
+
+    const ccStatus = await page.getByTestId('crosscheck-status').innerText();
+    const ccDiff = Number((await page.getByTestId('crosscheck-va-diff').innerText()).trim());
+    if (!ccStatus.includes('EXACT PARITY') || !(ccDiff < 1e-4)) {
+      throw new Error(`Expected BEEE-11* EXACT PARITY < 1e-4, got ${ccStatus} (diff=${ccDiff})`);
+    }
+    // Pull RL and verify open-circuit bridge parity still holds!
+    await page.getByTestId('toggle-load-btn').click();
+    await page.waitForTimeout(150);
+    const ccStatusPull = await page.getByTestId('crosscheck-status').innerText();
+    if (!ccStatusPull.includes('EXACT PARITY')) {
+      throw new Error(`Expected BEEE-11* EXACT PARITY even after pulling RL, got ${ccStatusPull}`);
+    }
+    await page.getByTestId('toggle-load-btn').click();
+    await page.waitForTimeout(120);
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v6_beee11_crosscheck.png` });
+    }
+
     if (consoleErrors.length || pageErrors.length) {
       throw new Error(JSON.stringify({ consoleErrors, pageErrors }));
     }
@@ -381,8 +471,11 @@ async function run() {
           beee04: { powersMw: mptPowersMw },
           beee05: { offResMa: rlcOffRes.val, resMa: rlcResMa.val, phaseDeg: rlcPhaseDeg, badge: rlcBadge },
           beee06: { starV, starI, starIn0, faultIr, faultIn, deltaV, deltaI },
+          beee07: { ocCoreW: xfOcCore, scCopperW: xfScCopper, effSummary: xfEffSummary },
+          beee08: { baseRpm: dcmBaseRpm, weakRpm: dcmWeakRpm, runawayRpm: dcmRunawayRpm, genV: dcmGenV },
           beee09RegV: b09Reg.val,
           beee10: { vcqDcV: b10DcQ.val, gainLinear, linearBadge: badgeLinear, clipBadge: badgeClip },
+          beee11: { status: ccStatus, vaDiff: ccDiff },
           freestylePlaced3DPart: inspText.trim(),
           fuse10ATripped: true,
           consoleErrors: 0,

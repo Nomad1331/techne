@@ -8,11 +8,14 @@ import {
   type LabMode,
 } from './data/experiments.js';
 import { AcRlcBenchPanel } from './instruments/AcRlcBenchPanel.js';
+import { CrossCheckPanel } from './instruments/CrossCheckPanel.js';
+import { DcMachineBenchPanel } from './instruments/DcMachineBenchPanel.js';
 import { DigitalMultimeter } from './instruments/DigitalMultimeter.js';
 import { PhysitechPHY8240D } from './instruments/PhysitechPHY8240D.js';
 import { ResistorCodeLab } from './instruments/ResistorCodeLab.js';
 import { SignalScopeRack } from './instruments/SignalScopeRack.js';
 import { ThreePhaseBenchPanel } from './instruments/ThreePhaseBenchPanel.js';
+import { TransformerBenchPanel } from './instruments/TransformerBenchPanel.js';
 import { ObservationDeck } from './lab/ObservationDeck.js';
 import { BenchViewport } from './scene/BenchViewport.js';
 import { SchematicSync } from './schematic/SchematicSync.js';
@@ -41,12 +44,16 @@ function WorkbenchInner() {
     optics,
     acRlc,
     threePhase,
+    transformer,
+    dcMachine,
     wires,
     components,
     observations,
     solved,
     solvedAcRlc,
     solvedThreePhase,
+    solvedTransformer,
+    solvedDcMachine,
     guidedProgress,
     topologyMatchesTarget,
     selectExperiment,
@@ -72,20 +79,28 @@ function WorkbenchInner() {
       ? `${((solvedAcRlc?.branchCurrents.AMM?.mag ?? 0) * 1000).toFixed(1)} mA`
       : spec.benchType === 'three_phase'
         ? `${(solvedThreePhase?.totalActivePowerW ?? 0).toFixed(0)} W`
-        : solved.dmmReading
-          ? solved.dmmReading.fuseBlown
-            ? 'FUSE BLOWN'
-            : solved.dmmReading.mode === 'OFF'
-              ? 'OFF'
-              : formatCompact(solved.dmmReading.value, solved.dmmReading.unit)
-          : '--';
+        : spec.benchType === 'transformer'
+          ? `${(solvedTransformer?.pInputW ?? 0).toFixed(1)} W`
+          : spec.benchType === 'dc_machine'
+            ? `${(solvedDcMachine?.speedRpm ?? 0).toFixed(0)} RPM`
+            : solved.dmmReading
+              ? solved.dmmReading.fuseBlown
+                ? 'FUSE BLOWN'
+                : solved.dmmReading.mode === 'OFF'
+                  ? 'OFF'
+                  : formatCompact(solved.dmmReading.value, solved.dmmReading.unit)
+              : '--';
 
   const ch1Text =
     spec.benchType === 'ac_rlc'
       ? `AC ${acRlc.frequencyHz}Hz · ${acRlc.rmsV}V`
       : spec.benchType === 'three_phase'
         ? `${threePhase.connection} ${threePhase.lineVoltageRmsV}V`
-        : !psu.ch1.powerOn
+        : spec.benchType === 'transformer'
+          ? `XF ${transformer.mode} · ${transformer.variacVoltageV}V`
+          : spec.benchType === 'dc_machine'
+            ? `${dcMachine.mode} · ${dcMachine.supplyVoltageV}V`
+            : !psu.ch1.powerOn
           ? 'CH1 OFF'
           : solved.ch1State?.fuseBlown
             ? 'CH1 FUSE!'
@@ -217,7 +232,11 @@ function WorkbenchInner() {
                     ? `AC Phasor Loop · ${wires.length} wires`
                     : spec.benchType === 'three_phase'
                       ? `3-Phase ${threePhase.connection} Network · ${wires.length} wires`
-                      : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
+                      : spec.benchType === 'transformer'
+                        ? `1-Ph Transformer ${transformer.mode} · ${wires.length} wires`
+                        : spec.benchType === 'dc_machine'
+                          ? `DC Shunt ${dcMachine.mode} · Cut-Out Active`
+                          : `${solved.netlist.stats.activeNetCount} nets · ${components.length} parts · ${wires.length} wires`}
                 </span>
               </div>
 
@@ -490,6 +509,12 @@ function WorkbenchInner() {
 
                   {spec.benchType === 'three_phase' && <ThreePhaseBenchPanel />}
 
+                  {spec.benchType === 'transformer' && <TransformerBenchPanel />}
+
+                  {spec.benchType === 'dc_machine' && <DcMachineBenchPanel />}
+
+                  {spec.hasCrossCheck && <CrossCheckPanel />}
+
                   {spec.hasFgenCro && <SignalScopeRack />}
 
                   {Boolean(spec.colorCodeTargetId) && <ResistorCodeLab />}
@@ -541,7 +566,7 @@ function WorkbenchInner() {
 
               {deckTab === 'observations' && <ObservationDeck />}
 
-              {spec.benchType !== 'ac_rlc' && spec.benchType !== 'three_phase' && solved.solution.diagnostics.length > 0 && (
+              {(spec.benchType === 'optics' || spec.benchType === 'breadboard') && solved.solution.diagnostics.length > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {solved.solution.diagnostics.map((d, idx) => (
                     <div
@@ -579,9 +604,17 @@ function WorkbenchInner() {
                 ? solvedThreePhase?.converged
                   ? '3-PHASE CONVERGED'
                   : '3-PHASE SOLVE FAILED'
-                : solved.solution.converged
-                  ? 'MNA CONVERGED'
-                  : 'SOLVER FAILED'}
+                : spec.benchType === 'transformer'
+                  ? solvedTransformer?.converged
+                    ? 'TRANSFORMER CONVERGED'
+                    : 'XFMR SOLVE FAILED'
+                  : spec.benchType === 'dc_machine'
+                    ? solvedDcMachine?.fieldRunawayWarning
+                      ? 'OVERSPEED RUNAWAY!'
+                      : 'DC MACHINE SOLVED'
+                    : solved.solution.converged
+                      ? 'MNA CONVERGED'
+                      : 'SOLVER FAILED'}
           </span>
           {spec.benchType === 'ac_rlc' ? (
             <>
@@ -592,6 +625,16 @@ function WorkbenchInner() {
             <>
               <span>{threePhase.connection}</span>
               <span>P={solvedThreePhase?.totalActivePowerW.toFixed(1) ?? '0.0'} W</span>
+            </>
+          ) : spec.benchType === 'transformer' ? (
+            <>
+              <span>Mode: {transformer.mode}</span>
+              <span>V2={(solvedTransformer?.v2V ?? 0).toFixed(1)} V</span>
+            </>
+          ) : spec.benchType === 'dc_machine' ? (
+            <>
+              <span>{dcMachine.mode}</span>
+              <span>N={(solvedDcMachine?.speedRpm ?? 0).toFixed(0)} RPM</span>
             </>
           ) : (
             <>
