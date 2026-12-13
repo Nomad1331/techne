@@ -5,6 +5,19 @@
 
 ---
 
+## [0.16.0] - 2026-12-13 13:08 IST (Brick 16 — AMRD Mechanics Statics, Beams, Dynamics & D-H Kinematics Kernel)
+- **Headless Physics Kernel (`packages/engine/src/mechanics/`, re-exported in `packages/engine/src/index.ts`):**
+  - `statics.ts` (`AMRD-01..06, 11`): Coplanar concurrent & non-concurrent force system resolution, polygon tip-to-tail vertices, force-table center-pin contact check, Varignon perpendicular distance & X/Y line-of-action intercepts, Lami's theorem with half-plane/collinear guards, 90°/arbitrary-angle Bell Crank Lever moments & fulcrum reaction, and Jib Crane 2×2 equilibrium matrix solver via shared `DenseMatrixSystem` (compression vs tension signs & triangle inequality checks).
+  - `beams.ts` (`AMRD-07, 12`): Statically determinate beam reactions for `Roller`, `Hinge`/`Pin`, and `Fixed` (cantilever / overhanging) supports under point forces (angled/vertical), applied couples, UDL, UVL, and trapezoidal loads, plus analytical SFD $V(x)$ / BMD $M(x)$ sampler with zero-shear bisection and unrestrained dual-roller `Fx` guards.
+  - `dynamics.ts` (`AMRD-08, 09`): Inclined-plane Coulomb friction (`STATIC` / `SLIPPING_UP` / `SLIPPING_DOWN`, angle of repose $\tan^{-1}\mu_s$, coupled pulley pan inertia `m_block + m_pan`, surface presets), vertical drop restitution sequence (`h_k = h_1 e^{2k}`, over-unity `h_2 > h_1` rejection), and 1D direct impact solver.
+  - `kinematics.ts` (`AMRD-10`): Standard D-H transformation chain ($A_i = R_z(\theta)T_z(d)T_x(a)R_x(\alpha)$), 6 robot presets (`planar_2r`, `planar_3r`, `articulated_3r`, `scara_rrpr`, `stanford_6dof`, `puma_6r`), 6×N geometric Jacobian, closed-form 2R IK, and DLS Levenberg-Marquardt N-DOF pose IK via `DenseMatrixSystem`.
+- **Independent Verifier Audit & Fixes (`Brick 16 Pro Verifier`, logged as `[2026-12-13 · LOG-06]` in `I:\Career\IMPROVS.md`):**
+  - Fixed `solveInverseKinematics` $180^\circ$ antipodal orientation saddle (`rotErr` switched to exact geodesic $\arccos((\operatorname{tr}(R_{\text{des}}R_{\text{cur}}^T)-1)/2)$ with $(R_\Delta + I)$ eigenvector escape) and bypassed `[-180, 180]` signed wrapping on bounded mechanical joint stops; tightened gimbal-lock threshold (`1e-12`), aligned default `posTolM = 1e-6`, guarded `bounceCount: NaN`, and refined beam discontinuity `eps`.
+- **Verification (directly observed after final edit):**
+  - `npm run typecheck`: exit `0` across `@techne/engine`, `@techne/benches`, `@techne/web`.
+  - `npm test`: `@techne/engine` `10/10` files (`49/49` tests including `7/7` in `packages/engine/tests/mechanics.test.ts` covering `< 1e-6 m` D-H round-trips & `KNOWN-BAD-RED` cases) + `@techne/web` `1/1` file (`4/4` tests).
+  - `npm run build`: `✓ built in 10.23s`.
+
 ## [0.15.1] - 2026-12-13 12:35 IST (AP-09 Hardware Upgrade — LEAI-50 / PC-101 Planck's Constant Measuring Instrument)
 - **Trigger & Root-Cause Log:** Talha identified that `AP-09` had collapsed into an abstract box + wavelength/voltage sliders rather than the real lab instrument; logged `[2026-12-13 · LOG-05]` in `I:\Career\IMPROVS.md` and replaced the rig with the **LEAI-50 / PC-101 Planck's Constant Measuring Instrument** matching [`https://www.youtube.com/watch?v=MJdZdlC6j8s`](https://www.youtube.com/watch?v=MJdZdlC6j8s) (`Plank's Constant`, Autonomous Academy, `412s`, verified via `verify_videos.mjs`).
 - **Physics & Preset Upgrade (`packages/engine/src/optics/interference.ts`, `packages/benches/src/types.ts`, `packages/benches/src/ap/practicals.ts`, `apps/web/src/data/experiments.ts`, `data/practicals_catalog.json`, `docs/LAB_VIDEOS.md`):**

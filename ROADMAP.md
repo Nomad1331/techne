@@ -136,11 +136,12 @@
 
 ---
 
-## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..12`)
+## Phase 5: AMRD Mechanics, Friction & Robot Kinematics (`AMRD-01..12`) 🟡
 
-### [ ] Brick 16: Mechanics Statics & Dynamics Kernel (`packages/engine/src/mechanics/*.ts`) 🔴
-* **Scope:** Resolved parts & concurrent equilibrium (`AMRD-01`), polygon closure (`AMRD-02`), non-concurrent resultant & moments (`AMRD-03, 05`), Lami & Jib crane boom/tie forces (`AMRD-04, 06`), beam support reactions (`UDL`, `UVL`, `Trapezoidal`, `Point`, `Roller/Hinge/Fixed`, `AMRD-07`), static/kinetic dry friction hysteresis ($\tan\theta > \mu_s$, `AMRD-08`), elastic restitution $e$ (`AMRD-09`), and 2-DOF/6-DOF D-H homogeneous matrices ($T_0^n = \prod A_i$) + IK (`AMRD-10`).
-* **Verification Gate:** Unit + `KNOWN-BAD-RED` suite checking $\sum F_x = 0, \sum F_y = 0, \sum M = 0$, Jib crane boom compression vs tie tension signs, $\mu_s$ slip threshold, and D-H forward/inverse round-trip error $< 10^{-6}$.
+### [x] Brick 16: Mechanics Statics & Dynamics Kernel (`packages/engine/src/mechanics/*.ts`) 🟢
+* **Target Files:** `packages/engine/src/mechanics/statics.ts`, `packages/engine/src/mechanics/beams.ts`, `packages/engine/src/mechanics/dynamics.ts`, `packages/engine/src/mechanics/kinematics.ts`, `packages/engine/src/index.ts`, `packages/engine/tests/mechanics.test.ts`
+* **Scope:** Resolved parts & concurrent equilibrium (`AMRD-01`), polygon closure (`AMRD-02`), non-concurrent resultant & moments (`AMRD-03, 05, 11`), Lami & Jib crane boom/tie forces (`AMRD-04, 06`), beam support reactions (`UDL`, `UVL`, `Trapezoidal`, `Point`, `Moment`, `Roller/Hinge/Fixed`, `AMRD-07, 12`), static/kinetic dry friction hysteresis ($\tan\theta > \mu_s$, `AMRD-08`), elastic restitution $e$ (`AMRD-09`), and 2-DOF/6-DOF D-H homogeneous matrices ($T_0^n = \prod A_i$) + IK (`AMRD-10`).
+* **Verification Gate:** `npm run typecheck` (`0` errors across all 3 workspaces), `npm test` (`10/10` engine files / `49/49` tests + `1/1` web file / `4/4` tests), `npm run build` (`10.23s`), plus independent `Brick 16 Pro Verifier` audit & `KNOWN-BAD-RED` regressions (`180°` orientation flip, `[0, 270]` stop clamp, half-plane Lami, empty-list equilibrium, dual-roller `Fx`, over-unity restitution $h_2 > h_1$, `< 1e-6 m` D-H IK round-trip).
 
 ### [ ] Brick 17: Interactive 3D Mechanics Rigs (`AMRD-01..09`) 🔴
 * **Scope:** Circular force table / resolved parts (`AMRD-01`), polygon force board (`AMRD-02`), non-concurrent moment table (`AMRD-03`), Lami ring rig (`AMRD-04`), Bell crank lever (`AMRD-05`), Jib crane boom+tie spring-balance rig (`AMRD-06`), Load-cell Beam rig (`AMRD-07`), Crankable Inclined Plane (`AMRD-08`), Sphere/pendulum collision rig (`AMRD-09`).

@@ -11,3 +11,7 @@ export * from './circuit/machines.js';
 export * from './optics/interference.js';
 export * from './sensors/solid_state.js';
 export * from './sensors/electron_microscopy.js';
+export * from './mechanics/statics.js';
+export * from './mechanics/beams.js';
+export * from './mechanics/dynamics.js';
+export * from './mechanics/kinematics.js';
