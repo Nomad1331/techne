@@ -5,6 +5,20 @@
 
 ---
 
+## [1.0.3] - 2026-12-14 15:15 IST (Solid Multi-Part CAD Exploded DC Machines, PBD Collision-Based Wire Physics & Upright Zener Regulator Setup)
+* **True Multi-Part Solid Exploded Views (`BEEE-08` — `MachinesBench.ts`, `e2e_showcase.mjs`):**
+  * Replaced zero-thickness partial cylinder sheets with extruded solid thick-walled split yokes (`makeThickArcShell` for Cobalt-Teal TEFC DC Motor, `makeThickOctagonSplit` for Emerald Octagonal DC Shunt Generator) with machined split flanges, eyebolt, solid terminal bosses, and CAD guide dowels visible during explosion.
+  * Added axially sliding cast front & rear bearing end-shields (`motorFrontBell`, `motorRearBell`, `genFrontBell`, `genRearBell`) riding smoothly along elongated drive shafts (`motorShaft`, `mgShaft`) alongside detailed laminated slotted steel cores, axial copper armature bars, end-winding coils, 16-segment copper/mica commutators, cooling fans, brush holders, and 4 internal wound shunt field poles (`buildDetailedArmature`) in BOTH Motor and Generator rigs.
+* **Collision-Based PBD Multi-Wire Rope Physics (`wireRouter.ts`, `WireHarness3D.ts`, `BreadboardBench.ts`, `wireRouter.test.ts`):**
+  * Implemented simultaneous multi-wire Position-Based Dynamics solver `routeAllBenchWires` enforcing tabletop gravity sag, inextensible Gauss-Seidel segment lengths, flexural smoothness, rotatable OBB chassis clearance, placed `BB_COMP_*` component dome obstacles (`BreadboardBench.ts`), and 3D segment-to-segment capsule collision separation (`findWireToWireCollisions`) so crossing bench leads drape cleanly over one another without intersecting.
+  * Replaced sharp 5-point jumper corner seeds with smooth cosine-arch solid-core jumper curves and added PBD multi-wire crossing + `KNOWN-BAD-RED` collision regression tests (`wireRouter.test.ts` `6/6` passed).
+* **Zener Regulator 2D Schematic Orientation & Clean Breadboard Layout (`BEEE-09` — `SchematicSync.tsx`, `practicals.ts`):**
+  * Fixed declarative `'V'` & `'H'` component orientation logic in `SchematicSync.tsx` relative to the ground reference net (`gndNet`) and neighbor buses so `DZ1` (`pins: [anode, cathode]`) draws upright (`rot = -90`, orange Z-bar at top `+5.12V`, anode at bottom `GND`) with zero crossed wires (and still reflects reversed polarity if plugged in backwards), plus clean non-overlapping voltage/load label spacing.
+  * Separated `BEEE-09` breadboard components cleanly across upper and lower halves (`Rs` `B8->B13`, `DZ1` `D18->D13`, amber DIP trench bridge `E13->F13`, `RL` `G13->G18` with ground jumpers `E18->BOT-:17` / `J18->BOT-:21` and front-side probes `I13->DMM:VOmA` / `DMM:COM->BOT-:24`), and refreshed showcase PNGs ([`beee08_dc_machine.png`](file:///I:/Career/techne/docs/screenshots/beee08_dc_machine.png), [`ap07_photodiode.png`](file:///I:/Career/techne/docs/screenshots/ap07_photodiode.png), [`beee01_breadboard.png`](file:///I:/Career/techne/docs/screenshots/beee01_breadboard.png)).
+* **Verified Clean (post-edit):** `npm run typecheck` (`0` errors across `@techne/engine`, `@techne/benches`, `@techne/web`), `npm test` (`70/70` Vitest tests: `50` engine, `10` benches, `10` web), `npm run build` (`8.77s`), `npm run build:offline` (`8.90s`, `3,560.54 kB`), `npm run verify:docs`, `npm run verify:e2e` (`ok: true`, `0` console/page errors, incl. exploded motor/generator captures), and `npm run verify:offline` (`3560538` bytes, `0` external requests, `0` console/page errors).
+
+---
+
 ## [1.0.2] - 2026-12-14 12:24 IST (RPS & DMM Hardware Fidelity, Smooth Draped Wiring, 3-Phase Load Bank, Distinct DC Motor/Generator & 5-Hole Breadboard Leads)
 * **PHY 8240D Dual RPS & Shared HV Unlock (`instruments3d.ts`, `PhysitechPHY8240D.tsx`, `BenchViewport.tsx`, `labStore.tsx`):**
   * Replaced flat panel geometry with brushed aluminum faceplate, cream louvered vents, beveled neon-green 7-segment LEDs (`digitW=35` so `220.0` clears `CC`), `INT/EXT` chrome toggles, `100 V` input sockets, master `MAINS` toggle powering CH1 & CH2 together, and shared `psuHvUnlocked` state synced across HUD sliders and 3D knob drags (`0–30 V` spec or `0–250 V` HV unlock).

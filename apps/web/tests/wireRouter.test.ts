@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   findCurveCollisions,
+  findWireToWireCollisions,
+  routeAllBenchWires,
   routeBenchWire,
   type ChassisObstacle,
   type WireTerminalPose,
@@ -407,5 +409,106 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
       const maxY = Array.from({ length: 41 }, (_, s) => curve.getPoint(s / 40).y).reduce((m, y) => Math.max(m, y), 0);
       expect(maxY, `BEEE-02 wire ${i} spiked upward to y=${maxY}`).toBeLessThan(1.05);
     });
+  });
+
+  it('PASS + KNOWN-BAD-RED: resolves simultaneous multi-wire PBD capsule collisions cleanly', () => {
+    const psuPos = new THREE.Vector3(-4.15, 0.02, -0.55);
+    const psuQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.24, 0));
+    const dmmPos = new THREE.Vector3(4.65, 0.02, 0.55);
+
+    const psuOut = (lx: number, ly: number, lz: number): WireTerminalPose => ({
+      position: new THREE.Vector3(lx, ly, lz).applyQuaternion(psuQuat).add(psuPos),
+      normal: new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize(),
+      isBreadboard: false,
+    });
+    const bbHole = (col: number, zLocal: number): WireTerminalPose => ({
+      position: new THREE.Vector3(0.2 + (col - 32) * 0.092, 0.225, 0.95 + zLocal),
+      normal: new THREE.Vector3(0, 1, 0),
+      isBreadboard: true,
+    });
+
+    const { obs: dmmObs, jack: dmmJack } = makeTiltedDmmObstacle(dmmPos);
+    const psuLocalBox = new THREE.Box3(new THREE.Vector3(-1.95, 0.08, -1.3), new THREE.Vector3(1.95, 2.4, 1.3));
+    const psuWorldM = new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1));
+
+    const obstacles: ChassisObstacle[] = [
+      {
+        id: 'PHY8240D',
+        box: psuLocalBox.clone().applyMatrix4(psuWorldM),
+        localBox: psuLocalBox,
+        invMatrix: psuWorldM.clone().invert(),
+        allowTopPass: false,
+      },
+      dmmObs,
+      {
+        id: 'BREADBOARD_830',
+        box: new THREE.Box3(new THREE.Vector3(-2.83, 0, -0.125), new THREE.Vector3(3.23, 0.22, 2.025)),
+        allowTopPass: true,
+      },
+      {
+        id: 'BB_COMP_DZ1',
+        box: new THREE.Box3(new THREE.Vector3(-1.55, 0.25, 0.6), new THREE.Vector3(-1.05, 0.4, 0.72)),
+        allowTopPass: true,
+        isComponent: true,
+      },
+    ];
+
+    const specList = [
+      { id: 'w1', a: psuOut(-0.63, 0.61, 1.54), b: bbHole(13, -0.56), radius: 0.021 },
+      { id: 'w2', a: psuOut(-1.02, 0.61, 1.54), b: bbHole(5, 0.86), radius: 0.021 },
+      { id: 'w3', a: psuOut(0.95, 0.61, 1.54), b: bbHole(23, 0.376), radius: 0.021 },
+      { id: 'w4', a: psuOut(0.55, 0.61, 1.54), b: bbHole(26, 0.86), radius: 0.021 },
+      { id: 'w5', a: bbHole(22, -0.56), b: dmmJack(0.49, 1.07), radius: 0.021 },
+      { id: 'w6', a: dmmJack(0.0, 1.07), b: bbHole(22, 0.86), radius: 0.021 },
+      { id: 'wj1', a: bbHole(18, -0.192), b: bbHole(18, 0.192), radius: 0.0145 },
+      { id: 'wj_over', a: bbHole(15, -0.192), b: bbHole(15, -0.56), radius: 0.0145 },
+    ];
+
+    const curves = routeAllBenchWires(specList, obstacles);
+    expect(curves).toHaveLength(specList.length);
+    curves.forEach((curve, idx) => {
+      assertSmoothWire(curve, obstacles, `PBD wire ${specList[idx].id}`);
+    });
+
+    const wireHits = findWireToWireCollisions(
+      curves.map((c, idx) => ({ id: specList[idx].id, curve: c, radius: specList[idx].radius })),
+      36,
+      0.002,
+    );
+    expect(wireHits, `Expected 0 wire-to-wire collisions, got ${JSON.stringify(wireHits)}`).toEqual([]);
+
+    // Explicit same-corridor X-crossing test: two bench leads forced across the exact same mat corridor must separate vertically
+    const crossingCurves = routeAllBenchWires(
+      [
+        { id: 'c1', a: psuOut(-0.63, 0.61, 1.54), b: dmmJack(0.49, 1.07), radius: 0.021 },
+        { id: 'c2', a: psuOut(0.95, 0.61, 1.54), b: bbHole(5, 0.86), radius: 0.021 },
+        { id: 'c3', a: bbHole(58, -0.56), b: psuOut(-1.02, 0.61, 1.54), radius: 0.021 },
+      ],
+      obstacles,
+    );
+    crossingCurves.forEach((curve, idx) => assertSmoothWire(curve, obstacles, `Crossing pair ${idx}`));
+    const crossingHits = findWireToWireCollisions(
+      crossingCurves.map((c, idx) => ({ id: `c${idx + 1}`, curve: c, radius: 0.021 })),
+      40,
+      0.002,
+    );
+    expect(crossingHits, `Crossing bench leads collided: ${JSON.stringify(crossingHits)}`).toEqual([]);
+
+    // KNOWN-BAD-RED: Crossing straight wires in the same plane must trigger wire-to-wire detector
+    const crossA = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1, 0.2, 1),
+      new THREE.Vector3(0, 0.2, 1),
+      new THREE.Vector3(1, 0.2, 1),
+    ]);
+    const crossB = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.2, 0),
+      new THREE.Vector3(0, 0.2, 1),
+      new THREE.Vector3(0, 0.2, 2),
+    ]);
+    const knownBadHits = findWireToWireCollisions([
+      { id: 'crossA', curve: crossA, radius: 0.021 },
+      { id: 'crossB', curve: crossB, radius: 0.021 },
+    ]);
+    expect(knownBadHits.length).toBeGreaterThan(0);
   });
 });

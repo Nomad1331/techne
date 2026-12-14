@@ -14,6 +14,15 @@ export interface ChassisObstacle {
   invMatrix?: THREE.Matrix4;
   /** Low flat trays/boards (like breadboards or decade trays) over which short bridges may arch safely. */
   allowTopPass?: boolean;
+  /** Compact component mounted on a breadboard matrix so crossing leads arch over its body. */
+  isComponent?: boolean;
+}
+
+export interface BenchWireInput {
+  id: string;
+  a: WireTerminalPose;
+  b: WireTerminalPose;
+  radius?: number;
 }
 
 const DESK_REST_Y = 0.135;
@@ -66,13 +75,150 @@ export function findCurveCollisions(
   obstacles: ChassisObstacle[],
   samples = 40,
 ): Array<{ t: number; obstacleId: string; point: THREE.Vector3 }> {
+  const solidObs = obstacles.filter((o) => !o.isComponent);
   const hits: Array<{ t: number; obstacleId: string; point: THREE.Vector3 }> = [];
   for (let i = 3; i <= samples - 3; i++) {
     const t = i / samples;
     const pt = curve.getPoint(t);
-    const hit = pointHitsAnyObstacle(pt, obstacles, 0.04);
+    const hit = pointHitsAnyObstacle(pt, solidObs, 0.04);
     if (hit) {
       hits.push({ t, obstacleId: hit.id, point: pt });
+    }
+  }
+  return hits;
+}
+
+/** Exact Ericson closed-form closest points between 3D line segments [p1,q1] and [p2,q2]. */
+function closestPointsBetweenSegments(
+  p1: THREE.Vector3,
+  q1: THREE.Vector3,
+  p2: THREE.Vector3,
+  q2: THREE.Vector3,
+  c1: THREE.Vector3,
+  c2: THREE.Vector3,
+): { dSq: number; s: number; t: number } {
+  const d1x = q1.x - p1.x;
+  const d1y = q1.y - p1.y;
+  const d1z = q1.z - p1.z;
+  const d2x = q2.x - p2.x;
+  const d2y = q2.y - p2.y;
+  const d2z = q2.z - p2.z;
+  const rx = p1.x - p2.x;
+  const ry = p1.y - p2.y;
+  const rz = p1.z - p2.z;
+
+  const a = d1x * d1x + d1y * d1y + d1z * d1z;
+  const e = d2x * d2x + d2y * d2y + d2z * d2z;
+  const f = d2x * rx + d2y * ry + d2z * rz;
+
+  let s = 0;
+  let t = 0;
+  if (a <= 1e-8 && e <= 1e-8) {
+    c1.copy(p1);
+    c2.copy(p2);
+    return { dSq: c1.distanceToSquared(c2), s: 0, t: 0 };
+  }
+  if (a <= 1e-8) {
+    t = Math.max(0, Math.min(1, f / e));
+  } else {
+    const c = d1x * rx + d1y * ry + d1z * rz;
+    if (e <= 1e-8) {
+      s = Math.max(0, Math.min(1, -c / a));
+    } else {
+      const b = d1x * d2x + d1y * d2y + d1z * d2z;
+      const denom = a * e - b * b;
+      s = denom !== 0 ? Math.max(0, Math.min(1, (b * f - c * e) / denom)) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = Math.max(0, Math.min(1, -c / a));
+      } else if (t > 1) {
+        t = 1;
+        s = Math.max(0, Math.min(1, (b - c) / a));
+      }
+    }
+  }
+  c1.set(p1.x + d1x * s, p1.y + d1y * s, p1.z + d1z * s);
+  c2.set(p2.x + d2x * t, p2.y + d2y * t, p2.z + d2z * t);
+  return { dSq: c1.distanceToSquared(c2), s, t };
+}
+
+/**
+ * Checks every pair of routed wires across their interior spans for 3D capsule overlaps.
+ * Shared/pin-adjacent socket regions (endpoints < 0.06 apart) are excluded only within 0.14 of that joint.
+ */
+export function findWireToWireCollisions(
+  wires: Array<{ id: string; curve: THREE.Curve<THREE.Vector3>; radius?: number }>,
+  samples = 36,
+  minClearance = 0.002,
+): Array<{ wireA: string; wireB: string; tA: number; tB: number; dist: number; required: number }> {
+  const polylines = wires.map((w) => {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= samples; i++) {
+      pts.push(w.curve.getPoint(i / samples));
+    }
+    return {
+      id: w.id,
+      r: w.radius ?? 0.021,
+      pts,
+      p0: pts[0],
+      p1: pts[pts.length - 1],
+    };
+  });
+
+  const cA = new THREE.Vector3();
+  const cB = new THREE.Vector3();
+  const hits: Array<{ wireA: string; wireB: string; tA: number; tB: number; dist: number; required: number }> = [];
+
+  for (let u = 0; u < polylines.length; u++) {
+    const A = polylines[u];
+    for (let v = u + 1; v < polylines.length; v++) {
+      const B = polylines[v];
+      const req = A.r + B.r + minClearance;
+      const shareStart =
+        A.p0.distanceToSquared(B.p0) < 0.004 || A.p0.distanceToSquared(B.p1) < 0.004;
+      const shareEnd =
+        A.p1.distanceToSquared(B.p0) < 0.004 || A.p1.distanceToSquared(B.p1) < 0.004;
+
+      let bestDist = Infinity;
+      let bestHit: { tA: number; tB: number; dist: number } | null = null;
+      for (let i = 2; i < samples - 2; i++) {
+        if (shareStart && i < 5) continue;
+        if (shareEnd && i > samples - 5) continue;
+        for (let j = 2; j < samples - 2; j++) {
+          const { dSq } = closestPointsBetweenSegments(
+            A.pts[i],
+            A.pts[i + 1],
+            B.pts[j],
+            B.pts[j + 1],
+            cA,
+            cB,
+          );
+          if (dSq < req * req) {
+            if (
+              (cA.distanceToSquared(B.p0) < 0.022 && A.p0.distanceToSquared(B.p0) < 0.005) ||
+              (cA.distanceToSquared(B.p1) < 0.022 && A.p1.distanceToSquared(B.p1) < 0.005)
+            ) {
+              continue;
+            }
+            const d = Math.sqrt(dSq);
+            if (d < bestDist) {
+              bestDist = d;
+              bestHit = { tA: (i + 0.5) / samples, tB: (j + 0.5) / samples, dist: d };
+            }
+          }
+        }
+      }
+      if (bestHit) {
+        hits.push({
+          wireA: A.id,
+          wireB: B.id,
+          tA: bestHit.tA,
+          tB: bestHit.tB,
+          dist: bestHit.dist,
+          required: req,
+        });
+      }
     }
   }
   return hits;
@@ -246,10 +392,9 @@ function nearestBoardApronApproach(
 }
 
 /**
- * Builds an obstacle-aware, smooth gravity-draped 3D wire curve with zero spikes, zero
- * spline loopbacks, and zero chassis collisions.
+ * Generates an unobstructed macro seed spline before PBD physics relaxation.
  */
-export function routeBenchWire(
+function routeBenchWireSeed(
   a: WireTerminalPose,
   b: WireTerminalPose,
   obstacles: ChassisObstacle[],
@@ -263,30 +408,31 @@ export function routeBenchWire(
   const laneSide = (laneRank - 2) * 0.055;
   const laneDrop = laneRank * 0.022;
 
-  // 1. Breadboard-to-Breadboard solid-core jumper: tidy U-arch clearing axial parts
+  // 1. Breadboard-to-Breadboard solid-core jumper: smooth cosine-arch U-curve (zero cubic corner overshoot)
   if (a.isBreadboard && b.isBreadboard) {
     const dist = p0.distanceTo(p1);
-    if (dist < 0.26) {
-      // Short 1-2 hole hop: simple clean 4-point arch above plastic (no sharp cluster apex)
-      const s0 = p0.clone().addScaledVector(n0, 0.145);
-      const s1 = p1.clone().addScaledVector(n1, 0.145);
-      return buildSmoothSpline([p0, s0, s1, p1], p0.y - 0.01);
-    }
-
-    const stemH = Math.min(0.18, 0.1 + dist * 0.09);
-    const peakY = Math.max(p0.y, p1.y) + Math.min(0.64, 0.24 + dist * 0.16 + (laneIndex % 3) * 0.04);
+    const archH =
+      dist < 0.26
+        ? 0.145
+        : Math.min(0.62, 0.22 + dist * 0.16 + (laneIndex % 3) * 0.04);
 
     const deltaXZ = new THREE.Vector3(p1.x - p0.x, 0, p1.z - p0.z);
     const perpXZ =
       deltaXZ.lengthSq() > 1e-4
-        ? new THREE.Vector3(-deltaXZ.z, 0, deltaXZ.x).normalize().multiplyScalar((laneRank - 2) * 0.016)
+        ? new THREE.Vector3(-deltaXZ.z, 0, deltaXZ.x).normalize().multiplyScalar((laneRank - 2) * 0.015)
         : new THREE.Vector3();
 
-    const s0 = p0.clone().addScaledVector(n0, stemH);
-    const s1 = p1.clone().addScaledVector(n1, stemH);
-    const mid = s0.clone().lerp(s1, 0.5).add(perpXZ);
-    mid.y = peakY;
-    return buildSmoothSpline([p0, s0, mid, s1, p1], p0.y - 0.01);
+    const archPts: THREE.Vector3[] = [];
+    const steps = dist < 0.26 ? 6 : 8;
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const pt = p0.clone().lerp(p1, t);
+      const lift = Math.sin(Math.PI * t);
+      pt.y += archH * Math.pow(lift, 0.72);
+      pt.addScaledVector(perpXZ, lift);
+      archPts.push(pt);
+    }
+    return buildSmoothSpline(archPts, p0.y - 0.01);
   }
 
   // 2. Instrument <-> Breadboard silicone bench lead
@@ -493,4 +639,297 @@ export function routeBenchWire(
   }
 
   return curve;
+}
+
+/**
+ * Collision-based PBD rope physics router solving all bench wires simultaneously:
+ * gravity drape, flexural rod stiffness, socket strain-relief necks, OBB chassis/component
+ * clearance, and true 3D wire-to-wire capsule separation so no cables overlap in flight.
+ */
+export function routeAllBenchWires(
+  inputs: BenchWireInput[],
+  obstacles: ChassisObstacle[],
+): THREE.CatmullRomCurve3[] {
+  if (inputs.length === 0) return [];
+
+  const solidObstacles = obstacles.filter((o) => !o.isComponent);
+  const chassisOnly = solidObstacles.filter((o) => !o.allowTopPass);
+  const chassisWorldMats = chassisOnly.map((o) => (o.invMatrix ? o.invMatrix.clone().invert() : null));
+  const compObstacles = obstacles.filter((o) => o.isComponent);
+  const boardObs = solidObstacles.find((o) => o.id === 'BREADBOARD_830');
+
+  interface WireSim {
+    id: string;
+    isJumper: boolean;
+    r: number;
+    p0: THREE.Vector3;
+    p1: THREE.Vector3;
+    neck0: THREE.Vector3;
+    neck1: THREE.Vector3;
+    nodes: THREE.Vector3[];
+    restKappa: THREE.Vector3[];
+    segRest: number;
+    nearStartComp: Set<number>;
+    nearEndComp: Set<number>;
+  }
+
+  const sims: WireSim[] = inputs.map((inp, idx) => {
+    const isJumper = Boolean(inp.a.isBreadboard && inp.b.isBreadboard);
+    const r = inp.radius ?? (isJumper ? 0.0145 : 0.021);
+    const seed = routeBenchWireSeed(inp.a, inp.b, solidObstacles, idx);
+    const nNodes = isJumper ? 18 : 26;
+    const nodes = seed.getSpacedPoints(nNodes - 1);
+    nodes[0].copy(inp.a.position);
+    nodes[nNodes - 1].copy(inp.b.position);
+
+    // Precompute discrete Kirchhoff rest curvature vectors so stiff wires preserve arches without buckling
+    const restKappa = nodes.map((pt, i) => {
+      if (i === 0 || i === nNodes - 1) return new THREE.Vector3();
+      return pt.clone().sub(nodes[i - 1].clone().add(nodes[i + 1]).multiplyScalar(0.5));
+    });
+
+    let arcLen = 0;
+    for (let i = 0; i < nNodes - 1; i++) {
+      arcLen += nodes[i].distanceTo(nodes[i + 1]);
+    }
+    const segRest = arcLen / (nNodes - 1);
+    const n0 = inp.a.normal.clone().normalize();
+    const n1 = inp.b.normal.clone().normalize();
+    const boot0 = Math.min(isJumper ? 0.1 : 0.22, segRest * 1.05);
+    const boot1 = Math.min(isJumper ? 0.1 : 0.22, segRest * 1.05);
+
+    // Track component bodies directly flanking the wire endpoints so adjacent pin entry stays exact
+    const nearStartComp = new Set<number>();
+    const nearEndComp = new Set<number>();
+    compObstacles.forEach((cObs, ci) => {
+      if (pointHitsAnyObstacle(inp.a.position, [cObs], 0.115)) nearStartComp.add(ci);
+      if (pointHitsAnyObstacle(inp.b.position, [cObs], 0.115)) nearEndComp.add(ci);
+    });
+
+    return {
+      id: inp.id,
+      isJumper,
+      r,
+      p0: inp.a.position.clone(),
+      p1: inp.b.position.clone(),
+      neck0: inp.a.position.clone().addScaledVector(n0, boot0),
+      neck1: inp.b.position.clone().addScaledVector(n1, boot1),
+      nodes,
+      restKappa,
+      segRest,
+      nearStartComp,
+      nearEndComp,
+    };
+  });
+
+  const cA = new THREE.Vector3();
+  const cB = new THREE.Vector3();
+  const push = new THREE.Vector3();
+  const avg = new THREE.Vector3();
+  const delta = new THREE.Vector3();
+  const localPt = new THREE.Vector3();
+
+  const ITERS = 44;
+  for (let iter = 0; iter < ITERS; iter++) {
+    const settleOnly = iter >= ITERS - 6;
+
+    // 1. Socket pins, axial exit alignment, gravity sag, and flexural bending stiffness
+    for (const s of sims) {
+      const N = s.nodes.length;
+      s.nodes[0].copy(s.p0);
+      s.nodes[N - 1].copy(s.p1);
+      if (!settleOnly) {
+        s.nodes[1].lerp(s.neck0, 0.55);
+        s.nodes[N - 2].lerp(s.neck1, 0.55);
+      }
+
+      const grav = settleOnly ? 0 : s.isJumper ? 0 : 0.0014;
+      const bendK = settleOnly ? 0.18 : s.isJumper ? 0.28 : 0.24;
+      for (let i = 1; i < N - 1; i++) {
+        if (grav > 0) {
+          const w = Math.sin((i / (N - 1)) * Math.PI);
+          s.nodes[i].y -= grav * w;
+        }
+        avg.copy(s.nodes[i - 1]).add(s.nodes[i + 1]).multiplyScalar(0.5).add(s.restKappa[i]);
+        s.nodes[i].lerp(avg, bendK);
+      }
+
+      // 2. Gauss-Seidel inextensible segment length preservation (2 forward/back sweeps)
+      for (let sweep = 0; sweep < 2; sweep++) {
+        for (let i = 0; i < N - 1; i++) {
+          const aPt = s.nodes[i];
+          const bPt = s.nodes[i + 1];
+          delta.subVectors(bPt, aPt);
+          const dist = delta.length();
+          if (dist < 1e-6) continue;
+          const target = Math.max(s.segRest * (s.isJumper ? 0.98 : 0.92), Math.min(s.segRest * 1.005, dist));
+          const diff = (dist - target) / dist;
+          if (Math.abs(diff) < 1e-5) continue;
+          const wA = i === 0 ? 0 : i === 1 ? 0.45 : 1;
+          const wB = i + 1 === N - 1 ? 0 : i + 1 === N - 2 ? 0.45 : 1;
+          const wSum = wA + wB;
+          if (wSum <= 0) continue;
+          aPt.addScaledVector(delta, diff * (wA / wSum));
+          bPt.addScaledVector(delta, -diff * (wB / wSum));
+        }
+      }
+    }
+
+    // 3. Multi-wire pairwise capsule collision resolution (separates crossing cables physically)
+    for (let u = 0; u < sims.length; u++) {
+      const A = sims[u];
+      const Nu = A.nodes.length;
+      for (let v = u + 1; v < sims.length; v++) {
+        const B = sims[v];
+        const Nv = B.nodes.length;
+        const minSep = A.r + B.r + (A.isJumper && B.isJumper ? 0.018 : 0.032);
+        const minSepSq = minSep * minSep;
+
+        const shareSS = A.p0.distanceToSquared(B.p0) < 0.004 || A.p0.distanceToSquared(B.p1) < 0.004;
+        const shareEE = A.p1.distanceToSquared(B.p0) < 0.004 || A.p1.distanceToSquared(B.p1) < 0.004;
+
+        for (let i = 1; i < Nu - 2; i++) {
+          if (shareSS && i < 3) continue;
+          if (shareEE && i > Nu - 4) continue;
+          for (let j = 1; j < Nv - 2; j++) {
+            const { dSq, s, t } = closestPointsBetweenSegments(
+              A.nodes[i],
+              A.nodes[i + 1],
+              B.nodes[j],
+              B.nodes[j + 1],
+              cA,
+              cB,
+            );
+            if (dSq >= minSepSq) continue;
+            if (
+              (cA.distanceToSquared(B.p0) < 0.022 && A.p0.distanceToSquared(B.p0) < 0.005) ||
+              (cA.distanceToSquared(B.p1) < 0.022 && A.p1.distanceToSquared(B.p1) < 0.005)
+            ) {
+              continue;
+            }
+
+            const d = Math.sqrt(dSq);
+            const overlap = minSep - d;
+            if (d < 1e-5) {
+              push.set(0.18, 1, 0.18).normalize();
+            } else {
+              push.subVectors(cA, cB).divideScalar(d);
+            }
+
+            // On benchtop planes, bias crossing leads slightly vertically so upper wire drapes over lower wire
+            const nearBench = cA.y < 0.28 && cB.y < 0.28;
+            if (nearBench && Math.abs(push.y) < 0.45) {
+              push.y = 0.55;
+              push.normalize();
+            }
+
+            const wA0 = i === 1 ? 0.35 : 1 - s;
+            const wA1 = i + 1 === Nu - 2 ? 0.35 : s;
+            const wB0 = j === 1 ? 0.35 : 1 - t;
+            const wB1 = j + 1 === Nv - 2 ? 0.35 : t;
+            const amp = overlap * 0.56;
+
+            // Asymmetric split lifts wire A if A & B share the tabletop so lower wire doesn't sink below desk
+            const liftA = push.y >= 0 ? 0.65 : 0.35;
+            const liftB = 1 - liftA;
+            A.nodes[i].addScaledVector(push, amp * liftA * wA0);
+            A.nodes[i + 1].addScaledVector(push, amp * liftA * wA1);
+            if (i - 1 >= 2) A.nodes[i - 1].addScaledVector(push, amp * liftA * wA0 * 0.45);
+            if (i + 2 <= Nu - 3) A.nodes[i + 2].addScaledVector(push, amp * liftA * wA1 * 0.45);
+            B.nodes[j].addScaledVector(push, -amp * liftB * wB0);
+            B.nodes[j + 1].addScaledVector(push, -amp * liftB * wB1);
+            if (j - 1 >= 2) B.nodes[j - 1].addScaledVector(push, -amp * liftB * wB0 * 0.45);
+            if (j + 2 <= Nv - 3) B.nodes[j + 2].addScaledVector(push, -amp * liftB * wB1 * 0.45);
+          }
+        }
+      }
+    }
+
+    // 4. Desk surface, breadboard deck, OBB chassis obstacles, and placed component domes + smooth distribution
+    for (const s of sims) {
+      const N = s.nodes.length;
+      s.nodes[0].copy(s.p0);
+      s.nodes[N - 1].copy(s.p1);
+
+      if (s.isJumper) {
+        for (let i = 2; i < N - 2; i++) {
+          avg.copy(s.nodes[i - 1]).add(s.nodes[i + 1]).multiplyScalar(0.5).add(s.restKappa[i]);
+          s.nodes[i].lerp(avg, 0.25);
+        }
+      }
+
+      for (let i = 1; i < N - 1; i++) {
+        const pt = s.nodes[i];
+        let floorY = DESK_REST_Y - 0.01 + s.r;
+        if (
+          boardObs &&
+          pt.x >= boardObs.box.min.x - 0.03 &&
+          pt.x <= boardObs.box.max.x + 0.03 &&
+          pt.z >= boardObs.box.min.z - 0.03 &&
+          pt.z <= boardObs.box.max.z + 0.03
+        ) {
+          floorY = Math.max(floorY, boardObs.box.max.y + s.r + (i === 1 || i === N - 2 ? 0.0 : 0.02));
+        }
+        if (pt.y < floorY) pt.y = floorY;
+
+        if (i >= 2 && i <= N - 3) {
+          for (let oi = 0; oi < chassisOnly.length; oi++) {
+            const obs = chassisOnly[oi];
+            if (!pointHitsAnyObstacle(pt, [obs], s.r + 0.045)) continue;
+            if (obs.localBox && obs.invMatrix && chassisWorldMats[oi]) {
+              localPt.copy(pt).applyMatrix4(obs.invMatrix);
+              const pad = s.r + 0.065;
+              const dTop = obs.localBox.max.y + pad - localPt.y;
+              const dFront = obs.localBox.max.z + pad - localPt.z;
+              const dLeft = localPt.x - (obs.localBox.min.x - pad);
+              const dRight = obs.localBox.max.x + pad - localPt.x;
+              if (dFront <= Math.min(dTop, dLeft, dRight)) {
+                localPt.z = obs.localBox.max.z + pad;
+              } else if (dTop <= Math.min(dLeft, dRight)) {
+                localPt.y = obs.localBox.max.y + pad;
+              } else if (dLeft < dRight) {
+                localPt.x = obs.localBox.min.x - pad;
+              } else {
+                localPt.x = obs.localBox.max.x + pad;
+              }
+              pt.copy(localPt).applyMatrix4(chassisWorldMats[oi]!);
+            } else {
+              const pushed = clearWaypoint(pt, [obs]);
+              pt.copy(pushed);
+            }
+          }
+
+          compObstacles.forEach((cObs, ci) => {
+            if ((i <= 2 && s.nearStartComp.has(ci)) || (i >= N - 3 && s.nearEndComp.has(ci))) return;
+            const pad = s.r + 0.03;
+            if (
+              pt.x >= cObs.box.min.x - pad &&
+              pt.x <= cObs.box.max.x + pad &&
+              pt.z >= cObs.box.min.z - pad &&
+              pt.z <= cObs.box.max.z + pad &&
+              pt.y < cObs.box.max.y + pad
+            ) {
+              pt.y = cObs.box.max.y + pad;
+            }
+          });
+        }
+      }
+    }
+  }
+
+  return sims.map((s) => new THREE.CatmullRomCurve3(s.nodes, false, 'centripetal', 0.25));
+}
+
+export function routeBenchWire(
+  a: WireTerminalPose,
+  b: WireTerminalPose,
+  obstacles: ChassisObstacle[],
+  laneIndex = 0,
+): THREE.CatmullRomCurve3 {
+  if (obstacles.some((o) => o.isComponent)) {
+    return routeAllBenchWires([{ id: 'w', a, b }], obstacles)[0];
+  }
+  const seed = routeBenchWireSeed(a, b, obstacles, laneIndex);
+  const pts = seed.getSpacedPoints(Boolean(a.isBreadboard && b.isBreadboard) ? 17 : 25);
+  return new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.25);
 }

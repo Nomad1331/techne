@@ -25,6 +25,7 @@ interface NodeLayout {
   x: number;
   y: number;
   orientation: 'H' | 'V';
+  flipped?: boolean;
   label: string;
   pins: Array<{ x: number; y: number; net: NetId }>;
 }
@@ -74,8 +75,8 @@ function ComponentSymbol({
   branchCurrentA: number | undefined;
   onHover: (id: string | null) => void;
 }) {
-  const { comp, x, y, orientation, label } = node;
-  const rot = orientation === 'V' ? 90 : 0;
+  const { comp, x, y, orientation, flipped, label } = node;
+  const rot = orientation === 'V' ? (flipped ? -90 : 90) : (flipped ? 180 : 0);
   const stroke = hovered ? '#3fe4ff' : '#e2e8f0';
   const fill = hovered ? 'rgba(63, 228, 255, 0.14)' : '#0f141c';
 
@@ -293,27 +294,69 @@ export function SchematicSync() {
 
   const declarativeGraph = useMemo(() => {
     if (!useDeclarative) return null;
+
+    // Locate ground/reference net & neighbor x coordinates so vertical diodes/resistors never draw upside-down or crossed
+    const psu = solved.netlist.components.find((c) => c.component.kind === 'dc_voltage_source');
+    const gndNet = psu?.nets[1] ?? null;
+    const netXs = new Map<NetId, number[]>();
+    for (const { component, nets } of solved.netlist.components) {
+      const h = hintMap.get(component.id);
+      if (!h) continue;
+      for (const n of nets) {
+        if (!n) continue;
+        const arr = netXs.get(n) ?? [];
+        arr.push(h.x);
+        netXs.set(n, arr);
+      }
+    }
+
+    const avgOtherX = (net: NetId, selfX: number) => {
+      const list = (netXs.get(net) ?? []).filter((vx) => Math.abs(vx - selfX) > 2);
+      if (list.length === 0) return selfX;
+      return list.reduce((a, b) => a + b, 0) / list.length;
+    };
+
     const nodes: NodeLayout[] = solved.netlist.components.map(({ component, nets }) => {
       const h = hintMap.get(component.id)!;
       const orientation = h.orientation ?? 'H';
+      let flipped = false;
+      const fixedPinOrder = component.kind === 'dc_voltage_source' || component.kind === 'dmm';
+      if (!fixedPinOrder && nets.length >= 2) {
+        if (orientation === 'V') {
+          const v0 = solved.solution.nodeVoltages[nets[0]] ?? 0;
+          const v1 = solved.solution.nodeVoltages[nets[1]] ?? 0;
+          if ((gndNet && nets[0] === gndNet && nets[1] !== gndNet) || (!gndNet && v1 > v0 + 1e-4)) {
+            flipped = true;
+          } else if (gndNet && nets[1] !== gndNet && nets[0] !== gndNet && v1 > v0 + 1e-4) {
+            flipped = true;
+          }
+        } else {
+          const x0 = avgOtherX(nets[0], h.x);
+          const x1 = avgOtherX(nets[1], h.x);
+          if (x0 > x1 + 15) flipped = true;
+        }
+      }
+
+      const firstNet = flipped ? nets[1] : nets[0];
+      const secondNet = flipped ? nets[0] : nets[1];
       const pins =
         orientation === 'V'
           ? [
-              { x: h.x, y: h.y - 28, net: nets[0] },
-              { x: h.x, y: h.y + 28, net: nets[1] },
+              { x: h.x, y: h.y - 28, net: firstNet },
+              { x: h.x, y: h.y + 28, net: secondNet },
             ]
           : [
-              { x: h.x - 28, y: h.y, net: nets[0] },
-              { x: h.x + 28, y: h.y, net: nets[1] },
+              { x: h.x - 28, y: h.y, net: firstNet },
+              { x: h.x + 28, y: h.y, net: secondNet },
             ];
       const valLabel =
         component.kind === 'resistor'
           ? `${component.id} ${component.resistanceOhms >= 1000 ? `${(component.resistanceOhms / 1000).toFixed(1)}k` : `${component.resistanceOhms}Ω`}`
           : h.label ?? component.id;
-      return { id: component.id, comp: component, nets, x: h.x, y: h.y, orientation, label: valLabel, pins };
+      return { id: component.id, comp: component, nets, x: h.x, y: h.y, orientation, flipped, label: valLabel, pins };
     });
 
-    // Group pins by NetId and create orthogonal spanning tree per net
+    // Group pins by NetId, sort left-to-right to keep bus traces uncrossed, and place labels cleanly outside component bodies
     const byNet = new Map<NetId, Array<{ x: number; y: number }>>();
     for (const n of nodes) {
       for (const p of n.pins) {
@@ -325,10 +368,11 @@ export function SchematicSync() {
     }
 
     const edges: RoutedEdge[] = [];
-    const netNodes: Array<{ net: NetId; x: number; y: number; v: number }> = [];
+    const netNodes: Array<{ net: NetId; x: number; y: number; v: number; below?: boolean }> = [];
     let biasIdx = 0;
 
-    byNet.forEach((pts, net) => {
+    byNet.forEach((rawPts, net) => {
+      const pts = [...rawPts].sort((a, b) => a.x - b.x || a.y - b.y);
       const v = solved.solution.nodeVoltages[net] ?? 0;
       if (pts.length >= 2) {
         for (let i = 0; i < pts.length - 1; i++) {
@@ -342,7 +386,12 @@ export function SchematicSync() {
             voltage: v,
           });
         }
-        netNodes.push({ net, x: pts[0].x, y: pts[0].y, v });
+        const isGround = net === gndNet || pts.every((p) => p.y >= 135);
+        const lowerPin = pts.find((p) => p.y > 70 && p.y < 130);
+        const anchor = isGround
+          ? pts[0]
+          : lowerPin ?? pts.reduce((best, p) => (p.y < best.y ? p : best), pts[0]);
+        netNodes.push({ net, x: anchor.x, y: anchor.y, v, below: isGround });
       }
     });
 
@@ -1156,7 +1205,7 @@ export function SchematicSync() {
             <circle cx={nl.x} cy={nl.y} r={3} fill="#3fe4ff" />
             <text
               x={nl.x}
-              y={nl.y - 7}
+              y={nl.below ? nl.y + 13 : nl.y - 7}
               textAnchor="middle"
               fill={Math.abs(nl.v) < 0.01 ? '#94a3b8' : '#22e56b'}
               fontSize={9}

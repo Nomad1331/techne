@@ -165,13 +165,13 @@ async function run() {
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v3_beee02_breadboard.png` });
       await page.getByTestId('cam-overview').click();
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: `${SHOT_DIR}/v3_beee02_wires.png` });
       await page.getByTestId('cam-psu').click();
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: `${SHOT_DIR}/v3_psu_closeup.png` });
       await page.getByTestId('cam-dmm').click();
-      await page.waitForTimeout(350);
+      await page.waitForTimeout(600);
       await page.screenshot({ path: `${SHOT_DIR}/v3_dmm_closeup.png` });
       await page.getByTestId('cam-overview').click();
       await page.waitForTimeout(200);
@@ -463,6 +463,11 @@ async function run() {
     }
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v6_beee08_dcmotor.png` });
+      await page.getByTestId('dcm-explode-btn').click();
+      await page.waitForTimeout(650);
+      await page.screenshot({ path: `${SHOT_DIR}/v6_beee08_dcmotor_exploded.png` });
+      await page.getByTestId('dcm-explode-btn').click();
+      await page.waitForTimeout(250);
     }
 
     // Restore field circuit & check weakened vs rated Generator terminal voltage
@@ -478,6 +483,10 @@ async function run() {
     }
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v6_beee08_dcgen.png` });
+      await page.getByTestId('dcm-explode-btn').click();
+      await page.waitForTimeout(650);
+      await page.screenshot({ path: `${SHOT_DIR}/v6_beee08_dcgen_exploded.png` });
+      await page.getByTestId('dcm-explode-btn').click();
     }
 
     // ── 12. BEEE-11* Analytical vs MNA Cross-Check Bench ──────────────────

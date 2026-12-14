@@ -88,6 +88,196 @@ function drawOled(
 }
 
 /**
+ * Extrudes a solid thick-walled cylindrical half-shell centered on the X axis.
+ * Avoids paper-thin backface-culled cylinder sheets in exploded views.
+ */
+function makeThickArcShell(
+  innerR: number,
+  outerR: number,
+  length: number,
+  curveSegs: number,
+  upperHalf: boolean,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  if (upperHalf) {
+    shape.absarc(0, 0, outerR, 0, Math.PI, false);
+    shape.absarc(0, 0, innerR, Math.PI, 0, true);
+  } else {
+    shape.absarc(0, 0, outerR, Math.PI, Math.PI * 2, false);
+    shape.absarc(0, 0, innerR, Math.PI * 2, Math.PI, true);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: length,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+    curveSegments: curveSegs,
+  });
+  geo.translate(0, 0, -length * 0.5);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Extrudes a solid thick-walled octagonal outer / round-bore split generator stator half.
+ */
+function makeThickOctagonSplit(
+  innerR: number,
+  outerR: number,
+  length: number,
+  upperHalf: boolean,
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const rOct = outerR / Math.cos(Math.PI / 8);
+  const angles = upperHalf
+    ? [0, Math.PI / 8, (3 * Math.PI) / 8, (5 * Math.PI) / 8, (7 * Math.PI) / 8, Math.PI]
+    : [Math.PI, (9 * Math.PI) / 8, (11 * Math.PI) / 8, (13 * Math.PI) / 8, (15 * Math.PI) / 8, Math.PI * 2];
+
+  angles.forEach((a, idx) => {
+    const rad = idx === 0 || idx === angles.length - 1 ? outerR : rOct;
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (idx === 0) shape.moveTo(px, py);
+    else shape.lineTo(px, py);
+  });
+
+  if (upperHalf) {
+    shape.absarc(0, 0, innerR, Math.PI, 0, true);
+  } else {
+    shape.absarc(0, 0, innerR, Math.PI * 2, Math.PI, true);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: length,
+    bevelEnabled: true,
+    bevelThickness: 0.014,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+    curveSegments: 20,
+  });
+  geo.translate(0, 0, -length * 0.5);
+  geo.rotateY(Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Populates a rotor group with laminated slotted steel core, copper winding bars,
+ * end-winding overhangs, radial cooling fan blades, and multi-bar copper commutator.
+ */
+function buildDetailedArmature(
+  rotorGroup: THREE.Group,
+  opts: {
+    coreRadius: number;
+    coreLength: number;
+    coreX: number;
+    commX: number;
+    commRadius: number;
+    commLength: number;
+    fanX?: number;
+  },
+) {
+  const stackMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.34 });
+  const toothMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.75, roughness: 0.28 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.78, roughness: 0.22 });
+  const copperAltMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.82, roughness: 0.2 });
+  const micaMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.62 });
+
+  // Laminated stacked armature core + inter-packet cooling ducts
+  const slices = 5;
+  const sliceLen = (opts.coreLength - 0.08) / slices;
+  for (let i = 0; i < slices; i++) {
+    const sx = opts.coreX - opts.coreLength * 0.5 + sliceLen * 0.5 + i * (opts.coreLength / slices);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(opts.coreRadius, opts.coreRadius, sliceLen, 24), stackMat);
+    disc.rotation.z = Math.PI / 2;
+    disc.position.x = sx;
+    disc.castShadow = true;
+    rotorGroup.add(disc);
+  }
+
+  // Axial armature slot bars & steel teeth + copper coil end-winding bells
+  const slotCount = 14;
+  for (let s = 0; s < slotCount; s++) {
+    const th = (s / slotCount) * Math.PI * 2;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(opts.coreLength + 0.16, 0.052, 0.052), copperMat);
+    bar.position.set(opts.coreX, Math.sin(th) * (opts.coreRadius + 0.014), Math.cos(th) * (opts.coreRadius + 0.014));
+    bar.rotation.x = th;
+    rotorGroup.add(bar);
+
+    const tooth = new THREE.Mesh(
+      new THREE.BoxGeometry(opts.coreLength, 0.038, 0.036),
+      toothMat,
+    );
+    const thTooth = th + Math.PI / slotCount;
+    tooth.position.set(
+      opts.coreX,
+      Math.sin(thTooth) * (opts.coreRadius + 0.01),
+      Math.cos(thTooth) * (opts.coreRadius + 0.01),
+    );
+    tooth.rotation.x = thTooth;
+    rotorGroup.add(tooth);
+  }
+
+  for (const endSign of [-1, 1]) {
+    const endTurn = new THREE.Mesh(
+      new THREE.TorusGeometry(opts.coreRadius * 0.78, 0.085, 10, 22),
+      copperMat,
+    );
+    endTurn.rotation.y = Math.PI / 2;
+    endTurn.position.x = opts.coreX + endSign * (opts.coreLength * 0.5 + 0.055);
+    rotorGroup.add(endTurn);
+  }
+
+  // Segmented copper commutator over insulated Bakelite sleeve
+  const micaSleeve = new THREE.Mesh(
+    new THREE.CylinderGeometry(opts.commRadius * 0.92, opts.commRadius * 0.92, opts.commLength + 0.04, 20),
+    micaMat,
+  );
+  micaSleeve.rotation.z = Math.PI / 2;
+  micaSleeve.position.x = opts.commX;
+  rotorGroup.add(micaSleeve);
+
+  const segCount = 16;
+  for (let s = 0; s < segCount; s++) {
+    const th = (s / segCount) * Math.PI * 2;
+    const seg = new THREE.Mesh(
+      new THREE.BoxGeometry(opts.commLength, 0.05, 0.072),
+      s % 2 === 0 ? copperAltMat : copperMat,
+    );
+    seg.position.set(opts.commX, Math.sin(th) * opts.commRadius, Math.cos(th) * opts.commRadius);
+    seg.rotation.x = -th;
+    rotorGroup.add(seg);
+  }
+
+  // Radial steel cooling fan on drive end
+  if (opts.fanX !== undefined) {
+    const fanHub = new THREE.Mesh(
+      new THREE.CylinderGeometry(opts.coreRadius * 0.45, opts.coreRadius * 0.45, 0.1, 16),
+      toothMat,
+    );
+    fanHub.rotation.z = Math.PI / 2;
+    fanHub.position.x = opts.fanX;
+    rotorGroup.add(fanHub);
+    for (let b = 0; b < 8; b++) {
+      const th = (b / 8) * Math.PI * 2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, opts.coreRadius * 0.62, 0.024), toothMat);
+      blade.position.set(
+        opts.fanX,
+        Math.sin(th) * (opts.coreRadius * 0.62),
+        Math.cos(th) * (opts.coreRadius * 0.62),
+      );
+      blade.rotation.x = th;
+      blade.rotation.y = 0.35;
+      rotorGroup.add(blade);
+    }
+  }
+}
+
+/**
  * Modular electrical machines benches:
  * - BEEE-07: Single-Phase Variac, Laminated Transformer Core, Wattmeter & Load Bank
  * - BEEE-08: Distinct TEFC Industrial DC Shunt Motor + Prony Brake vs Coupled Prime-Mover DC Shunt Generator M-G Set
@@ -117,12 +307,18 @@ export class MachinesBench3D {
 
   private readonly motorRotorGroup = new THREE.Group();
   private readonly motorCutoutCover = new THREE.Group();
+  private readonly motorFrontBell = new THREE.Group();
+  private readonly motorRearBell = new THREE.Group();
+  private readonly motorGuides = new THREE.Group();
   private readonly motorStarterArm: THREE.Object3D;
   private readonly motorBrakeScaleLeft: THREE.Object3D;
   private readonly motorBrakeScaleRight: THREE.Object3D;
 
   private readonly genRotorGroup = new THREE.Group();
   private readonly genCutoutCover = new THREE.Group();
+  private readonly genFrontBell = new THREE.Group();
+  private readonly genRearBell = new THREE.Group();
+  private readonly genGuides = new THREE.Group();
   private readonly genBulbMats: THREE.MeshStandardMaterial[] = [];
   private readonly genLoadSlider: THREE.Object3D;
 
@@ -406,15 +602,21 @@ export class MachinesBench3D {
     const castFeetMat = new THREE.MeshStandardMaterial({ color: 0x0c5970, metalness: 0.48, roughness: 0.42 });
     const endBellMat = new THREE.MeshStandardMaterial({ color: 0x164e63, metalness: 0.55, roughness: 0.38 });
 
-    // Lower solid thick barrel (195 deg lower envelope) + side cooling fins + bolted feet
+    // Lower thick-walled solid cast stator yoke + cooling ribs + bolted feet
     const motorBarrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.02, 1.02, 2.24, 28, 1, false, Math.PI * 0.42, Math.PI * 1.16),
+      makeThickArcShell(0.84, 1.04, 2.24, 24, false),
       motorFrameMat,
     );
-    motorBarrel.rotation.z = Math.PI / 2;
     motorBarrel.position.set(mX - 0.18, axisY, mZ);
     motorBarrel.castShadow = true;
     this.dcMotorAssembly.add(motorBarrel);
+
+    // Machined split joint lip flange along left/right Y=axisY split plane
+    for (const fz of [-0.96, 0.96]) {
+      const jointFlange = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.2), castFeetMat);
+      jointFlange.position.set(mX - 0.18, axisY - 0.03, mZ + fz);
+      this.dcMotorAssembly.add(jointFlange);
+    }
 
     for (const fz of [-0.88, 0.88]) {
       const foot = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.24, 0.34), castFeetMat);
@@ -423,30 +625,36 @@ export class MachinesBench3D {
       this.dcMotorAssembly.add(foot);
     }
 
-    // Precision Cast Front & Rear End-Shields with Pillow Bearing Caps (zero floating shaft!)
-    for (const endX of [-1.32, 0.96]) {
-      const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.04, 0.16, 28), endBellMat);
-      shield.rotation.z = Math.PI / 2;
-      shield.position.set(mX + endX, axisY, mZ);
-      shield.castShadow = true;
-      this.dcMotorAssembly.add(shield);
+    // Precision Cast Front & Rear End-Shields (slide axially outward when Exploded Cut-Out is active!)
+    const buildMotorBell = (bellGroup: THREE.Group, baseX: number, capOffset: number) => {
+      bellGroup.position.set(baseX, axisY, mZ);
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.98, 1.04, 0.16, 28), endBellMat);
+      dish.rotation.z = Math.PI / 2;
+      dish.castShadow = true;
+      bellGroup.add(dish);
 
-      const bearingCap = new THREE.Mesh(
+      const boreCollar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.24, 0.28, 0.22, 16),
         new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.3 }),
       );
-      bearingCap.rotation.z = Math.PI / 2;
-      bearingCap.position.set(mX + endX + (endX < 0 ? -0.1 : 0.1), axisY, mZ);
-      this.dcMotorAssembly.add(bearingCap);
-    }
+      boreCollar.rotation.z = Math.PI / 2;
+      boreCollar.position.x = capOffset;
+      bellGroup.add(boreCollar);
 
-    // Internal Field Poles + Wound Copper Shunt Coils
+      tagPick(bellGroup, { kind: 'dcm-explode' }, 'Click End Bell / Yoke to Explode / Assemble Cut-Out');
+      this.interactiveObjects.push(bellGroup);
+      this.dcMotorAssembly.add(bellGroup);
+    };
+    buildMotorBell(this.motorFrontBell, mX - 1.32, -0.1);
+    buildMotorBell(this.motorRearBell, mX + 0.96, 0.1);
+
+    // 4 Salient Laminated Field Poles + Wound Copper Shunt Coils bolted cleanly to inner stator bore
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.68, roughness: 0.35 });
     for (const ang of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
-      const r = 0.78;
+      const r = 0.74;
       const py = axisY + Math.sin(ang) * r;
       const pz = mZ + Math.cos(ang) * r;
-      const pole = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.2, 0.22), poleMat);
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.18, 0.22), poleMat);
       pole.position.set(mX - 0.32, py, pz);
       pole.rotation.x = ang;
       this.dcMotorAssembly.add(pole);
@@ -459,77 +667,53 @@ export class MachinesBench3D {
         roughness: 0.32,
       });
       this.fieldCoilMats.push(cMat);
-      const coil = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.26, 0.28), cMat);
+      const coil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.28), cMat);
       coil.position.set(mX - 0.32, py, pz);
       coil.rotation.x = ang;
       this.dcMotorAssembly.add(coil);
     }
 
-    // Vertical guide dowels guiding removable upper stator cowl
+    // CAD alignment rails shown ONLY when upper stator yoke explodes upward (clean industrial flange bolts when closed)
     const guideMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 });
-    for (const gx of [-1.05, 0.68]) {
-      for (const gz of [-0.72, 0.72]) {
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 8), guideMat);
-        rod.position.set(mX + gx, axisY + 0.55, mZ + gz);
-        this.dcMotorAssembly.add(rod);
+    this.motorGuides.visible = false;
+    this.dcMotorAssembly.add(this.motorGuides);
+    for (const gx of [-1.06, 0.7]) {
+      for (const gz of [-0.95, 0.95]) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.15, 8), guideMat);
+        rod.position.set(mX + gx, axisY + 0.54, mZ + gz);
+        this.motorGuides.add(rod);
       }
     }
 
-    // Motor Rotating Rotor + Laminated Armature + Insulated Mica Core + 12 Copper Commutator Bars + Brake Drum!
+    // Motor Rotating Rotor + Laminated Core + 14 Slot Bars + Cooling Fan + 16-Bar Commutator
     this.motorRotorGroup.position.set(mX, axisY, mZ);
     this.dcMotorAssembly.add(this.motorRotorGroup);
 
     const motorShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, 4.15, 16),
+      new THREE.CylinderGeometry(0.11, 0.11, 4.75, 16),
       new THREE.MeshStandardMaterial({ color: 0xdbe2ea, metalness: 0.86, roughness: 0.2 }),
     );
     motorShaft.rotation.z = Math.PI / 2;
-    motorShaft.position.x = 0.25;
+    motorShaft.position.x = -0.02;
     this.motorRotorGroup.add(motorShaft);
 
-    const armDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.54, 0.54, 1.32, 24),
-      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.68, roughness: 0.36 }),
-    );
-    armDrum.rotation.z = Math.PI / 2;
-    armDrum.position.x = -0.34;
-    this.motorRotorGroup.add(armDrum);
-
-    // Bakelite mica core cylinder underneath copper segments (prevents floating commutator bars!)
-    const micaCore = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.24, 0.42, 20),
-      new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.6 }),
-    );
-    micaCore.rotation.z = Math.PI / 2;
-    micaCore.position.x = 0.56;
-    this.motorRotorGroup.add(micaCore);
-
-    for (let s = 0; s < 12; s++) {
-      const th = (s / 12) * Math.PI * 2;
-      const bar = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 0.055, 0.055),
-        new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.62, roughness: 0.26 }),
-      );
-      bar.position.set(-0.34, Math.sin(th) * 0.54, Math.cos(th) * 0.54);
-      bar.rotation.x = th;
-      this.motorRotorGroup.add(bar);
-
-      const seg = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.068, 0.1),
-        new THREE.MeshStandardMaterial({ color: s % 2 === 0 ? 0xf59e0b : 0xb45309, metalness: 0.8, roughness: 0.22 }),
-      );
-      seg.position.set(0.56, Math.sin(th) * 0.26, Math.cos(th) * 0.26);
-      seg.rotation.x = -th;
-      this.motorRotorGroup.add(seg);
-    }
+    buildDetailedArmature(this.motorRotorGroup, {
+      coreRadius: 0.5,
+      coreLength: 1.18,
+      coreX: -0.34,
+      commX: 0.52,
+      commRadius: 0.25,
+      commLength: 0.34,
+      fanX: -1.04,
+    });
 
     // Stationary Carbon Brushes contacting commutator cleanly
     for (const side of [-1, 1]) {
-      const br = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.14), new THREE.MeshStandardMaterial({ color: 0x111827 }));
-      br.position.set(mX + 0.56, axisY + side * 0.34, mZ);
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.13), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+      br.position.set(mX + 0.52, axisY + side * 0.31, mZ);
       this.dcMotorAssembly.add(br);
-      const hld = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.18), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.78 }));
-      hld.position.set(mX + 0.56, axisY + side * 0.46, mZ);
+      const hld = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.17), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.78 }));
+      hld.position.set(mX + 0.52, axisY + side * 0.42, mZ);
       this.dcMotorAssembly.add(hld);
     }
 
@@ -591,18 +775,32 @@ export class MachinesBench3D {
     this.motorStarterArm.position.set(mX - 1.75, 0.75, mZ + 1.12);
     this.dcMotorAssembly.add(this.motorStarterArm);
 
-    // Removable Upper Armored Inspection Cowl with Terminal Hood (Explode Cut-Out target)
+    // Removable Solid Upper Cast Yoke Half with Bolted Flange, Lifting Eyebolt & Terminal Box
     this.motorCutoutCover.position.set(mX - 0.18, axisY, mZ);
     const upperArch = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.06, 1.06, 2.28, 28, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+      makeThickArcShell(0.84, 1.05, 2.24, 24, true),
       motorFrameMat,
     );
-    upperArch.rotation.z = Math.PI / 2;
+    upperArch.castShadow = true;
     this.motorCutoutCover.add(upperArch);
 
+    for (const fz of [-0.96, 0.96]) {
+      const upperFlange = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.2), castFeetMat);
+      upperFlange.position.set(0, 0.03, fz);
+      this.motorCutoutCover.add(upperFlange);
+    }
+    const termBoss = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.58), castFeetMat);
+    termBoss.position.set(-0.15, 1.02, 0);
+    this.motorCutoutCover.add(termBoss);
     const terminalBox = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 0.52), endBellMat);
-    terminalBox.position.set(0, 1.15, 0);
+    terminalBox.position.set(-0.15, 1.18, 0);
     this.motorCutoutCover.add(terminalBox);
+    const eyebolt = new THREE.Mesh(
+      new THREE.TorusGeometry(0.11, 0.028, 8, 16),
+      guideMat,
+    );
+    eyebolt.position.set(0.65, 1.15, 0);
+    this.motorCutoutCover.add(eyebolt);
     tagPick(this.motorCutoutCover, { kind: 'dcm-explode' }, 'Click Stator Cowl to Explode / Assemble Cut-Out');
     this.interactiveObjects.push(this.motorCutoutCover);
     this.dcMotorAssembly.add(this.motorCutoutCover);
@@ -641,75 +839,143 @@ export class MachinesBench3D {
 
     // Center Safety-Yellow Mesh Coupling Guard bridging Prime Mover -> DC Generator
     const coupGuard = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.42, 0.42, 0.66, 16, 1, true, 0, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, side: THREE.DoubleSide, roughness: 0.4 }),
+      makeThickArcShell(0.32, 0.41, 0.62, 16, true),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }),
     );
-    coupGuard.rotation.z = Math.PI / 2;
-    coupGuard.position.set(gBaseX - 0.35, genAxisY, gZ);
+    coupGuard.position.set(gBaseX - 0.32, genAxisY, gZ);
     this.dcGeneratorAssembly.add(coupGuard);
 
-    // Right Unit of M-G Set: Forest-Emerald Octagonal Open-Frame DC Shunt Generator
+    // Right Unit of M-G Set: Solid Thick-Walled Octagonal DC Shunt Generator
     const genFrameMat = new THREE.MeshStandardMaterial({ color: 0x15803d, metalness: 0.36, roughness: 0.42 });
+    const genShieldMat = new THREE.MeshStandardMaterial({ color: 0x166534, metalness: 0.5, roughness: 0.38 });
+    const genCenterX = gBaseX + 1.05;
+
     const genYokeLower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.88, 0.88, 1.85, 8, 1, false, Math.PI * 0.45, Math.PI * 1.1),
+      makeThickOctagonSplit(0.72, 0.9, 1.62, false),
       genFrameMat,
     );
-    genYokeLower.rotation.z = Math.PI / 2;
-    genYokeLower.position.set(gBaseX + 0.92, genAxisY, gZ);
+    genYokeLower.position.set(genCenterX, genAxisY, gZ);
+    genYokeLower.castShadow = true;
     this.dcGeneratorAssembly.add(genYokeLower);
 
-    // Open Ventilated Cast Shields on Generator Ends
-    for (const gx of [-0.02, 1.86]) {
-      const genShield = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.86, 0.88, 0.14, 16),
-        new THREE.MeshStandardMaterial({ color: 0x166534, metalness: 0.5 }),
-      );
-      genShield.rotation.z = Math.PI / 2;
-      genShield.position.set(gBaseX + gx, genAxisY, gZ);
-      this.dcGeneratorAssembly.add(genShield);
+    for (const fz of [-0.82, 0.82]) {
+      const genFlange = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.055, 0.16), genShieldMat);
+      genFlange.position.set(genCenterX, genAxisY - 0.025, gZ + fz);
+      this.dcGeneratorAssembly.add(genFlange);
     }
 
-    // Prime-Mover-to-Generator Rotating Shaft, Armature & Copper Commutator
+    // Generator End-Shields (slide axially outward along extended shaft when Exploded Cut-Out is active!)
+    const buildGenBell = (bellGroup: THREE.Group, baseX: number, collarSign: number) => {
+      bellGroup.position.set(baseX, genAxisY, gZ);
+      const genShield = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.88, 0.14, 16), genShieldMat);
+      genShield.rotation.z = Math.PI / 2;
+      genShield.castShadow = true;
+      bellGroup.add(genShield);
+
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.2, 0.24, 0.18, 14),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.72, roughness: 0.3 }),
+      );
+      collar.rotation.z = Math.PI / 2;
+      collar.position.x = collarSign * 0.08;
+      bellGroup.add(collar);
+
+      tagPick(bellGroup, { kind: 'dcm-explode' }, 'Click Generator Bell / Yoke to Explode Cut-Out');
+      this.interactiveObjects.push(bellGroup);
+      this.dcGeneratorAssembly.add(bellGroup);
+    };
+    buildGenBell(this.genFrontBell, genCenterX - 0.84, -1);
+    buildGenBell(this.genRearBell, genCenterX + 0.84, 1);
+
+    // Generator Internal Field Poles + Wound Copper Shunt Field Coils + Guide Dowels
+    for (const ang of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
+      const r = 0.63;
+      const py = genAxisY + Math.sin(ang) * r;
+      const pz = gZ + Math.cos(ang) * r;
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.15, 0.19), poleMat);
+      pole.position.set(genCenterX - 0.14, py, pz);
+      pole.rotation.x = ang;
+      this.dcGeneratorAssembly.add(pole);
+
+      const cMat = new THREE.MeshStandardMaterial({
+        color: 0xb45309,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.2,
+        metalness: 0.48,
+        roughness: 0.32,
+      });
+      this.fieldCoilMats.push(cMat);
+      const coil = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.19, 0.24), cMat);
+      coil.position.set(genCenterX - 0.14, py, pz);
+      coil.rotation.x = ang;
+      this.dcGeneratorAssembly.add(coil);
+    }
+
+    this.genGuides.visible = false;
+    this.dcGeneratorAssembly.add(this.genGuides);
+    for (const gx of [-0.72, 0.72]) {
+      for (const gz of [-0.82, 0.82]) {
+        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.08, 8), guideMat);
+        rod.position.set(genCenterX + gx, genAxisY + 0.5, gZ + gz);
+        this.genGuides.add(rod);
+      }
+    }
+
+    // Prime-Mover-to-Generator Rotating Shaft, Slotted Laminated Armature Core, Cooling Fan & 16-Bar Commutator
     this.genRotorGroup.position.set(gBaseX, genAxisY, gZ);
     this.dcGeneratorAssembly.add(this.genRotorGroup);
     const mgShaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.095, 0.095, 4.3, 16),
+      new THREE.CylinderGeometry(0.095, 0.095, 4.95, 16),
       new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 }),
     );
     mgShaft.rotation.z = Math.PI / 2;
-    mgShaft.position.set(-0.1, 0, 0);
+    mgShaft.position.set(0.15, 0, 0);
     this.genRotorGroup.add(mgShaft);
 
-    const mgArm = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.46, 1.1, 20),
-      new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.65, roughness: 0.38 }),
-    );
-    mgArm.rotation.z = Math.PI / 2;
-    mgArm.position.set(0.8, 0, 0);
-    this.genRotorGroup.add(mgArm);
+    buildDetailedArmature(this.genRotorGroup, {
+      coreRadius: 0.43,
+      coreLength: 0.86,
+      coreX: 0.88,
+      commX: 1.56,
+      commRadius: 0.22,
+      commLength: 0.3,
+      fanX: 0.32,
+    });
 
-    const genMica = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.22, 0.35, 16),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.82, roughness: 0.22 }),
-    );
-    genMica.rotation.z = Math.PI / 2;
-    genMica.position.set(1.55, 0, 0);
-    this.genRotorGroup.add(genMica);
+    // Generator Stationary Brush Rigging on Commutator
+    for (const side of [-1, 1]) {
+      const br = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.11, 0.12), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+      br.position.set(gBaseX + 1.56, genAxisY + side * 0.27, gZ);
+      this.dcGeneratorAssembly.add(br);
+      const hld = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.15), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.78 }));
+      hld.position.set(gBaseX + 1.56, genAxisY + side * 0.37, gZ);
+      this.dcGeneratorAssembly.add(hld);
+    }
 
-    // Removable Upper Generator Hood with bolted 6-Post Bakelite Terminal Panel
-    this.genCutoutCover.position.set(gBaseX + 0.92, genAxisY, gZ);
+    // Removable Solid Upper Octagonal Generator Hood + Cast Mounting Boss + 6-Post Bakelite Terminal Panel
+    this.genCutoutCover.position.set(genCenterX, genAxisY, gZ);
     const genHood = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.9, 0.9, 1.88, 8, 1, false, -Math.PI * 0.4, Math.PI * 0.8),
+      makeThickOctagonSplit(0.72, 0.91, 1.62, true),
       genFrameMat,
     );
-    genHood.rotation.z = Math.PI / 2;
+    genHood.castShadow = true;
     this.genCutoutCover.add(genHood);
 
+    for (const fz of [-0.82, 0.82]) {
+      const genTopFlange = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.055, 0.16), genShieldMat);
+      genTopFlange.position.set(0, 0.025, fz);
+      this.genCutoutCover.add(genTopFlange);
+    }
+
+    const genBoss = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.78), genShieldMat);
+    genBoss.position.set(0, 0.88, 0);
+    this.genCutoutCover.add(genBoss);
+
     const genTermBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(0.85, 0.22, 0.72),
+      new THREE.BoxGeometry(0.85, 0.18, 0.72),
       new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.45 }),
     );
-    genTermBoard.position.set(0, 0.95, 0);
+    genTermBoard.position.set(0, 1.0, 0);
     this.genCutoutCover.add(genTermBoard);
     for (const bx of [-0.25, 0, 0.25]) {
       for (const bz of [-0.18, 0.18]) {
@@ -717,7 +983,7 @@ export class MachinesBench3D {
           new THREE.CylinderGeometry(0.04, 0.04, 0.12, 8),
           new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.82 }),
         );
-        wing.position.set(bx, 1.1, bz);
+        wing.position.set(bx, 1.14, bz);
         this.genCutoutCover.add(wing);
       }
     }
@@ -874,8 +1140,17 @@ export class MachinesBench3D {
     this.genRotorGroup.rotation.x += this.rotorOmegaVis * dt;
     const goal = this.targetExploded ? 1 : 0;
     this.explodedLerp += (goal - this.explodedLerp) * Math.min(1, dt * 8);
-    this.motorCutoutCover.position.set(1.27, 1.18 + this.explodedLerp * 1.15, 0.05);
-    this.genCutoutCover.position.set(2.57, 1.08 + this.explodedLerp * 1.05, 0.05);
+    // Lift thick upper stator yokes vertically along guide pins & slide front/rear end bells axially along shafts
+    const showGuides = this.explodedLerp > 0.04;
+    this.motorGuides.visible = showGuides;
+    this.genGuides.visible = showGuides;
+    this.motorCutoutCover.position.set(1.27, 1.18 + this.explodedLerp * 1.12, 0.05);
+    this.motorFrontBell.position.set(0.13 - this.explodedLerp * 0.65, 1.18, 0.05);
+    this.motorRearBell.position.set(2.41 + this.explodedLerp * 0.48, 1.18, 0.05);
+
+    this.genCutoutCover.position.set(2.7, 1.08 + this.explodedLerp * 1.04, 0.05);
+    this.genFrontBell.position.set(1.86 - this.explodedLerp * 0.22, 1.08, 0.05);
+    this.genRearBell.position.set(3.54 + this.explodedLerp * 0.56, 1.08, 0.05);
   }
 
   getInteractiveTargets(): THREE.Object3D[] {

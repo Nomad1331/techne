@@ -171,6 +171,7 @@ export class BreadboardBench3D {
   private readonly originGlowColor = new THREE.Color(0x22e56b);
 
   private componentMeshes: THREE.Object3D[] = [];
+  private compObstacles: ChassisObstacle[] = [];
 
   private lastHoveredStrip: string | null = null;
   private lastSelectedHole: TerminalRef | null = null;
@@ -296,6 +297,7 @@ export class BreadboardBench3D {
         ),
         allowTopPass: true,
       },
+      ...this.compObstacles,
     ];
   }
 
@@ -418,6 +420,7 @@ export class BreadboardBench3D {
     });
     this.componentsGroup.clear();
     this.componentMeshes = [];
+    this.compObstacles = [];
   }
 
   private rebuildComponents(
@@ -657,6 +660,31 @@ export class BreadboardBench3D {
 
       this.componentsGroup.add(compGroup);
       this.componentMeshes.push(compGroup);
+
+      // Register compact component body dome so crossing jumpers & leads clear it physically
+      const bodyRadius = isThreePin ? 0.08 : comp.kind === 'switch' || comp.kind === 'capacitor' ? 0.068 : 0.052;
+      const worldCenter = new THREE.Vector3(mid.x, bodyY, mid.z).add(BREADBOARD_CENTER);
+      if (isThreePin && comp.pins[2]) {
+        const p2 = holeLocalPos(comp.pins[2]);
+        if (p2) {
+          worldCenter.set(
+            (p0.x + p1.x + p2.x) / 3 + BREADBOARD_CENTER.x,
+            bodyY + 0.03,
+            (p0.z + p1.z + p2.z) / 3 + BREADBOARD_CENTER.z,
+          );
+        }
+      }
+      const dx = Math.abs(dir.x) * 0.35 + bodyRadius;
+      const dz = Math.abs(dir.z) * 0.35 + bodyRadius;
+      this.compObstacles.push({
+        id: `BB_COMP_${comp.id}`,
+        box: new THREE.Box3(
+          new THREE.Vector3(worldCenter.x - dx, BOARD_H + 0.03, worldCenter.z - dz),
+          new THREE.Vector3(worldCenter.x + dx, worldCenter.y + bodyRadius + 0.02, worldCenter.z + dz),
+        ),
+        allowTopPass: true,
+        isComponent: true,
+      });
     }
   }
 

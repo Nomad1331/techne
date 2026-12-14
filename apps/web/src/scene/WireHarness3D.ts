@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { JumperWire, TerminalRef } from '@techne/engine';
-import { routeBenchWire, type ChassisObstacle, type WireTerminalPose } from './wireRouter.js';
+import { routeAllBenchWires, type ChassisObstacle, type WireTerminalPose } from './wireRouter.js';
 
 export class WireHarness3D {
   readonly group = new THREE.Group();
@@ -45,21 +45,36 @@ export class WireHarness3D {
           ];
         }),
       ) +
-      `|${obstacles.map((o) => `${o.id}:${o.box.min.x.toFixed(2)},${o.box.max.z.toFixed(2)}`).join(';')}|${hoveredId ?? ''}`;
+      `|${obstacles.map((o) => `${o.id}:${o.box.min.x.toFixed(2)},${o.box.max.y.toFixed(2)},${o.box.max.z.toFixed(2)}`).join(';')}|${hoveredId ?? ''}`;
     if (sig === this.lastSig) return;
     this.lastSig = sig;
 
     this.clearMeshes();
 
-    wires.forEach((w, idx) => {
-      const a = poses.get(w.from);
-      const b = poses.get(w.to);
-      if (!a || !b) return;
+    const activeEntries = wires
+      .map((w) => {
+        const a = poses.get(w.from);
+        const b = poses.get(w.to);
+        if (!a || !b) return null;
+        const isSolidJumper = Boolean(a.isBreadboard && b.isBreadboard);
+        return {
+          w,
+          a,
+          b,
+          isSolidJumper,
+          radius: isSolidJumper ? 0.0145 : 0.021,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-      const curve = routeBenchWire(a, b, obstacles, idx);
+    const solvedCurves = routeAllBenchWires(
+      activeEntries.map((e) => ({ id: e.w.id, a: e.a, b: e.b, radius: e.radius })),
+      obstacles,
+    );
+
+    activeEntries.forEach(({ w, a, b, isSolidJumper, radius }, idx) => {
+      const curve = solvedCurves[idx];
       const isHovered = hoveredId === w.id;
-      const isSolidJumper = Boolean(a.isBreadboard && b.isBreadboard);
-      const radius = isSolidJumper ? 0.0145 : 0.021;
       const mat = new THREE.MeshStandardMaterial({
         color: isHovered ? 0x3fe4ff : new THREE.Color(w.color ?? '#3fe4ff'),
         roughness: isSolidJumper ? 0.34 : 0.44,
