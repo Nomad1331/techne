@@ -152,18 +152,32 @@ export function DcMachineBenchPanel() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {dcMachine.mode === 'MOTOR' ? (
-            <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span>Arm R_a +{dcMachine.armatureRheostatOhms}Ω</span>
-              <input
-                type="range"
-                min={0}
-                max={15}
-                step={1}
-                data-testid="dcm-ra-slider"
-                value={dcMachine.armatureRheostatOhms}
-                onChange={(e) => updateDcMachine({ armatureRheostatOhms: Number(e.target.value) })}
-              />
-            </label>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <span>Arm R_a +{dcMachine.armatureRheostatOhms}Ω</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={15}
+                  step={1}
+                  data-testid="dcm-ra-slider"
+                  value={dcMachine.armatureRheostatOhms}
+                  onChange={(e) => updateDcMachine({ armatureRheostatOhms: Number(e.target.value) })}
+                />
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                <span>Prony Brake {dcMachine.loadTorqueNm.toFixed(1)} N·m</span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={5.0}
+                  step={0.2}
+                  data-testid="dcm-torque-slider"
+                  value={dcMachine.loadTorqueNm}
+                  onChange={(e) => updateDcMachine({ loadTorqueNm: Number(e.target.value) })}
+                />
+              </label>
+            </div>
           ) : (
             <label style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
               <span>Prime Mover {dcMachine.primeMoverRpm} RPM</span>

@@ -402,8 +402,14 @@ export function ComponentFab() {
                                 min={0.01}
                                 step={item.kind === 'resistor' ? 10 : 0.1}
                                 data-testid={`fab-value-${item.kind}`}
-                                value={draftVal}
-                                onChange={(e) => setDraftVal(Number(e.target.value))}
+                                value={Number.isFinite(draftVal) ? draftVal : ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  setDraftVal(raw === '' ? NaN : Number(raw));
+                                }}
+                                onBlur={() => {
+                                  if (!Number.isFinite(draftVal) || draftVal <= 0) setDraftVal(item.defaultVal);
+                                }}
                                 className="exp-select mono"
                                 style={{ width: 76, padding: '3px 5px' }}
                               />
@@ -420,7 +426,9 @@ export function ComponentFab() {
                             className="btn btn-primary mono"
                             data-testid={`fab-place-${item.kind}`}
                             style={{ padding: '4px 8px', fontSize: 10.5 }}
-                            onClick={() => armPlacement(item, draftVal)}
+                            onClick={() =>
+                              armPlacement(item, Number.isFinite(draftVal) && draftVal > 0 ? draftVal : item.defaultVal)
+                            }
                           >
                             <Crosshair size={12} /> Click 3D Holes
                           </button>

@@ -5,8 +5,14 @@ export function CrossCheckPanel() {
   const { solved, solvedCrossCheck, components } = useLab();
   if (!solvedCrossCheck) return null;
 
-  const netA = solved.netlist.terminalToNet['A18'] ?? solved.netlist.terminalToNet['C18'];
-  const netB = solved.netlist.terminalToNet['A26'] ?? solved.netlist.terminalToNet['C26'];
+  const resolveStripNet = (cols: string[]) => {
+    for (const pin of cols) {
+      if (solved.netlist.terminalToNet[pin]) return solved.netlist.terminalToNet[pin];
+    }
+    return undefined;
+  };
+  const netA = resolveStripNet(['A18', 'B18', 'C18', 'D18', 'E18']);
+  const netB = resolveStripNet(['A26', 'B26', 'C26', 'D26', 'E26']);
   const vAmna = (netA ? solved.solution.nodeVoltages[netA] : undefined) ?? 0;
   const vBmna = (netB ? solved.solution.nodeVoltages[netB] : undefined) ?? 0;
   const iLmna = solved.solution.branchCurrents.RL ?? 0;

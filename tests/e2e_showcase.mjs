@@ -102,7 +102,7 @@ async function run() {
       await page.screenshot({ path: `${SHOT_DIR}/v3_ap07_rail_gap.png` });
     }
     await page.getByTestId('cam-overview').click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(700);
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v3_ap07_overview.png` });
     }
@@ -153,7 +153,7 @@ async function run() {
     }
     await clickHoleAtBoardOffset(page, 0.62, 0.44);
     await page.waitForTimeout(80);
-    await clickHoleAtBoardOffset(page, 0.72, 0.44);
+    await clickHoleAtBoardOffset(page, 0.66, 0.44);
     await page.waitForTimeout(250);
 
     // Clicking second 3D hole must finish placement, add the 4th part, & open floating inspector!
@@ -164,6 +164,17 @@ async function run() {
 
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v3_beee02_breadboard.png` });
+      await page.getByTestId('cam-overview').click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${SHOT_DIR}/v3_beee02_wires.png` });
+      await page.getByTestId('cam-psu').click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${SHOT_DIR}/v3_psu_closeup.png` });
+      await page.getByTestId('cam-dmm').click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${SHOT_DIR}/v3_dmm_closeup.png` });
+      await page.getByTestId('cam-overview').click();
+      await page.waitForTimeout(200);
     }
 
     // Verify HV Unlock goes beyond 30V cleanly
@@ -225,6 +236,13 @@ async function run() {
     const b09Reg = parseMeasurement(await page.getByTestId('readout-dmm').innerText());
     if (!(b09Reg.val > 4.95 && b09Reg.val < 5.3)) {
       throw new Error(`Expected BEEE-09 Zener regulation ~5.1V, got ${b09Reg.val}`);
+    }
+    if (SHOT_DIR) {
+      await page.getByTestId('cam-breadboard').click();
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${SHOT_DIR}/v4_beee09_zener.png` });
+      await page.getByTestId('cam-overview').click();
+      await page.waitForTimeout(200);
     }
 
     await page.getByTestId('experiment-select').selectOption('FREESTYLE');
@@ -367,6 +385,17 @@ async function run() {
     await page.getByTestId('3p-breaker-R').click();
     await page.waitForTimeout(150);
 
+    // Verify ME Load Bank 3x6 cam switches & benchtop meter probe selector
+    await page.getByTestId('3p-cam-R-1').click(); // steps R: 3 -> 1 => unbalanced R
+    await page.waitForTimeout(150);
+    const unbalCamIn = parseMeasurement(await page.getByTestId('3p-in-a').innerText()).val;
+    if (!(unbalCamIn > 0.5)) {
+      throw new Error(`Expected stepping R cam switch down to create Star neutral current, got I_N=${unbalCamIn}`);
+    }
+    await page.getByTestId('3p-cam-R-3').click(); // restore R: 1 -> 3 balanced
+    await page.getByTestId('3p-probe-toggle').click();
+    await page.waitForTimeout(120);
+
     // Switch to Delta (Δ) -> V_L/V_ph = 1.000, I_L/I_ph = 1.732, Neutral breaker hidden
     await page.getByTestId('3p-mode-delta').click();
     await page.waitForTimeout(250);
@@ -446,6 +475,9 @@ async function run() {
     const dcmGenV = parseMeasurement(await page.getByTestId('dcm-emf-v').innerText()).val;
     if (!(dcmGenV > dcmGenWeakV && dcmGenV > 190)) {
       throw new Error(`Expected DC generator rated terminal > 190V & > weakened ${dcmGenWeakV}V, got ${dcmGenV}V`);
+    }
+    if (SHOT_DIR) {
+      await page.screenshot({ path: `${SHOT_DIR}/v6_beee08_dcgen.png` });
     }
 
     // ── 12. BEEE-11* Analytical vs MNA Cross-Check Bench ──────────────────

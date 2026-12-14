@@ -5,6 +5,23 @@
 
 ---
 
+## [1.0.2] - 2026-12-14 12:24 IST (RPS & DMM Hardware Fidelity, Smooth Draped Wiring, 3-Phase Load Bank, Distinct DC Motor/Generator & 5-Hole Breadboard Leads)
+* **PHY 8240D Dual RPS & Shared HV Unlock (`instruments3d.ts`, `PhysitechPHY8240D.tsx`, `BenchViewport.tsx`, `labStore.tsx`):**
+  * Replaced flat panel geometry with brushed aluminum faceplate, cream louvered vents, beveled neon-green 7-segment LEDs (`digitW=35` so `220.0` clears `CC`), `INT/EXT` chrome toggles, `100 V` input sockets, master `MAINS` toggle powering CH1 & CH2 together, and shared `psuHvUnlocked` state synced across HUD sliders and 3D knob drags (`0–30 V` spec or `0–250 V` HV unlock).
+* **MECO DMM 603+ Bench Multimeter (`instruments3d.ts`, `DigitalMultimeter.tsx`):**
+  * Built yellow rubber-holstered tilted (`0.22 rad`) **MECO DMM 603+** with evenly spaced radial dial legends (`V~`, `A=`, `A~`, `hFE`, `Diode`, `Ω`, `V=`), `HOLD`/`LIGHT` labels, `NPN/PNP E C B E` socket, `20A MAX | COM | VOmA` bottom jacks, working 3D `dmm-backlight` sync, and proper `O.L` + auto-scaled `kΩ`/`MΩ` LCD formatting.
+* **Physics-Draped Wiring & Rotated OBB Routing (`wireRouter.ts`, `WireHarness3D.ts`, `wireRouter.test.ts`):**
+  * Replaced out-of-order Catmull-Rom midpoint insertion with monotone piecewise `findNearestSegmentIndex` floor-guarded splines (`tension = 0.28`), tangent exit boots, front-tabletop / rear-gutter avoidance, rotated `localBox`/`invMatrix` OBB checks for the tilted DMM and instruments, pose-aware `WireHarness3D.sync()` keys, and full GPU resource disposal (`dispose()`).
+* **Cresta 3-Phase Variac & `ME LOAD BANK` (`BEEE-06` — `ACPowerBench.ts`, `ThreePhaseBenchPanel.tsx`):**
+  * Added tall cream Cresta 3-phase auto-transformer Variac (star handwheel, R/Y/B/N MCBs + posts), perforated `ME LOAD BANK` cabinet with 6 live moving-iron panel meters, `3×6` yellow/red rotary cam switches, star/delta selector, adjacent filament bulb wire cage (dark `< 0.05 A` when open), rear blue benchtop meter shelf with clickable `LINE`/`PHASE` probe mode, and synced neutral toggle (`openLines.N`).
+* **Distinct DC Shunt Motor vs Coupled Prime-Mover Generator (`BEEE-08` — `MachinesBench.ts`, `DcMachineBenchPanel.tsx`):**
+  * Separated `dcMotorAssembly` (TEFC teal frame, Prony brake drum, spring balance gantry, 3-point starter, interactive torque slider) from `dcGeneratorAssembly` (dual-unit slate prime mover, yellow coupling guard, octagonal emerald generator, restored continuous rotating shaft/armature/commutator, bolted 6-post Bakelite cutout hood, 4-bulb load box).
+* **5-Hole Breadboard Spans, Formed Leads & Placement Guards (`practicals.ts`, `BreadboardBench.ts`, `ComponentFab.tsx`, `schema.test.ts`, `CrossCheckPanel.tsx`):**
+  * Refactored all built-in BEEE presets (`BEEE-01/02/03/04/09/10/11*` + `FREESTYLE`) to `<= 5`-column same-half matrix pins with separate jumper wires, formed 90° lead knuckles & 3-pin closed-back TO-92 packages, added GPU mesh cleanup in `BreadboardBench`, enforced uniform same-half & `<= 6`-column matrix placement + `NaN` draft sanitization, added `schema.test.ts` structural span tests, updated `CrossCheckPanel.tsx` strip-aware pin lookup, and refreshed showcase PNGs (`ap07_photodiode.png`, `beee01_breadboard.png`, `beee08_dc_machine.png`).
+* **Verified Clean (post-edit):** `npm run typecheck` (`0` errors across all 3 workspaces), `npm test` (`69/69` Vitest tests: `50` engine, `10` benches, `9` web), `npm run build` (`10.22s`), `npm run build:offline` (`9.77s`, `3,548.82 kB`), `npm run verify:docs` (`DOC PARITY OK`), `npm run verify:e2e` (`ok: true`, `0` console/page errors), and `npm run verify:offline` (`3548818` bytes, `0` external requests, `0` console/page errors).
+
+---
+
 ## [1.0.1] - 2026-12-14 01:57 IST (College Lab Apparatus Fidelity, Constant-Angle Diffraction & Observation Sheet Polish)
 * **Hardware Fidelity (`AP-01` & `AP-10` — Slotted Wooden Sodium Lamp & L-Arm Traveling Microscope):**
   * Replaced the flat gray lamp box with an authentic **hinged wooden slotted sodium vapor lamp** (`589.3 nm` glowing vertical front slit, butterfly door hinges, right clasp latch, top power cord grommet & mounting studs) projecting an amber wedge onto the `45°` beam-splitter.

@@ -401,13 +401,31 @@ export class BreadboardBench3D {
     }
   }
 
+  private clearComponents() {
+    this.componentsGroup.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material;
+      if (Array.isArray(mat)) {
+        mat.forEach((x) => {
+          (x as THREE.MeshBasicMaterial).map?.dispose();
+          x.dispose();
+        });
+      } else if (mat) {
+        (mat as THREE.MeshBasicMaterial).map?.dispose();
+        mat.dispose();
+      }
+    });
+    this.componentsGroup.clear();
+    this.componentMeshes = [];
+  }
+
   private rebuildComponents(
     components: CircuitComponent[],
     hoveredId: string | null,
     selectedCompId: string | null,
   ) {
-    this.componentsGroup.clear();
-    this.componentMeshes = [];
+    this.clearComponents();
 
     const leadMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.25, metalness: 0.9 });
 
@@ -435,28 +453,65 @@ export class BreadboardBench3D {
       const len = dir.length();
       const mid = p0.clone().add(p1).multiplyScalar(0.5);
       const yaw = Math.atan2(dir.x, dir.z);
-      const bodyY = BOARD_H + 0.13;
+      const isThreePin = comp.kind === 'bjt_npn' || comp.kind === 'mosfet_n';
+      const bodyY = BOARD_H + (isThreePin ? 0.16 : 0.125);
+      const radiusLead = 0.0105;
 
-      const addPinLead = (p: THREE.Vector3) => {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.13, 8), leadMat);
-        leg.position.set(p.x, BOARD_H + 0.065, p.z);
+      const addPinLead = (p: THREE.Vector3, targetY = bodyY) => {
+        const legH = targetY - BOARD_H;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(radiusLead, radiusLead, legH, 8), leadMat);
+        leg.position.set(p.x, BOARD_H + legH * 0.5, p.z);
         compGroup.add(leg);
-      };
-      addPinLead(p0);
-      addPinLead(p1);
 
-      const bridgeLead = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.011, 0.011, Math.max(0.05, len), 8),
-        leadMat,
-      );
-      bridgeLead.position.set(mid.x, bodyY, mid.z);
-      bridgeLead.rotation.x = Math.PI / 2;
-      bridgeLead.rotation.z = -yaw;
-      compGroup.add(bridgeLead);
+        const knuckle = new THREE.Mesh(new THREE.SphereGeometry(radiusLead * 1.05, 8, 8), leadMat);
+        knuckle.position.set(p.x, targetY, p.z);
+        compGroup.add(knuckle);
+      };
 
       const bodyHolder = new THREE.Group();
-      bodyHolder.position.set(mid.x, bodyY, mid.z);
-      bodyHolder.rotation.y = yaw;
+      if (isThreePin && comp.pins[2]) {
+        const p2 = holeLocalPos(comp.pins[2]);
+        const allPins = p2 ? [p0, p1, p2] : [p0, p1];
+        const cx = allPins.reduce((acc, p) => acc + p.x, 0) / allPins.length;
+        const cz = allPins.reduce((acc, p) => acc + p.z, 0) / allPins.length;
+        const bodyBottom = new THREE.Vector3(cx, bodyY, cz);
+
+        for (const pt of allPins) {
+          const shoulder = new THREE.Vector3(pt.x, BOARD_H + 0.08, pt.z);
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(radiusLead, radiusLead, 0.08, 8), leadMat);
+          leg.position.set(pt.x, BOARD_H + 0.04, pt.z);
+          compGroup.add(leg);
+
+          const knuckle = new THREE.Mesh(new THREE.SphereGeometry(radiusLead * 1.05, 8, 8), leadMat);
+          knuckle.position.copy(shoulder);
+          compGroup.add(knuckle);
+
+          const toCenter = bodyBottom.clone().sub(shoulder);
+          const sLen = toCenter.length();
+          if (sLen > 1e-3) {
+            const slanted = new THREE.Mesh(new THREE.CylinderGeometry(radiusLead, radiusLead, sLen, 8), leadMat);
+            slanted.position.copy(shoulder).addScaledVector(toCenter, 0.5);
+            slanted.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toCenter.normalize());
+            compGroup.add(slanted);
+          }
+        }
+        bodyHolder.position.set(cx, bodyY, cz);
+        bodyHolder.rotation.y = yaw;
+      } else {
+        addPinLead(p0);
+        addPinLead(p1);
+        const bridgeLead = new THREE.Mesh(
+          new THREE.CylinderGeometry(radiusLead, radiusLead, Math.max(0.05, len), 8),
+          leadMat,
+        );
+        bridgeLead.position.set(mid.x, bodyY, mid.z);
+        bridgeLead.rotation.x = Math.PI / 2;
+        bridgeLead.rotation.z = -yaw;
+        compGroup.add(bridgeLead);
+
+        bodyHolder.position.set(mid.x, bodyY, mid.z);
+        bodyHolder.rotation.y = yaw;
+      }
 
       if (comp.kind === 'resistor') {
         const resMat = new THREE.MeshStandardMaterial({
@@ -548,19 +603,23 @@ export class BreadboardBench3D {
         cathodeRing.position.z = 0.072;
         bodyHolder.add(cathodeRing);
       } else if ((comp.kind === 'bjt_npn' || comp.kind === 'mosfet_n') && comp.pins[2]) {
-        const p2 = holeLocalPos(comp.pins[2]);
-        if (p2) addPinLead(p2);
+        const pkgMat = new THREE.MeshStandardMaterial({
+          color: comp.kind === 'mosfet_n' ? 0x334155 : 0x111827,
+          roughness: 0.45,
+          emissive: isActive ? 0x3fe4ff : 0x000000,
+          emissiveIntensity: isActive ? 0.4 : 0,
+        });
         const pkg = new THREE.Mesh(
           new THREE.CylinderGeometry(0.068, 0.068, 0.14, 12, 1, false, 0, Math.PI),
-          new THREE.MeshStandardMaterial({
-            color: comp.kind === 'mosfet_n' ? 0x334155 : 0x111827,
-            roughness: 0.45,
-            emissive: isActive ? 0x3fe4ff : 0x000000,
-            emissiveIntensity: isActive ? 0.4 : 0,
-          }),
+          pkgMat,
         );
         pkg.position.y = 0.06;
         bodyHolder.add(pkg);
+
+        // Seal flat D-face back of TO-92 casing
+        const backPlate = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.14, 0.136), pkgMat);
+        backPlate.position.set(0, 0.06, 0);
+        bodyHolder.add(backPlate);
       } else if (comp.kind === 'switch') {
         const housing = new THREE.Mesh(
           new THREE.BoxGeometry(0.11, 0.09, 0.22),
@@ -602,6 +661,21 @@ export class BreadboardBench3D {
   }
 
   dispose() {
+    this.clearComponents();
     this.silkTex.dispose();
+    this.group.traverse((obj) => {
+      const m = obj as THREE.Mesh;
+      if (m.geometry) m.geometry.dispose();
+      const mat = m.material;
+      if (Array.isArray(mat)) {
+        mat.forEach((x) => {
+          (x as THREE.MeshBasicMaterial).map?.dispose();
+          x.dispose();
+        });
+      } else if (mat) {
+        (mat as THREE.MeshBasicMaterial).map?.dispose();
+        mat.dispose();
+      }
+    });
   }
 }

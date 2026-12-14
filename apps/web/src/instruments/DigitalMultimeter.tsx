@@ -27,7 +27,9 @@ export function DigitalMultimeter() {
       : fuseBlown
         ? 'FUSE'
         : reading
-          ? `${reading.value.toFixed(Math.abs(reading.value) < 10 ? 3 : 2)} ${reading.unit}`
+          ? !Number.isFinite(reading.value)
+            ? `O.L ${reading.unit}`
+            : `${reading.value.toFixed(Math.abs(reading.value) < 10 ? 3 : 2)} ${reading.unit}`
           : '0.000';
 
   const handleJackClick = (term: TerminalRef) => {

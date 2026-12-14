@@ -7,21 +7,77 @@ import {
   type WireTerminalPose,
 } from '../src/scene/wireRouter.js';
 
+function makeTiltedDmmObstacle(dmmPos: THREE.Vector3): {
+  obs: ChassisObstacle;
+  jack: (lx: number, lz: number) => WireTerminalPose;
+} {
+  const rootM = new THREE.Matrix4().compose(
+    dmmPos,
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.28, 0)),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const tiltM = new THREE.Matrix4().compose(
+    new THREE.Vector3(0, 0.04, 0.1),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.22, 0, 0)),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const worldM = rootM.multiply(tiltM);
+  const localBox = new THREE.Box3(new THREE.Vector3(-0.99, 0, -1.49), new THREE.Vector3(0.99, 0.42, 1.49));
+  const quat = new THREE.Quaternion().setFromRotationMatrix(worldM);
+
+  return {
+    obs: {
+      id: 'DMM',
+      box: localBox.clone().applyMatrix4(worldM),
+      localBox,
+      invMatrix: worldM.clone().invert(),
+      allowTopPass: false,
+    },
+    jack: (lx: number, lz: number) => ({
+      position: new THREE.Vector3(lx, 0.478, lz).applyMatrix4(worldM),
+      normal: new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(quat).normalize(),
+      isBreadboard: false,
+    }),
+  };
+}
+
+function assertSmoothWire(
+  curve: THREE.Curve<THREE.Vector3>,
+  obstacles: ChassisObstacle[],
+  label: string,
+  minY = 0.04,
+) {
+  const hits = findCurveCollisions(curve, obstacles, 44).filter(
+    (h) => h.obstacleId !== 'BREADBOARD_830' || h.point.y <= 0.22,
+  );
+  expect(hits, `${label} hit obstacle: ${JSON.stringify(hits[0])}`).toEqual([]);
+  const pts: THREE.Vector3[] = [];
+  for (let s = 0; s <= 44; s++) {
+    const pt = curve.getPoint(s / 44);
+    pts.push(pt);
+    expect(pt.y, `${label} sank below floor at y=${pt.y}`).toBeGreaterThanOrEqual(minY);
+  }
+  for (let k = 1; k < pts.length - 1; k++) {
+    const v1 = pts[k].clone().sub(pts[k - 1]);
+    const v2 = pts[k + 1].clone().sub(pts[k]);
+    if (v1.length() > 1e-3 && v2.length() > 1e-3) {
+      const cosAng = v1.normalize().dot(v2.normalize());
+      expect(cosAng, `${label} hairpin kink at sample ${k} (cos=${cosAng})`).toBeGreaterThan(0.25);
+    }
+  }
+}
+
 function makeAp07Rig() {
   const psuPos = new THREE.Vector3(-4.65, 0, -0.55);
   const psuQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.22, 0));
+  const psuLocal = new THREE.Box3(new THREE.Vector3(-1.95, 0.08, -1.3), new THREE.Vector3(1.95, 2.4, 1.3));
+  const psuWorld = new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1));
   const dmmPos = new THREE.Vector3(5.15, 0.02, 0.35);
-  const dmmQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.28, 0));
+  const { obs: dmmObs, jack: dmmJack } = makeTiltedDmmObstacle(dmmPos);
 
   const psuOut = (lx: number, ly: number, lz: number): WireTerminalPose => ({
     position: new THREE.Vector3(lx, ly, lz).applyQuaternion(psuQuat).add(psuPos),
     normal: new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize(),
-    isBreadboard: false,
-  });
-
-  const dmmJack = (lx: number, ly: number, lz: number): WireTerminalPose => ({
-    position: new THREE.Vector3(lx, ly, lz).applyQuaternion(dmmQuat).add(dmmPos),
-    normal: new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(dmmQuat).normalize(),
     isBreadboard: false,
   });
 
@@ -31,19 +87,11 @@ function makeAp07Rig() {
     isBreadboard: false,
   });
 
-  const psuBox = new THREE.Box3(
-    new THREE.Vector3(-1.95, 0.08, -1.3),
-    new THREE.Vector3(1.95, 2.4, 1.3),
-  ).applyMatrix4(new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1)));
-
-  const dmmBox = new THREE.Box3(
-    new THREE.Vector3(-0.96, 0, -1.43),
-    new THREE.Vector3(0.96, 0.46, 1.43),
-  ).applyMatrix4(new THREE.Matrix4().compose(dmmPos, dmmQuat, new THREE.Vector3(1, 1, 1)));
+  const psuBox = psuLocal.clone().applyMatrix4(psuWorld);
 
   const obstacles: ChassisObstacle[] = [
-    { id: 'PHY8240D', box: psuBox, allowTopPass: false },
-    { id: 'DMM', box: dmmBox, allowTopPass: false },
+    { id: 'PHY8240D', box: psuBox, localBox: psuLocal, invMatrix: psuWorld.clone().invert(), allowTopPass: false },
+    dmmObs,
     {
       id: 'OPTICAL_RAIL_AND_BEAM',
       box: new THREE.Box3(new THREE.Vector3(-1.65, 0, -0.8), new THREE.Vector3(3.25, 1.45, 0.03)),
@@ -61,8 +109,8 @@ function makeAp07Rig() {
     poses: {
       ch1Pos: psuOut(-0.65, 0.65, 1.54),
       ch1Neg: psuOut(-1.05, 0.65, 1.54),
-      dmmVoma: dmmJack(0.0, 0.54, 1.02),
-      dmmCom: dmmJack(0.48, 0.54, 1.02),
+      dmmVoma: dmmJack(0.49, 1.07),
+      dmmCom: dmmJack(0.0, 1.07),
       pdAnode: pdPost(-0.14),
       pdCathode: pdPost(0.14),
     },
@@ -83,12 +131,7 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
 
     cables.forEach(([a, b], i) => {
       const curve = routeBenchWire(a, b, obstacles, i);
-      const hits = findCurveCollisions(curve, obstacles);
-      expect(hits, `Wire ${i} hit obstacle: ${JSON.stringify(hits[0])}`).toEqual([]);
-      for (let s = 0; s <= 32; s++) {
-        const pt = curve.getPoint(s / 32);
-        expect(pt.y, `Wire ${i} sank into ESD desk floor at y=${pt.y}`).toBeGreaterThanOrEqual(0.04);
-      }
+      assertSmoothWire(curve, obstacles, `AP-07 wire ${i}`);
     });
   });
 
@@ -114,17 +157,14 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
     const psuPos = new THREE.Vector3(-5.2, 0, -0.95);
     const psuQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.24, 0));
     const dmmPos = new THREE.Vector3(4.65, 0.02, 0.55);
-    const dmmQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -0.28, 0));
+    const { obs: dmmObsB10, jack: dmmJackB10 } = makeTiltedDmmObstacle(dmmPos);
+    const psuLocalB10 = new THREE.Box3(new THREE.Vector3(-1.95, 0.08, -1.3), new THREE.Vector3(1.95, 2.4, 1.3));
+    const psuWorldB10 = new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1));
     const rackPos = new THREE.Vector3(-0.1, 0, -2.35);
 
     const psuOut = (lx: number, ly: number, lz: number): WireTerminalPose => ({
       position: new THREE.Vector3(lx, ly, lz).applyQuaternion(psuQuat).add(psuPos),
       normal: new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize(),
-      isBreadboard: false,
-    });
-    const dmmJack = (lx: number, lz: number): WireTerminalPose => ({
-      position: new THREE.Vector3(lx, 0.535, lz).applyQuaternion(dmmQuat).add(dmmPos),
-      normal: new THREE.Vector3(0, 0.92, 0.35).applyQuaternion(dmmQuat).normalize(),
       isBreadboard: false,
     });
     const rackOut = (lx: number): WireTerminalPose => ({
@@ -141,20 +181,12 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
     const obstacles: ChassisObstacle[] = [
       {
         id: 'PHY8240D',
-        box: new THREE.Box3(
-          new THREE.Vector3(-1.95, 0.08, -1.3),
-          new THREE.Vector3(1.95, 2.4, 1.3),
-        ).applyMatrix4(new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1))),
+        box: psuLocalB10.clone().applyMatrix4(psuWorldB10),
+        localBox: psuLocalB10,
+        invMatrix: psuWorldB10.clone().invert(),
         allowTopPass: false,
       },
-      {
-        id: 'DMM',
-        box: new THREE.Box3(
-          new THREE.Vector3(-0.96, 0, -1.43),
-          new THREE.Vector3(0.96, 0.46, 1.43),
-        ).applyMatrix4(new THREE.Matrix4().compose(dmmPos, dmmQuat, new THREE.Vector3(1, 1, 1))),
-        allowTopPass: false,
-      },
+      dmmObsB10,
       {
         id: 'FGEN_CRO',
         box: new THREE.Box3(
@@ -171,25 +203,21 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
     ];
 
     const wires: Array<[WireTerminalPose, WireTerminalPose]> = [
-      [psuOut(-0.65, 0.65, 1.48), bbHole(5, -0.74)],
-      [psuOut(-1.05, 0.65, 1.48), bbHole(5, 0.86)],
-      [bbHole(18, -0.56), dmmJack(0.0, 1.02)],
-      [dmmJack(0.48, 1.02), bbHole(18, 0.86)],
-      [rackOut(-1.32), bbHole(10, -0.56)],
+      [psuOut(-0.65, 0.65, 1.54), bbHole(5, -0.74)],
+      [psuOut(-1.05, 0.65, 1.54), bbHole(5, 0.86)],
+      [bbHole(18, -0.56), dmmJackB10(0.49, 1.07)],
+      [dmmJackB10(0.0, 1.07), bbHole(18, 0.86)],
+      [rackOut(-1.32), bbHole(11, -0.56)],
       [rackOut(-0.88), bbHole(8, 0.86)],
-      [rackOut(0.42), bbHole(10, -0.376)],
-      [rackOut(0.88), bbHole(28, -0.56)],
+      [rackOut(0.42), bbHole(11, -0.468)],
+      [rackOut(0.88), bbHole(23, -0.56)],
       [rackOut(1.34), bbHole(12, 0.86)],
+      [psuOut(-0.65, 0.65, 1.54), rackOut(-1.32)], // PSU -> FGEN external in rear gutter
     ];
 
     wires.forEach(([a, b], i) => {
       const curve = routeBenchWire(a, b, obstacles, i);
-      const hits = findCurveCollisions(curve, obstacles);
-      expect(hits, `BEEE-10 wire ${i} hit obstacle: ${JSON.stringify(hits[0])}`).toEqual([]);
-      for (let s = 0; s <= 32; s++) {
-        const pt = curve.getPoint(s / 32);
-        expect(pt.y, `BEEE-10 wire ${i} sank into floor at y=${pt.y}`).toBeGreaterThanOrEqual(0.04);
-      }
+      assertSmoothWire(curve, obstacles, `BEEE-10 wire ${i}`);
     });
   });
 
@@ -236,43 +264,55 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
     ];
     rlcWires.forEach(([a, b], i) => {
       const curve = routeBenchWire(a, b, rlcObstacles, i);
-      expect(findCurveCollisions(curve, rlcObstacles), `BEEE-05 wire ${i} collision`).toEqual([]);
+      assertSmoothWire(curve, rlcObstacles, `BEEE-05 wire ${i}`);
     });
 
-    // 2. BEEE-06 3-Phase obstacles matching ACPowerBench3D
+    // 2. BEEE-06 3-Phase obstacles matching ACPowerBench3D (Cresta Variac + ME Load Bank)
     const tpObstacles: ChassisObstacle[] = [
       {
         id: 'THREE_PHASE_VARIAC',
-        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(-3.4, 1.02, -0.35), new THREE.Vector3(3.2, 2.0, 1.9)),
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(-3.85, 1.25, 0.05), new THREE.Vector3(1.74, 2.52, 1.58)),
         allowTopPass: false,
       },
       {
         id: 'THREE_PHASE_LOAD_BANK',
-        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(1.85, 0.45, 0.0), new THREE.Vector3(5.34, 0.86, 1.9)),
+        box: new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(0.45, 0.9, 0.1), new THREE.Vector3(3.9, 1.72, 1.84)),
         allowTopPass: true,
       },
     ];
     const tpSup = (xOff: number): WireTerminalPose => ({
-      position: new THREE.Vector3(-3.4 + xOff, 0.4, 0.755),
-      normal: new THREE.Vector3(0, 0.25, 1).normalize(),
+      position: new THREE.Vector3(-3.85 + xOff, 2.02, 1.01),
+      normal: new THREE.Vector3(0, 0.28, 1).normalize(),
       isBreadboard: false,
     });
     const tpLoad = (xOff: number): WireTerminalPose => ({
-      position: new THREE.Vector3(1.85 + xOff, 0.42, 1.11),
-      normal: new THREE.Vector3(0, 0.25, 1).normalize(),
+      position: new THREE.Vector3(0.45 + xOff, 1.55, 1.21),
+      normal: new THREE.Vector3(0, 0.28, 1).normalize(),
       isBreadboard: false,
     });
     const tpWires: Array<[WireTerminalPose, WireTerminalPose]> = [
-      [tpSup(-1.05), tpLoad(-2.15)],
-      [tpSup(-0.35), tpLoad(-0.6)],
-      [tpSup(0.35), tpLoad(0.95)],
-      [tpLoad(-1.5), tpLoad(0.05)],
-      [tpLoad(0.05), tpLoad(1.6)],
-      [tpLoad(1.6), tpSup(1.05)],
+      [tpSup(-0.56), tpLoad(-1.56)],
+      [tpSup(-0.19), tpLoad(-0.6)],
+      [tpSup(0.19), tpLoad(0.36)],
+      [tpLoad(-1.08), tpLoad(-0.12)],
+      [tpLoad(-0.12), tpLoad(0.84)],
+      [tpLoad(0.84), tpSup(0.56)],
     ];
     tpWires.forEach(([a, b], i) => {
       const curve = routeBenchWire(a, b, tpObstacles, i);
-      expect(findCurveCollisions(curve, tpObstacles), `BEEE-06 wire ${i} collision`).toEqual([]);
+      assertSmoothWire(curve, tpObstacles, `BEEE-06 STAR wire ${i}`);
+    });
+    const deltaWires: Array<[WireTerminalPose, WireTerminalPose]> = [
+      [tpSup(-0.56), tpLoad(-1.56)],
+      [tpSup(-0.19), tpLoad(-0.6)],
+      [tpSup(0.19), tpLoad(0.36)],
+      [tpLoad(-1.08), tpLoad(-0.6)],
+      [tpLoad(-0.12), tpLoad(0.36)],
+      [tpLoad(0.84), tpLoad(-1.56)],
+    ];
+    deltaWires.forEach(([a, b], i) => {
+      const curve = routeBenchWire(a, b, tpObstacles, i);
+      assertSmoothWire(curve, tpObstacles, `BEEE-06 DELTA wire ${i}`);
     });
 
     // 3. BEEE-07 1-Phase Transformer OC/SC/Load patch cords matching MachinesBench3D
@@ -307,6 +347,65 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
     xfWires.forEach(([a, b], i) => {
       const curve = routeBenchWire(a, b, xfObstacles, i);
       expect(findCurveCollisions(curve, xfObstacles), `BEEE-07 wire ${i} collision`).toEqual([]);
+    });
+  });
+
+  it('routes BEEE-02 Superposition CH1+CH2+DMM wires without vertical spikes above PHY8240D roof or sharp loops', () => {
+    const psuPos = new THREE.Vector3(-5.2, 0, -0.95);
+    const psuQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.24, 0));
+    const dmmPos = new THREE.Vector3(4.65, 0.02, 0.55);
+
+    const psuOut = (lx: number, ly: number, lz: number): WireTerminalPose => ({
+      position: new THREE.Vector3(lx, ly, lz).applyQuaternion(psuQuat).add(psuPos),
+      normal: new THREE.Vector3(0, -0.05, 1).applyQuaternion(psuQuat).normalize(),
+      isBreadboard: false,
+    });
+    const bbHole = (col: number, zLocal: number): WireTerminalPose => ({
+      position: new THREE.Vector3(0.2 + (col - 32) * 0.092, 0.225, 0.95 + zLocal),
+      normal: new THREE.Vector3(0, 1, 0),
+      isBreadboard: true,
+    });
+
+    const { obs: dmmObs, jack: dmmJack } = makeTiltedDmmObstacle(dmmPos);
+    const psuLocalBox = new THREE.Box3(new THREE.Vector3(-1.95, 0.08, -1.3), new THREE.Vector3(1.95, 2.4, 1.3));
+    const psuWorldM = new THREE.Matrix4().compose(psuPos, psuQuat, new THREE.Vector3(1, 1, 1));
+
+    const obstacles: ChassisObstacle[] = [
+      {
+        id: 'PHY8240D',
+        box: psuLocalBox.clone().applyMatrix4(psuWorldM),
+        localBox: psuLocalBox,
+        invMatrix: psuWorldM.clone().invert(),
+        allowTopPass: false,
+      },
+      dmmObs,
+      {
+        id: 'BREADBOARD_830',
+        box: new THREE.Box3(new THREE.Vector3(-2.83, 0, -0.125), new THREE.Vector3(3.23, 0.22, 2.025)),
+        allowTopPass: true,
+      },
+    ];
+
+    // All 6 BEEE-02 external leads, edge-hole leads (TOP+:50 / A63), and short 1-hole jumpers
+    const b02Wires: Array<[WireTerminalPose, WireTerminalPose]> = [
+      [psuOut(-0.63, 0.61, 1.54), bbHole(13, -0.56)], // CH1+ -> A13
+      [psuOut(-1.02, 0.61, 1.54), bbHole(5, 0.86)],   // CH1- -> BOT-:5
+      [psuOut(0.95, 0.61, 1.54), bbHole(23, 0.376)],  // CH2+ -> H23
+      [psuOut(0.55, 0.61, 1.54), bbHole(26, 0.86)],   // CH2- -> BOT-:26
+      [bbHole(22, -0.56), dmmJack(0.49, 1.07)],       // A22 -> DMM:VOmA
+      [dmmJack(0.0, 1.07), bbHole(22, 0.86)],         // DMM:COM -> BOT-:22
+      [bbHole(18, -0.192), bbHole(18, 0.192)],        // E18 -> F18 bridge jumper
+      [dmmJack(0.49, 1.07), bbHole(60, -0.74)],       // DMM:VOmA -> TOP+:50
+      [dmmJack(0.49, 1.07), bbHole(63, -0.56)],       // DMM:VOmA -> A63
+      [psuOut(-0.63, 0.61, 1.54), dmmJack(0.49, 1.07)], // PHY8240D -> DMM direct
+      [bbHole(1, -0.56), bbHole(2, -0.56)],           // Adjacent 1-hole jumper A1 -> A2
+    ];
+
+    b02Wires.forEach(([a, b], i) => {
+      const curve = routeBenchWire(a, b, obstacles, i);
+      assertSmoothWire(curve, obstacles, `BEEE-02 wire ${i}`);
+      const maxY = Array.from({ length: 41 }, (_, s) => curve.getPoint(s / 40).y).reduce((m, y) => Math.max(m, y), 0);
+      expect(maxY, `BEEE-02 wire ${i} spiked upward to y=${maxY}`).toBeLessThan(1.05);
     });
   });
 });

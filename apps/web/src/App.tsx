@@ -159,8 +159,8 @@ function WorkbenchInner() {
   };
 
   useEffect(() => {
-    setExpandCh2(spec.initialPsu.ch2.powerOn || spec.id === 'FREESTYLE');
-  }, [spec.id, spec.initialPsu.ch2.powerOn]);
+    setExpandCh2(true);
+  }, [spec.id]);
 
   const dmmText =
     spec.benchType === 'ac_rlc'

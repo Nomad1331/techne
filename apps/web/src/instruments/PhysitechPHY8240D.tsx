@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import type { SupplyState, TerminalRef } from '@techne/engine';
 import type { PsuChannelConfig } from '../data/experiments.js';
 import { useLab } from '../store/labStore.js';
@@ -262,9 +261,15 @@ function ChannelBay({
 }
 
 export function PhysitechPHY8240D({ showCh2 = true }: { showCh2?: boolean }) {
-  const { psu, solved, updatePsuChannel } = useLab();
-  const [hvUnlocked, setHvUnlocked] = useState(false);
-  const maxCoarseV = hvUnlocked ? 250 : 30;
+  const { psu, psuHvUnlocked, setPsuHvUnlocked, solved, updatePsuChannel } = useLab();
+  const maxCoarseV = psuHvUnlocked ? 250 : 30;
+  const mainsOn = psu.ch1.powerOn || psu.ch2.powerOn;
+
+  const toggleMains = () => {
+    const next = !mainsOn;
+    updatePsuChannel('ch1', { powerOn: next });
+    updatePsuChannel('ch2', { powerOn: next });
+  };
 
   return (
     <div
@@ -287,24 +292,39 @@ export function PhysitechPHY8240D({ showCh2 = true }: { showCh2?: boolean }) {
           <button
             type="button"
             className="btn mono"
+            data-testid="psu-main-power"
+            title="Master Mains POWER toggle for both CH 1 and CH 2"
+            style={{
+              padding: '2px 7px',
+              fontSize: 9.5,
+              borderColor: mainsOn ? 'var(--led-green)' : 'var(--rule)',
+              color: mainsOn ? 'var(--led-green)' : 'var(--ink-mute)',
+            }}
+            onClick={toggleMains}
+          >
+            {mainsOn ? 'MAINS: ON' : 'MAINS: OFF'}
+          </button>
+          <button
+            type="button"
+            className="btn mono"
             data-testid="psu-hv-toggle"
             title="Real PHY 8240D hardware is 0-30 V per channel. Click to unlock up to 250 V."
             style={{
               padding: '2px 7px',
               fontSize: 9.5,
-              borderColor: hvUnlocked ? 'var(--amber)' : 'var(--rule)',
-              color: hvUnlocked ? 'var(--amber)' : 'var(--ink-dim)',
+              borderColor: psuHvUnlocked ? 'var(--amber)' : 'var(--rule)',
+              color: psuHvUnlocked ? 'var(--amber)' : 'var(--ink-dim)',
             }}
             onClick={() => {
-              const next = !hvUnlocked;
-              setHvUnlocked(next);
+              const next = !psuHvUnlocked;
+              setPsuHvUnlocked(next);
               if (!next) {
                 if (psu.ch1.coarseV > 30) updatePsuChannel('ch1', { coarseV: 30 });
                 if (psu.ch2.coarseV > 30) updatePsuChannel('ch2', { coarseV: 30 });
               }
             }}
           >
-            {hvUnlocked ? 'HV UNLOCKED (0–250V)' : '0–30V SPEC · Unlock HV'}
+            {psuHvUnlocked ? 'HV UNLOCKED (0–250V)' : '0–30V SPEC · Unlock HV'}
           </button>
         </div>
       </div>

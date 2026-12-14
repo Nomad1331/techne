@@ -123,7 +123,12 @@ export interface FgenConfig {
 }
 
 export type AcRlcConfig = AcRlcPresetConfig;
-export type ThreePhaseConfig = ThreePhasePresetConfig;
+export interface ThreePhaseConfig extends ThreePhasePresetConfig {
+  /** Active parallel cam load switches [R, Y, B] out of 6 per phase (default [3, 3, 3] = 50 Ohm balanced). */
+  loadSteps: [number, number, number];
+  /** Portable benchtop analog meter probe selector: Line (VL / IL) or Phase (Vph / Iph). */
+  meterProbeMode: 'LINE' | 'PHASE';
+}
 export type TransformerConfig = TransformerPresetConfig;
 export type DcMachineConfig = DcMachinePresetConfig;
 export type OpticsMicroscopeConfig = OpticsMicroscopePresetConfig;
@@ -297,6 +302,8 @@ const DEFAULT_THREE_PHASE: ThreePhaseConfig = {
   lHenries: 0.08,
   unbalanceFactorR: 1.0,
   openLines: { R: false, Y: false, B: false, N: false },
+  loadSteps: [3, 3, 3],
+  meterProbeMode: 'LINE',
 };
 
 const DEFAULT_TRANSFORMER: TransformerConfig = {
@@ -316,7 +323,7 @@ const DEFAULT_DC_MACHINE: DcMachineConfig = {
   primeMoverRpm: 1500,
   generatorLoadOhms: 40,
   fieldOpenFault: false,
-  explodedCutout: true,
+  explodedCutout: false,
 };
 
 const DEFAULT_MICROSCOPE: OpticsMicroscopeConfig = {
@@ -421,6 +428,10 @@ export function experimentFromPreset(
       ...DEFAULT_THREE_PHASE,
       ...preset.initialThreePhase,
       openLines: { ...DEFAULT_THREE_PHASE.openLines, ...preset.initialThreePhase?.openLines },
+      loadSteps:
+        (preset.initialThreePhase as Partial<ThreePhaseConfig> | undefined)?.loadSteps ?? [3, 3, 3],
+      meterProbeMode:
+        (preset.initialThreePhase as Partial<ThreePhaseConfig> | undefined)?.meterProbeMode ?? 'LINE',
     },
     initialTransformer: { ...DEFAULT_TRANSFORMER, ...preset.initialTransformer },
     initialDcMachine: { ...DEFAULT_DC_MACHINE, ...preset.initialDcMachine },
@@ -455,7 +466,7 @@ export function experimentFromPreset(
         fuseBlown: false,
       },
       ch2: {
-        powerOn: preset.ch2PowerOn,
+        powerOn: preset.ch2PowerOn || (preset.initialCh1PowerOn ?? true),
         coarseV: Math.floor(preset.initialCh2V),
         fineV: Number((preset.initialCh2V % 1).toFixed(2)),
         currentLimitA: preset.benchType === 'optics' ? 0.5 : 1.0,
@@ -560,14 +571,15 @@ export const EXPERIMENTS: Record<PracticalBenchId, ExperimentSpec> = {
     initialDmm: { mode: 'DC_VOLTS', socket: 'VOmA', fuseBlown: false },
     initialOptics: { ...DEFAULT_OPTICS, lampOn: false },
     components: [
-      { id: 'R1', kind: 'resistor', pins: ['B10', 'B18'], resistanceOhms: 1000 },
-      { id: 'R2', kind: 'resistor', pins: ['C18', 'BOT-:18'], resistanceOhms: 1000 },
+      { id: 'R1', kind: 'resistor', pins: ['B10', 'B15'], resistanceOhms: 1000 },
+      { id: 'R2', kind: 'resistor', pins: ['C15', 'C20'], resistanceOhms: 1000 },
     ],
     assistedWires: [
       { id: 'w-free-1', from: 'PHY8240D:CH1+', to: 'A10', color: '#ef4444' },
       { id: 'w-free-2', from: 'PHY8240D:CH1-', to: 'BOT-:5', color: '#1e293b' },
-      { id: 'w-free-3', from: 'A18', to: 'DMM:VOmA', color: '#ef4444' },
-      { id: 'w-free-4', from: 'DMM:COM', to: 'BOT-:18', color: '#1e293b' },
+      { id: 'w-free-j1', from: 'E20', to: 'BOT-:16', color: '#1e293b' },
+      { id: 'w-free-3', from: 'A15', to: 'DMM:VOmA', color: '#ef4444' },
+      { id: 'w-free-4', from: 'DMM:COM', to: 'BOT-:16', color: '#1e293b' },
     ],
     schematicHints: [],
     plotSpec: {

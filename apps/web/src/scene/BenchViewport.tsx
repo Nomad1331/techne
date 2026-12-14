@@ -162,6 +162,7 @@ export function BenchViewport() {
         curr.fgen,
         curr.solvedTransient,
         curr.solved.netlist.terminalToNet,
+        curr.psuHvUnlocked,
       );
       if (isBreadboard) {
         bb3d.sync(curr.components, curr.selectedHole, curr.hoveredId, curr.selectedComponentId);
@@ -207,6 +208,7 @@ export function BenchViewport() {
       startVal: number;
     } | null = null;
     let planckKnobDrag: { startY: number; startVolts: number } | null = null;
+    let variacDrag: { startY: number; startVolts: number } | null = null;
 
     let wireDragStart: TerminalRef | null = null;
     let lastHoverLabel: string | null = null;
@@ -326,7 +328,8 @@ export function BenchViewport() {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
             }
-            return 'pointer';
+            const act = acHits[0].object.userData.acAction as AcBenchPickAction | undefined;
+            return act?.kind === '3p-variac-drag' ? 'ns-resize' : 'pointer';
           }
         }
 
@@ -378,7 +381,13 @@ export function BenchViewport() {
           if (act) {
             switch (act.kind) {
               case 'psu-power':
-                curr.updatePsuChannel(act.ch, { powerOn: !curr.psu[act.ch].powerOn });
+                if (act.ch === 'all') {
+                  const nextOn = !(curr.psu.ch1.powerOn || curr.psu.ch2.powerOn);
+                  curr.updatePsuChannel('ch1', { powerOn: nextOn });
+                  curr.updatePsuChannel('ch2', { powerOn: nextOn });
+                } else {
+                  curr.updatePsuChannel(act.ch, { powerOn: !curr.psu[act.ch].powerOn });
+                }
                 return true;
               case 'psu-display':
                 curr.updatePsuChannel(act.ch, {
@@ -396,6 +405,10 @@ export function BenchViewport() {
                 return true;
               case 'dmm-dial':
                 curr.updateDmm({ mode: cycleDmmMode(curr.dmm.mode) });
+                return true;
+              case 'dmm-backlight':
+                hw3d.toggleDmmBacklight();
+                syncSceneNow();
                 return true;
               case 'terminal': {
                 const t = act.terminal;
@@ -680,11 +693,44 @@ export function BenchViewport() {
                 return true;
               }
               if (act.kind === '3p-breaker') {
-                const nextOpen = {
-                  ...curr.threePhase.openLines,
-                  [act.line]: !curr.threePhase.openLines[act.line],
-                };
-                curr.updateThreePhase({ openLines: nextOpen });
+                if (act.line === 'N') {
+                  const nextConnected = !(curr.threePhase.neutralConnected && !curr.threePhase.openLines.N);
+                  curr.updateThreePhase({
+                    neutralConnected: nextConnected,
+                    openLines: { ...curr.threePhase.openLines, N: !nextConnected },
+                  });
+                } else {
+                  const nextOpen = {
+                    ...curr.threePhase.openLines,
+                    [act.line]: !curr.threePhase.openLines[act.line],
+                  };
+                  curr.updateThreePhase({ openLines: nextOpen });
+                }
+                return true;
+              }
+              if (act.kind === '3p-variac-drag') {
+                variacDrag = { startY: event.clientY, startVolts: curr.threePhase.lineVoltageRmsV };
+                return true;
+              }
+              if (act.kind === '3p-star-delta') {
+                curr.setThreePhaseConnection(curr.threePhase.connection === 'STAR' ? 'DELTA' : 'STAR');
+                return true;
+              }
+              if (act.kind === '3p-cam-switch') {
+                const nextSteps: [number, number, number] = [...curr.threePhase.loadSteps] as [
+                  number,
+                  number,
+                  number,
+                ];
+                nextSteps[act.phaseIdx] =
+                  nextSteps[act.phaseIdx] === act.stepCount ? act.stepCount - 1 : act.stepCount;
+                curr.updateThreePhase({ loadSteps: nextSteps });
+                return true;
+              }
+              if (act.kind === '3p-probe-toggle') {
+                curr.updateThreePhase({
+                  meterProbeMode: curr.threePhase.meterProbeMode === 'LINE' ? 'PHASE' : 'LINE',
+                });
                 return true;
               }
               if (act.kind === 'terminal') {
@@ -720,6 +766,14 @@ export function BenchViewport() {
               }
               if (act.kind === 'dcm-field-fault') {
                 curr.updateDcMachine({ fieldOpenFault: !curr.dcMachine.fieldOpenFault });
+                return true;
+              }
+              if (act.kind === 'dcm-mode-toggle') {
+                const nextMode = curr.dcMachine.mode === 'MOTOR' ? 'GENERATOR' : 'MOTOR';
+                curr.updateDcMachine({
+                  mode: nextMode,
+                  ...(nextMode === 'GENERATOR' ? { fieldOpenFault: false } : {}),
+                });
                 return true;
               }
               if (act.kind === 'terminal') {
@@ -784,6 +838,12 @@ export function BenchViewport() {
       },
 
       onPointerDrag: (raycaster, _ndc, event) => {
+        if (variacDrag) {
+          const dy = variacDrag.startY - event.clientY;
+          const next = Math.round(clamp(variacDrag.startVolts + (dy / 160) * 340, 100, 440) / 5) * 5;
+          labRef.current.updateThreePhase({ lineVoltageRmsV: next });
+          return true;
+        }
         if (planckKnobDrag) {
           const dy = planckKnobDrag.startY - event.clientY;
           const next = Number((Math.round(clamp(planckKnobDrag.startVolts + (dy / 160) * 2.5, 0, 2.5) / 0.01) * 0.01).toFixed(2));
@@ -795,7 +855,8 @@ export function BenchViewport() {
           const { ch, param, startVal } = knobDrag;
           let next = startVal;
           if (param === 'coarseV') {
-            next = Math.round(clamp(startVal + (dy / 140) * 30, 0, 30));
+            const maxCoarse = labRef.current.psuHvUnlocked ? 250 : 30;
+            next = Math.round(clamp(startVal + (dy / 140) * maxCoarse, 0, maxCoarse));
           } else if (param === 'fineV') {
             next = Number((Math.round(clamp(startVal + dy / 120, 0, 1) / 0.05) * 0.05).toFixed(2));
           } else {
@@ -836,6 +897,7 @@ export function BenchViewport() {
         }
         knobDrag = null;
         planckKnobDrag = null;
+        variacDrag = null;
         wireDragStart = null;
       },
 
@@ -848,6 +910,7 @@ export function BenchViewport() {
 
     return () => {
       controller.setPickHandler(null);
+      harness.dispose();
       hw3d.dispose();
       opt3d.dispose();
       bb3d.dispose();
@@ -1059,9 +1122,10 @@ export function BenchViewport() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <div className="viewport-hint mono" data-testid="viewport-hint">
             {placingPart ? (
-              <span style={{ color: 'var(--led-green)' }}>
+              <span style={{ color: placingPart.notice ? '#fbbf24' : 'var(--led-green)' }}>
                 Placing {placingPart.kind} ({placingPart.pinsPicked.length}/
-                {placingPart.kind === 'bjt_npn' || placingPart.kind === 'mosfet_n' ? 3 : 2} holes){' '}
+                {placingPart.kind === 'bjt_npn' || placingPart.kind === 'mosfet_n' ? 3 : 2} holes)
+                {placingPart.notice ? ` · ${placingPart.notice}` : ''}{' '}
                 <button
                   type="button"
                   onClick={() => startPlacingPart(null)}

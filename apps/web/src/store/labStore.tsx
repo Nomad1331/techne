@@ -129,6 +129,7 @@ export interface PlacingPartDraft {
   kind: 'resistor' | 'capacitor' | 'inductor' | 'diode' | 'zener' | 'bjt_npn' | 'mosfet_n' | 'switch';
   value: number; // ohms for R, uF for C, mH for L, Vz for Zener
   pinsPicked: TerminalRef[];
+  notice?: string;
 }
 
 export interface LabContextValue {
@@ -140,6 +141,8 @@ export interface LabContextValue {
   mode: LabMode;
   activeCamera: CameraPresetId;
   psu: PsuConfig;
+  psuHvUnlocked: boolean;
+  setPsuHvUnlocked: (v: boolean) => void;
   dmm: DmmConfig;
   optics: OpticalConfig;
   fgen: FgenConfig;
@@ -345,6 +348,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<LabMode>('assisted');
   const [activeCamera, setActiveCamera] = useState<CameraPresetId>(initialSpec.defaultCamera);
   const [psu, setPsu] = useState<PsuConfig>(() => structuredClone(initialSpec.initialPsu));
+  const [psuHvUnlocked, setPsuHvUnlocked] = useState<boolean>(
+    () => initialSpec.initialPsu.ch1.coarseV > 30 || initialSpec.initialPsu.ch2.coarseV > 30,
+  );
   const [dmm, setDmm] = useState<DmmConfig>(() => structuredClone(initialSpec.initialDmm));
   const [optics, setOptics] = useState<OpticalConfig>(() => structuredClone(initialSpec.initialOptics));
   const [fgen, setFgen] = useState<FgenConfig>(() => structuredClone(initialSpec.initialFgen));
@@ -542,6 +548,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const solvedThreePhase = useMemo<ThreePhaseResult | null>(() => {
     if (spec.benchType !== 'three_phase') return null;
+    const stepOhms = (steps: number) =>
+      steps <= 0 ? 1e9 : (threePhase.rOhms * 3) / Math.max(1, Math.min(6, steps));
     return solveThreePhaseSystem({
       frequencyHz: threePhase.frequencyHz,
       connection: threePhase.connection,
@@ -550,9 +558,9 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       openLines: threePhase.openLines,
       wires,
       loads: [
-        { resistanceOhms: threePhase.rOhms * threePhase.unbalanceFactorR, inductanceH: threePhase.lHenries },
-        { resistanceOhms: threePhase.rOhms, inductanceH: threePhase.lHenries },
-        { resistanceOhms: threePhase.rOhms, inductanceH: threePhase.lHenries },
+        { resistanceOhms: stepOhms(threePhase.loadSteps[0]) * threePhase.unbalanceFactorR, inductanceH: threePhase.lHenries },
+        { resistanceOhms: stepOhms(threePhase.loadSteps[1]), inductanceH: threePhase.lHenries },
+        { resistanceOhms: stepOhms(threePhase.loadSteps[2]), inductanceH: threePhase.lHenries },
       ],
     });
   }, [spec.benchType, threePhase, wires]);
@@ -686,6 +694,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     setModeState(targetMode);
     setActiveCamera(nextSpec.defaultCamera);
     setPsu(structuredClone(nextSpec.initialPsu));
+    setPsuHvUnlocked(nextSpec.initialPsu.ch1.coarseV > 30 || nextSpec.initialPsu.ch2.coarseV > 30);
     setDmm(structuredClone(nextSpec.initialDmm));
     setOptics(structuredClone(nextSpec.initialOptics));
     setFgen(structuredClone(nextSpec.initialFgen));
@@ -1051,17 +1060,19 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       switch: 'SW',
     };
     const id = `${prefixMap[draft.kind]}${compSeqRef.current}`;
+    const cleanVal = (fallback: number) =>
+      Number.isFinite(draft.value) && draft.value > 0 ? draft.value : fallback;
     switch (draft.kind) {
       case 'resistor':
-        return { id, kind: 'resistor', pins: [pins[0], pins[1]], resistanceOhms: Math.max(1, draft.value) };
+        return { id, kind: 'resistor', pins: [pins[0], pins[1]], resistanceOhms: Math.max(1, cleanVal(1000)) };
       case 'capacitor':
-        return { id, kind: 'capacitor', pins: [pins[0], pins[1]], capacitanceF: Math.max(1e-12, draft.value * 1e-6) };
+        return { id, kind: 'capacitor', pins: [pins[0], pins[1]], capacitanceF: Math.max(1e-12, cleanVal(1) * 1e-6) };
       case 'inductor':
-        return { id, kind: 'inductor', pins: [pins[0], pins[1]], inductanceH: Math.max(1e-9, draft.value * 1e-3) };
+        return { id, kind: 'inductor', pins: [pins[0], pins[1]], inductanceH: Math.max(1e-9, cleanVal(10) * 1e-3) };
       case 'diode':
         return { id, kind: 'diode', pins: [pins[0], pins[1]] };
       case 'zener':
-        return { id, kind: 'zener', pins: [pins[0], pins[1]], zenerVoltageV: Math.max(1.8, draft.value), zenerResistanceOhms: 5 };
+        return { id, kind: 'zener', pins: [pins[0], pins[1]], zenerVoltageV: Math.max(1.8, cleanVal(5.1)), zenerResistanceOhms: 5 };
       case 'bjt_npn':
         return { id, kind: 'bjt_npn', pins: [pins[0], pins[1], pins[2]], betaF: 100 };
       case 'mosfet_n':
@@ -1078,14 +1089,56 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
 
   const pickHoleForPlacing = (hole: TerminalRef): boolean => {
     if (!placingPart) return false;
-    if (placingPart.pinsPicked.includes(hole)) return true;
+    if (placingPart.pinsPicked.includes(hole)) {
+      if (placingPart.notice) setPlacingPart({ ...placingPart, notice: undefined });
+      return true;
+    }
+
+    const parseMatrix = (ref: string) => {
+      const m = ref.trim().toUpperCase().match(/^([A-J])(\d{1,3})$/);
+      return m ? { topHalf: m[1] <= 'E', col: Number(m[2]) } : null;
+    };
+
+    const curHole = parseMatrix(hole);
+    if (!curHole) {
+      setPlacingPart({
+        ...placingPart,
+        notice: 'Leads fit matrix holes (A–J) — use a jumper wire to connect to power/GND rails',
+      });
+      return true;
+    }
+
+    if (placingPart.pinsPicked.length > 0) {
+      const firstHole = parseMatrix(placingPart.pinsPicked[0]);
+      if (firstHole) {
+        if (firstHole.topHalf !== curHole.topHalf) {
+          setPlacingPart({
+            ...placingPart,
+            notice: 'Pick same half-board (A–E or F–J); bridge across DIP trench with a jumper',
+          });
+          return true;
+        }
+        const exceedsSpan = placingPart.pinsPicked.some((p) => {
+          const prev = parseMatrix(p);
+          return prev !== null && Math.abs(curHole.col - prev.col) > 6;
+        });
+        if (exceedsSpan) {
+          setPlacingPart({
+            ...placingPart,
+            notice: 'Lead span max 6 holes (e.g. 5 holes); use jumper wires for longer spans',
+          });
+          return true;
+        }
+      }
+    }
+
     const needed = placingPart.kind === 'bjt_npn' || placingPart.kind === 'mosfet_n' ? 3 : 2;
     const nextPins = [...placingPart.pinsPicked, hole];
     if (nextPins.length >= needed) {
       addComponent(makePlacedComponent(placingPart, nextPins));
       setPlacingPart(null);
     } else {
-      setPlacingPart({ ...placingPart, pinsPicked: nextPins });
+      setPlacingPart({ ...placingPart, pinsPicked: nextPins, notice: undefined });
     }
     return true;
   };
@@ -1532,6 +1585,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     mode,
     activeCamera,
     psu,
+    psuHvUnlocked,
+    setPsuHvUnlocked,
     dmm,
     optics,
     fgen,

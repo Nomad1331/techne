@@ -342,4 +342,45 @@ describe('Community Experiment JSON Schema Validator', () => {
       expect(hvDoc.preset.components[0].pins).toEqual(['A10', 'B10']);
     }
   });
+
+  it('PASS: enforces realistic <=5-hole same-half matrix component spans across all BEEE breadboard presets', () => {
+    const parseMatrixPin = (pin: string) => {
+      const m = pin.trim().toUpperCase().match(/^([A-J])(\d{1,3})$/);
+      if (!m) return null;
+      return { row: m[1], col: Number(m[2]), topHalf: m[1] <= 'E' };
+    };
+    const validateBeeePresetLeads = (preset: PracticalBenchPreset) => {
+      for (const comp of preset.components) {
+        const parsed = comp.pins.map(parseMatrixPin);
+        if (parsed.some((p) => p === null)) return `${comp.id} uses non-matrix/rail pin ${comp.pins.join(',')}`;
+        const list = parsed as Array<{ row: string; col: number; topHalf: boolean }>;
+        const half = list[0].topHalf;
+        if (list.some((p) => p.topHalf !== half)) return `${comp.id} crosses DIP trench`;
+        const cols = list.map((p) => p.col);
+        const span = Math.max(...cols) - Math.min(...cols);
+        if (span > 5) return `${comp.id} spans ${span} cols (> 5 holes)`;
+      }
+      return null;
+    };
+
+    const bbPresets = [
+      BEEE_01_SAFETY_INSTRUMENTS,
+      BEEE_02_SUPERPOSITION,
+      BEEE_03_THEVENIN,
+      BEEE_04_NORTON_MPT,
+      BEEE_09_ZENER,
+      BEEE_10_CE_AMPLIFIER,
+      BEEE_11_CROSSCHECK,
+    ];
+    for (const p of bbPresets) {
+      expect(validateBeeePresetLeads(p), `Lead violation in ${p.id}`).toBeNull();
+    }
+
+    // KNOWN-BAD-RED: catch legacy Zener directly spanning from upper matrix to ground bus rail
+    const legacyBadZener: PracticalBenchPreset = {
+      ...BEEE_09_ZENER,
+      components: [{ id: 'DZ1', kind: 'zener', pins: ['BOT-:18', 'C18'], zenerVoltageV: 5.1 }],
+    };
+    expect(validateBeeePresetLeads(legacyBadZener)).toContain('non-matrix/rail pin');
+  });
 });
