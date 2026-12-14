@@ -303,7 +303,20 @@ function PlotChart({
 }
 
 export function ObservationDeck() {
-  const { spec, laser, observations, clearObservations } = useLab();
+  const { spec, laser, mechRestitution, observations, clearObservations } = useLab();
+
+  const plotTitle =
+    spec.benchType === 'mech_restitution' && mechRestitution.mode === 'collision'
+      ? 'Post-Impact Velocity v₂ vs Initial Velocity u₁'
+      : spec.plotSpec.title;
+  const plotXLabel =
+    spec.benchType === 'mech_restitution' && mechRestitution.mode === 'collision'
+      ? 'Initial Left Sphere Speed u₁ (m/s)'
+      : spec.plotSpec.xLabel;
+  const plotYLabel =
+    spec.benchType === 'mech_restitution' && mechRestitution.mode === 'collision'
+      ? 'Right Sphere Post-Impact Speed v₂ (m/s)'
+      : spec.plotSpec.yLabel;
 
   const plotPoints = observations.map((row) => {
     let x = row.psuCh1V;
@@ -343,9 +356,9 @@ export function ObservationDeck() {
         <FibreGraphPaperSheet laser={laser} observations={observations} />
       ) : (
         <PlotChart
-          title={spec.plotSpec.title}
-          xLabel={spec.plotSpec.xLabel}
-          yLabel={spec.plotSpec.yLabel}
+          title={plotTitle}
+          xLabel={plotXLabel}
+          yLabel={plotYLabel}
           points={plotPoints}
         />
       )}

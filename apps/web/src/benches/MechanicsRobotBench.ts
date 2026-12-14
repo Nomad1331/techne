@@ -70,8 +70,12 @@ export class MechanicsRobotBench {
   private readonly robotCanvas: HTMLCanvasElement;
   private readonly robotTex: THREE.CanvasTexture;
 
-  // Animation interpolation state (home pose -> current D-H rows)
+  // Animation interpolation state (previous/home pose -> current D-H rows)
+  private startRows: DHRowInput[] = [];
   private activeRows: DHRowInput[] = [];
+  private lastRenderedRows: DHRowInput[] = [];
+  private cachedPresetId: string = 'articulated_3r';
+  private cachedIkReachable = true;
   private animProgress = 1;
   private lastAnimSeq = 0;
   private showFrames = true;
@@ -81,6 +85,7 @@ export class MechanicsRobotBench {
   private readonly vecForceSlots: VectorArrowSlot[] = [];
   private readonly vecEngineArrow: VectorArrowSlot;
   private readonly vecCodeArrow: VectorArrowSlot;
+  private readonly vecCodeMat: THREE.MeshStandardMaterial;
   private readonly vecCanvas: HTMLCanvasElement;
   private readonly vecTex: THREE.CanvasTexture;
 
@@ -94,11 +99,13 @@ export class MechanicsRobotBench {
 
     // ── 1. AMRD-10 D-H Articulated Robot Arm Workspace ───────────────────
     this.robotGroup.visible = false;
-    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.2, 32), ironMat);
-    basePlinth.position.set(0, 0.1, 0);
-    this.robotGroup.add(basePlinth);
+    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 0.12, 32), ironMat);
+    basePlinth.position.set(0, 0.07, 0);
+    const baseRiser = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.15, 24), steelMat);
+    baseRiser.position.set(0, 0.205, 0);
+    this.robotGroup.add(basePlinth, baseRiser);
 
-    this.dhMount.position.set(0, 0.2, 0);
+    this.dhMount.position.set(0, 0.28, 0);
     this.dhMount.rotation.x = -Math.PI / 2; // Z_dh -> +Y_three, Y_dh -> -Z_three
     this.robotGroup.add(this.dhMount);
 
@@ -183,8 +190,8 @@ export class MechanicsRobotBench {
     this.ikTargetMarker = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 16), this.ikTargetMat);
     this.dhMount.add(this.ikTargetMarker);
 
-    // End-effector animated trace line (pre-allocated Float32Array to avoid per-frame allocs)
-    const maxTracePts = 120;
+    // End-effector animated trace line (pre-allocated 260-pt buffer prevents 120Hz truncation)
+    const maxTracePts = 260;
     this.tracePositions = new Float32Array(maxTracePts * 3);
     this.traceGeom = new THREE.BufferGeometry();
     this.traceGeom.setAttribute('position', new THREE.BufferAttribute(this.tracePositions, 3));
@@ -193,27 +200,68 @@ export class MechanicsRobotBench {
       this.traceGeom,
       new THREE.LineBasicMaterial({ color: 0x22e56b }),
     );
+    this.traceLine.frustumCulled = false;
     this.dhMount.add(this.traceLine);
 
     this.robotCanvas = document.createElement('canvas');
-    this.robotCanvas.width = 460;
-    this.robotCanvas.height = 132;
+    this.robotCanvas.width = 520;
+    this.robotCanvas.height = 148;
     this.robotTex = new THREE.CanvasTexture(this.robotCanvas);
+    this.robotTex.colorSpace = THREE.SRGBColorSpace;
+    const robotScreenPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.9, 0.08), steelMat);
+    robotScreenPost.position.set(0, 1.05, -1.6);
     const robotScreen = new THREE.Mesh(
       new THREE.PlaneGeometry(2.35, 0.66),
       new THREE.MeshBasicMaterial({ map: this.robotTex }),
     );
-    robotScreen.position.set(-2.3, 1.55, -0.8);
-    robotScreen.rotation.y = 0.25;
-    this.robotGroup.add(robotScreen);
+    robotScreen.position.set(0, 2.22, -1.55);
+    this.robotGroup.add(robotScreenPost, robotScreen);
 
     // ── 2. AMRD-11 Code-Driven Coplanar Vector Table ────────────────────
     this.codeVectorGroup.visible = false;
     const vecBase = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.12, 2.8), ironMat);
-    vecBase.position.set(0, 0.06, 0);
+    vecBase.position.set(0, 0.07, 0);
+
+    // Engraved 360-deg polar compass & +X / +Y reference axes atop table
+    const pGrid = document.createElement('canvas');
+    pGrid.width = 1024;
+    pGrid.height = 720;
+    const pgCtx = pGrid.getContext('2d')!;
+    pgCtx.fillStyle = '#0d1520';
+    pgCtx.fillRect(0, 0, 1024, 720);
+    const pcx = 512;
+    const pcy = 360;
+    pgCtx.strokeStyle = 'rgba(56,189,248,0.22)';
+    pgCtx.lineWidth = 2;
+    for (const rr of [100, 200, 300]) {
+      pgCtx.beginPath(); pgCtx.arc(pcx, pcy, rr, 0, Math.PI * 2); pgCtx.stroke();
+    }
+    for (let deg = 0; deg < 360; deg += 30) {
+      const r = (deg * Math.PI) / 180;
+      pgCtx.strokeStyle = deg % 90 === 0 ? 'rgba(148,163,184,0.45)' : 'rgba(148,163,184,0.2)';
+      pgCtx.beginPath(); pgCtx.moveTo(pcx, pcy); pgCtx.lineTo(pcx + Math.cos(r) * 320, pcy - Math.sin(r) * 320); pgCtx.stroke();
+      pgCtx.fillStyle = '#94a3b8';
+      pgCtx.font = 'bold 20px "IBM Plex Mono", monospace';
+      pgCtx.textAlign = 'center';
+      pgCtx.textBaseline = 'middle';
+      pgCtx.fillText(`${deg}°`, pcx + Math.cos(r) * 338, pcy - Math.sin(r) * 320);
+    }
+    pgCtx.fillStyle = '#38bdf8';
+    pgCtx.font = 'bold 22px "IBM Plex Mono", monospace';
+    pgCtx.fillText('+X', pcx + 380, pcy - 18);
+    pgCtx.fillText('+Y', pcx + 28, pcy - 338);
+    const pGridTex = new THREE.CanvasTexture(pGrid);
+    pGridTex.colorSpace = THREE.SRGBColorSpace;
+    const vecPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.85, 2.7),
+      new THREE.MeshBasicMaterial({ map: pGridTex }),
+    );
+    vecPlate.rotation.x = -Math.PI / 2;
+    vecPlate.position.set(0, 0.132, 0);
+
     const vecOriginPin = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.25, 16), goldOffsetMat);
     vecOriginPin.position.set(0, 0.22, 0);
-    this.codeVectorGroup.add(vecBase, vecOriginPin);
+    this.codeVectorGroup.add(vecBase, vecPlate, vecOriginPin);
 
     const palette = [0x38bdf8, 0xf59e0b, 0xc084fc, 0xf43f5e, 0xfacc15, 0x94a3b8];
     for (let i = 0; i < 6; i++) {
@@ -223,6 +271,7 @@ export class MechanicsRobotBench {
     }
     this.vecEngineArrow = createArrowSlot(0x22e56b, 0.042, 1.25);
     this.vecCodeArrow = createArrowSlot(0x3fe4ff, 0.025, 1.0);
+    this.vecCodeMat = this.vecCodeArrow.shaft.material as THREE.MeshStandardMaterial;
     this.codeVectorGroup.add(
       this.vecEngineArrow.shaft,
       this.vecEngineArrow.head,
@@ -231,23 +280,37 @@ export class MechanicsRobotBench {
     );
 
     this.vecCanvas = document.createElement('canvas');
-    this.vecCanvas.width = 460;
-    this.vecCanvas.height = 132;
+    this.vecCanvas.width = 560;
+    this.vecCanvas.height = 148;
     this.vecTex = new THREE.CanvasTexture(this.vecCanvas);
+    this.vecTex.colorSpace = THREE.SRGBColorSpace;
+    const vecBoardPost = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.55, 0.08), steelMat);
+    vecBoardPost.position.set(0, 0.88, -1.2);
     const vecBoard = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.35, 0.66),
+      new THREE.PlaneGeometry(2.45, 0.66),
       new THREE.MeshBasicMaterial({ map: this.vecTex }),
     );
     vecBoard.position.set(0, 1.65, -1.15);
-    this.codeVectorGroup.add(vecBoard);
+    this.codeVectorGroup.add(vecBoardPost, vecBoard);
   }
 
   private renderRobotPose(rows: DHRowInput[], showFrames: boolean) {
     const fk = solveForwardKinematics(rows);
     if (!fk.valid) return;
 
-    const totalSpan = Math.max(0.2, rows.reduce((acc, r) => acc + Math.abs(r.aM) + Math.abs(r.dM), 0));
-    this.reachRing.scale.set(totalSpan * this.robotScale, totalSpan * this.robotScale, 1);
+    // True horizontal XY workspace reach excludes vertical |dM| offsets (only counts aM + horizontal dM axes!)
+    const xySpan = Math.max(
+      0.2,
+      rows.reduce((acc, r, i) => {
+        const f = fk.frames[i];
+        const radialFactor = f ? Math.hypot(f.zAxis[0], f.zAxis[1]) : 0;
+        const radialDM = radialFactor > 0.25
+          ? (r.jointType === 'P' ? Math.max(Math.abs(r.dM), Math.abs(r.maxVar ?? r.dM)) : Math.abs(r.dM))
+          : 0;
+        return acc + Math.abs(r.aM) + radialDM;
+      }, 0),
+    );
+    this.reachRing.scale.set(xySpan * this.robotScale, xySpan * this.robotScale, 1);
 
     const upY = new THREE.Vector3(0, 1, 0);
     const n = rows.length;
@@ -319,28 +382,92 @@ export class MechanicsRobotBench {
     return fk;
   }
 
+  private drawRobotScreen(
+    rowsLen: number,
+    presetId: string,
+    fk: ReturnType<typeof solveForwardKinematics> | undefined,
+    reachable: boolean,
+  ) {
+    const ctx = this.robotCanvas.getContext('2d')!;
+    ctx.fillStyle = '#071018';
+    ctx.fillRect(0, 0, 520, 148);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(3, 3, 514, 142);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 16px "IBM Plex Mono", monospace';
+    ctx.fillText(`D-H MANIPULATOR (${rowsLen}-DOF · ${presetId})`, 14, 30, 492);
+    ctx.fillStyle = fk?.withinLimits ? '#22e56b' : '#ef4444';
+    ctx.font = '700 22px "IBM Plex Mono", monospace';
+    const ee = fk?.endEffectorPos ?? [0, 0, 0];
+    ctx.fillText(`EE = [${ee[0].toFixed(3)}, ${ee[1].toFixed(3)}, ${ee[2].toFixed(3)}] m`, 14, 74, 492);
+    ctx.fillStyle = reachable ? '#3fe4ff' : '#f59e0b';
+    ctx.font = '600 15px "IBM Plex Mono", monospace';
+    ctx.fillText(
+      `RPY=[${(fk?.endEffectorRpyDeg[0] ?? 0).toFixed(0)}°, ${(fk?.endEffectorRpyDeg[1] ?? 0).toFixed(0)}°, ${(fk?.endEffectorRpyDeg[2] ?? 0).toFixed(0)}°] · IK ${reachable ? 'REACHABLE' : 'OUT OF REACH'}`,
+      14,
+      118,
+      492,
+    );
+    this.robotTex.needsUpdate = true;
+  }
+
   syncRobot(cfg: MechRobotConfig) {
-    this.activeRows = cfg.rows;
+    const prevRows = this.activeRows;
+    this.activeRows = cfg.rows.map((r) => ({ ...r }));
+    this.cachedPresetId = cfg.presetId;
     this.showFrames = cfg.showFrames;
     this.showTrace = cfg.showTrace;
 
+    const sameStructure =
+      prevRows.length === cfg.rows.length &&
+      prevRows.every((r, idx) => r.jointType === cfg.rows[idx].jointType);
+    const samePose =
+      sameStructure &&
+      this.lastRenderedRows.length === cfg.rows.length &&
+      this.lastRenderedRows.every(
+        (r, idx) =>
+          Math.abs(r.thetaDeg - cfg.rows[idx].thetaDeg) < 1e-4 &&
+          Math.abs(r.dM - cfg.rows[idx].dM) < 1e-4,
+      );
+
     if (cfg.animSeq !== this.lastAnimSeq) {
       this.lastAnimSeq = cfg.animSeq;
+      // When Animate FK is pressed with unchanged target pose, sweep from home -> target; on IK/preset switch, interpolate cleanly from prior pose
+      this.startRows = sameStructure && !samePose && this.lastRenderedRows.length === cfg.rows.length
+        ? this.lastRenderedRows.map((r) => ({ ...r }))
+        : cfg.rows.map((r) => {
+            const lo = r.minVar ?? (r.jointType === 'R' ? -180 : 0);
+            const hi = r.maxVar ?? (r.jointType === 'R' ? 180 : 0.6);
+            const clampHome = (v: number) => Math.max(lo, Math.min(hi, v));
+            return {
+              ...r,
+              thetaDeg: r.jointType === 'R' ? clampHome(0) : r.thetaDeg,
+              dM: r.jointType === 'P' ? clampHome(0) : r.dM,
+            };
+          });
       this.animProgress = 0;
+      this.tracePointCount = 0;
+      this.traceGeom.setDrawRange(0, 0);
+    } else if (!sameStructure) {
+      this.animProgress = 1;
       this.tracePointCount = 0;
       this.traceGeom.setDrawRange(0, 0);
     }
 
-    const fk = this.renderRobotPose(cfg.rows, cfg.showFrames);
+    const poseToShow = this.animProgress < 1 && this.startRows.length === cfg.rows.length ? this.startRows : cfg.rows;
+    const fk = this.renderRobotPose(poseToShow, cfg.showFrames);
+    if (fk) this.lastRenderedRows = poseToShow.map((r) => ({ ...r }));
     this.traceLine.visible = cfg.showTrace && this.tracePointCount > 1;
 
-    // Evaluate IK feasibility for target ghost marker color
+    // Evaluate IK reachability
     const ik = solveInverseKinematics(cfg.rows, {
       position: [cfg.ikTarget.x, cfg.ikTarget.y, cfg.ikTarget.z],
       rpyDeg: cfg.ikTarget.useOrientation
         ? [cfg.ikTarget.rollDeg, cfg.ikTarget.pitchDeg, cfg.ikTarget.yawDeg]
         : undefined,
     });
+    this.cachedIkReachable = ik.reachable;
     this.ikTargetMarker.position.set(
       cfg.ikTarget.x * this.robotScale,
       cfg.ikTarget.y * this.robotScale,
@@ -348,42 +475,21 @@ export class MechanicsRobotBench {
     );
     this.ikTargetMat.color.setHex(ik.reachable ? 0x3fe4ff : 0xef4444);
     this.ikTargetMat.emissive.setHex(ik.reachable ? 0x0ea5e9 : 0xdc2626);
-
-    const ctx = this.robotCanvas.getContext('2d')!;
-    ctx.fillStyle = '#071018';
-    ctx.fillRect(0, 0, 460, 132);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(3, 3, 454, 126);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 16px "IBM Plex Mono", monospace';
-    ctx.fillText(`D-H MANIPULATOR (${cfg.rows.length}-DOF · ${cfg.presetId})`, 14, 30, 432);
-    ctx.fillStyle = fk?.withinLimits ? '#22e56b' : '#ef4444';
-    ctx.font = '700 22px "IBM Plex Mono", monospace';
-    const ee = fk?.endEffectorPos ?? [0, 0, 0];
-    ctx.fillText(`EE = [${ee[0].toFixed(3)}, ${ee[1].toFixed(3)}, ${ee[2].toFixed(3)}] m`, 14, 72, 432);
-    ctx.fillStyle = ik.reachable ? '#3fe4ff' : '#f59e0b';
-    ctx.font = '600 15px "IBM Plex Mono", monospace';
-    ctx.fillText(
-      `RPY=[${(fk?.endEffectorRpyDeg[0] ?? 0).toFixed(0)}°, ${(fk?.endEffectorRpyDeg[1] ?? 0).toFixed(0)}°, ${(fk?.endEffectorRpyDeg[2] ?? 0).toFixed(0)}°] · IK ${ik.reachable ? 'REACHABLE' : 'OUT OF REACH'}`,
-      14,
-      110,
-      432,
-    );
-    this.robotTex.needsUpdate = true;
+    this.drawRobotScreen(cfg.rows.length, cfg.presetId, fk, ik.reachable);
   }
 
   syncCodeVector(cfg: MechCodeVectorConfig) {
     const pv = evaluateVectorAlgorithmParity(cfg.forces, cfg);
 
-    const maxF = Math.max(12, pv.engineResultantN, ...cfg.forces.map((f) => f.magnitudeN));
-    const scale = 1.45 / maxF;
+    const userVisR = pv.codeOk ? Math.min(pv.userResultantN, Math.max(25, pv.engineResultantN * 2.5)) : 0;
+    const maxF = Math.max(12, pv.engineResultantN, userVisR, ...cfg.forces.map((f) => f.magnitudeN));
+    const scale = 1.28 / maxF;
     const base = new THREE.Vector3(0, 0.25, 0);
 
     for (let i = 0; i < this.vecForceSlots.length; i++) {
       const slot = this.vecForceSlots[i];
       const f = cfg.forces[i];
-      if (!f) {
+      if (!f || f.magnitudeN <= 1e-4) {
         slot.shaft.visible = false;
         slot.head.visible = false;
         continue;
@@ -406,8 +512,9 @@ export class MechanicsRobotBench {
         slot.head.visible = false;
         return;
       }
+      const clampScale = mag > maxF ? (maxF / mag) * scale : scale;
       const b = new THREE.Vector3(0, yOff, 0);
-      const t = new THREE.Vector3(fx * scale, yOff, -fy * scale);
+      const t = new THREE.Vector3(fx * clampScale, yOff, -fy * clampScale);
       orientCylinder(slot.shaft, b, t);
       slot.head.visible = true;
       slot.head.position.copy(t);
@@ -415,6 +522,7 @@ export class MechanicsRobotBench {
     };
 
     placeResultant(this.vecEngineArrow, pv.engineFxN, pv.engineFyN, 0.28);
+    this.vecCodeMat.color.setHex(pv.matched ? 0x3fe4ff : 0xef4444);
     if (pv.codeOk) {
       placeResultant(
         this.vecCodeArrow,
@@ -429,28 +537,28 @@ export class MechanicsRobotBench {
 
     const ctx = this.vecCanvas.getContext('2d')!;
     ctx.fillStyle = '#071018';
-    ctx.fillRect(0, 0, 460, 132);
+    ctx.fillRect(0, 0, 560, 148);
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 4;
-    ctx.strokeRect(3, 3, 454, 126);
+    ctx.strokeRect(3, 3, 554, 142);
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 16px "IBM Plex Mono", monospace';
-    ctx.fillText('ALGORITHM PARITY: ENGINE VS USER CODE', 14, 30, 432);
+    ctx.font = '700 17px "IBM Plex Mono", monospace';
+    ctx.fillText('ALGORITHM PARITY: ENGINE VS USER CODE', 14, 30, 532);
     ctx.fillStyle = pv.matched ? '#22e56b' : '#ef4444';
     ctx.font = '700 22px "IBM Plex Mono", monospace';
     ctx.fillText(
       pv.matched
-        ? `MATCH · R=${pv.engineResultantN.toFixed(2)} N @ ${pv.engineAngleDeg.toFixed(1)}°`
+        ? `MATCH · R=${pv.engineResultantN.toFixed(2)}N @ ${pv.engineAngleDeg.toFixed(1)}°`
         : pv.codeOk
-          ? `MISMATCH · Code ${pv.userResultantN.toFixed(2)}N@${pv.userAngleDeg.toFixed(1)}° != ${pv.engineResultantN.toFixed(2)}N@${pv.engineAngleDeg.toFixed(1)}°`
+          ? `MISMATCH · Code ${pv.userResultantN.toFixed(1)}N@${pv.userAngleDeg.toFixed(1)}°`
           : 'SYNTAX / DOMAIN ERROR',
       14,
-      72,
-      432,
+      74,
+      532,
     );
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 15px "IBM Plex Mono", monospace';
-    ctx.fillText(`ΣFx=${pv.engineFxN.toFixed(2)} N  ·  ΣFy=${pv.engineFyN.toFixed(2)} N`, 14, 110, 432);
+    ctx.font = '600 16px "IBM Plex Mono", monospace';
+    ctx.fillText(`True R=${pv.engineResultantN.toFixed(2)}N@${pv.engineAngleDeg.toFixed(1)}° · ΣFx=${pv.engineFxN.toFixed(1)} ΣFy=${pv.engineFyN.toFixed(1)}`, 14, 118, 532);
     this.vecTex.needsUpdate = true;
   }
 
@@ -459,21 +567,43 @@ export class MechanicsRobotBench {
       return;
     }
     this.animProgress = Math.min(1, this.animProgress + dt * 0.75);
-    const interpRows = this.activeRows.map((r) => ({
-      ...r,
-      thetaDeg: r.jointType === 'R' ? r.thetaDeg * this.animProgress : r.thetaDeg,
-      dM: r.jointType === 'P' ? (r.minVar ?? 0) + (r.dM - (r.minVar ?? 0)) * this.animProgress : r.dM,
-    }));
+    const interpRows = this.activeRows.map((r, i) => {
+      const s = this.startRows[i] ?? r;
+      const lo = r.minVar ?? (r.jointType === 'R' ? -180 : 0);
+      const hi = r.maxVar ?? (r.jointType === 'R' ? 180 : 0.6);
+      const clampVar = (v: number) => Math.max(lo, Math.min(hi, v));
+      return {
+        ...r,
+        thetaDeg: r.jointType === 'R' ? clampVar(s.thetaDeg + (r.thetaDeg - s.thetaDeg) * this.animProgress) : r.thetaDeg,
+        dM: r.jointType === 'P' ? clampVar(s.dM + (r.dM - s.dM) * this.animProgress) : r.dM,
+      };
+    });
     const fk = this.renderRobotPose(interpRows, this.showFrames);
-    if (fk && this.showTrace && this.tracePointCount < 120) {
-      const idx = this.tracePointCount * 3;
-      this.tracePositions[idx] = fk.endEffectorPos[0] * this.robotScale;
-      this.tracePositions[idx + 1] = fk.endEffectorPos[1] * this.robotScale;
-      this.tracePositions[idx + 2] = fk.endEffectorPos[2] * this.robotScale;
-      this.tracePointCount++;
-      (this.traceGeom.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-      this.traceGeom.setDrawRange(0, this.tracePointCount);
-      this.traceLine.visible = this.tracePointCount > 1;
+    if (fk) {
+      this.lastRenderedRows = interpRows;
+      this.drawRobotScreen(this.activeRows.length, this.cachedPresetId, fk, this.cachedIkReachable);
+      if (this.showTrace && this.tracePointCount < 260) {
+        const px = fk.endEffectorPos[0] * this.robotScale;
+        const py = fk.endEffectorPos[1] * this.robotScale;
+        const pz = fk.endEffectorPos[2] * this.robotScale;
+        const prevIdx = (this.tracePointCount - 1) * 3;
+        const movedEnough =
+          this.tracePointCount === 0 ||
+          this.animProgress >= 1 ||
+          Math.hypot(px - this.tracePositions[prevIdx], py - this.tracePositions[prevIdx + 1], pz - this.tracePositions[prevIdx + 2]) > 0.015;
+        if (movedEnough) {
+          const idx = this.tracePointCount * 3;
+          this.tracePositions[idx] = px;
+          this.tracePositions[idx + 1] = py;
+          this.tracePositions[idx + 2] = pz;
+          this.tracePointCount++;
+          const attr = this.traceGeom.getAttribute('position') as THREE.BufferAttribute;
+          attr.needsUpdate = true;
+          this.traceGeom.setDrawRange(0, this.tracePointCount);
+          this.traceGeom.computeBoundingSphere();
+          this.traceLine.visible = this.tracePointCount > 1;
+        }
+      }
     }
   }
 }

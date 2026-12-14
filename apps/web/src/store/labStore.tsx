@@ -27,6 +27,7 @@ import {
   solveTransient,
   solveUltrasonic,
   solveForwardKinematics,
+  evaluateBeamAlgorithmParity,
   evaluateVectorAlgorithmParity,
   sweepSeriesRLC,
   type ACPhasorSolution,
@@ -1386,15 +1387,22 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
           wavelengthLabel: `ΣFx=${sys.sumFxN.toFixed(1)} ΣFy=${sys.sumFyN.toFixed(1)}`,
         });
       } else {
-        const fRef =
-          mechForceRig.variant === 'concurrent'
-            ? mechForceRig.forces[0]?.magnitudeN ?? 0
-            : mechForceRig.forces[mechForceRig.forces.length - 1]?.magnitudeN ?? 0;
+        const isConcurrentTable = mechForceRig.variant === 'concurrent';
+        const fRef = isConcurrentTable
+          ? mechForceRig.forces[0]?.magnitudeN ?? 0
+          : mechForceRig.forces[mechForceRig.forces.length - 1]?.magnitudeN ?? 0;
+        const okTol = isConcurrentTable ? sys.resultantN <= 0.05 : sys.inEquilibrium;
         recordTrial({
           psuCh1V: Number(fRef.toFixed(2)),
           dmmValue: Number(sys.resultantN.toFixed(3)),
           dmmUnit: 'N',
-          wavelengthLabel: sys.inEquilibrium ? 'Closed Polygon' : `Gap=${sys.resultantN.toFixed(2)}N`,
+          wavelengthLabel: isConcurrentTable
+            ? okTol
+              ? 'Equilibrium (Pin Free)'
+              : `R=${sys.resultantN.toFixed(2)}N`
+            : sys.inEquilibrium
+              ? 'Closed Polygon'
+              : `Gap=${sys.resultantN.toFixed(2)}N`,
         });
       }
       return;
@@ -1416,6 +1424,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     }
     if (spec.benchType === 'mech_jib_crane') {
       const jc = solveJibCrane(mechJibCrane);
+      if (!jc.valid) return;
       recordTrial({
         psuCh1V: mechJibCrane.loadN,
         dmmValue: Number(jc.jibCompressionN.toFixed(2)),
@@ -1452,6 +1461,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
         loads.push({ kind: 'moment', momentNm: mechBeam.appliedMomentNm, xM: mechBeam.appliedMomentXM });
       }
       const sol = solveBeamReactions(mechBeam.lengthM, supports, loads);
+      if (!sol.valid) return;
       const val = isCant ? sol.supports[0]?.ryN ?? 0 : sol.supports[1]?.ryN ?? 0;
       recordTrial({
         psuCh1V: mechBeam.pointLoads[0]?.xM ?? 0,
@@ -1493,6 +1503,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
           u2Mps: mechRestitution.u2Mps,
           restitutionE: mechRestitution.restitutionE,
         });
+        if (!col.valid) return;
         recordTrial({
           psuCh1V: mechRestitution.u1Mps,
           dmmValue: Number(col.v2Mps.toFixed(3)),
@@ -1518,27 +1529,23 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       const pv = evaluateVectorAlgorithmParity(mechCodeVector.forces, mechCodeVector);
       recordTrial({
         psuCh1V: mechCodeVector.forces[0]?.magnitudeN ?? 0,
-        dmmValue: Number((pv.codeOk ? pv.userResultantN : pv.engineResultantN).toFixed(3)),
+        dmmValue: Number((pv.codeOk ? pv.userResultantN : 0).toFixed(3)),
         dmmUnit: 'N',
-        wavelengthLabel: pv.matched ? 'PARITY OK' : 'MISMATCH',
+        wavelengthLabel: !pv.codeOk ? 'EVAL ERROR' : pv.matched ? 'PARITY OK' : 'MISMATCH',
       });
       return;
     }
     if (spec.benchType === 'mech_code_beam') {
-      const sol = solveBeamReactions(
-        mechCodeBeam.lengthM,
-        [{ id: 'A', kind: 'hinge', xM: mechCodeBeam.supportAXM }, { id: 'B', kind: 'roller', xM: mechCodeBeam.supportBXM }],
-        [
-          { id: 'W1', kind: 'point', magnitudeN: mechCodeBeam.w1N, xM: mechCodeBeam.x1M, angleDeg: -90 },
-          { id: 'W2', kind: 'point', magnitudeN: mechCodeBeam.w2N, xM: mechCodeBeam.x2M, angleDeg: -90 },
-          ...(mechCodeBeam.udlNpm > 0 ? [{ kind: 'distributed' as const, startXM: 0, endXM: mechCodeBeam.lengthM, startIntensityNpm: mechCodeBeam.udlNpm, endIntensityNpm: mechCodeBeam.udlNpm }] : []),
-        ],
-      );
+      const bp = evaluateBeamAlgorithmParity(mechCodeBeam);
       recordTrial({
         psuCh1V: mechCodeBeam.x1M,
-        dmmValue: Number((sol.supports[1]?.ryN ?? 0).toFixed(2)),
+        dmmValue: Number((bp.codeOk ? bp.userRbN : 0).toFixed(2)),
         dmmUnit: 'N',
-        wavelengthLabel: `RA=${(sol.supports[0]?.ryN ?? 0).toFixed(1)}N · UDL=${mechCodeBeam.udlNpm}`,
+        wavelengthLabel: !bp.codeOk
+          ? 'EVAL ERROR'
+          : bp.matched
+            ? `PARITY OK · RA=${bp.userRaN.toFixed(1)}N`
+            : `MISMATCH · Code RB=${bp.userRbN.toFixed(1)}N`,
       });
       return;
     }

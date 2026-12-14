@@ -7,7 +7,7 @@ export const AMRD_01_FORCE_TABLE: PracticalBenchPreset = {
   title: 'AMRD-01 · Resolved Parts & Concurrent Force Table',
   subject: 'AMRD',
   benchType: 'mech_force_table',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_top',
   formulaNote:
     'ΣFₓ = ΣFᵢcosθᵢ = 0, ΣFᵧ = ΣFᵢsinθᵢ = 0  |  Move perimeter pulleys & hanger masses until ring floats clear of center pin',
   initialCh1V: 0,
@@ -43,7 +43,7 @@ export const AMRD_02_POLYGON_BOARD: PracticalBenchPreset = {
   title: 'AMRD-02 · Law of Polygon of Concurrent Forces',
   subject: 'AMRD',
   benchType: 'mech_force_board',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'Tip-to-tail polygon closure: ΣF = F₁ + F₂ + F₃ + F₄ + F₅ = 0  |  Adjust F₅ pulley angle & mass to close vector loop',
   initialCh1V: 0,
@@ -81,7 +81,7 @@ export const AMRD_03_NONCONCURRENT_BAR: PracticalBenchPreset = {
   title: 'AMRD-03 · Equilibrium of Non-Concurrent Coplanar Forces',
   subject: 'AMRD',
   benchType: 'mech_nonconcurrent',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'ΣFₓ = 0, ΣFᵧ = 0, ΣM_O = Σ(xᵢFᵧᵢ − yᵢFₓᵢ) = 0  |  Shift loads or spring pulls along rigid beam to eliminate net moment',
   initialCh1V: 0,
@@ -105,7 +105,7 @@ export const AMRD_03_NONCONCURRENT_BAR: PracticalBenchPreset = {
   assistedWires: [],
   schematicHints: [],
   plotSpec: {
-    title: 'Net Moment |ΣM_O| vs Applied Offset Position',
+    title: 'Net Moment |ΣM_O| vs Applied Primary Load W₁',
     xLabel: 'Primary Load Magnitude (N)',
     yLabel: 'Residual Moment |ΣM_O| (N·m)',
     xKey: 'psuCh1V',
@@ -120,7 +120,7 @@ export const AMRD_04_LAMI_TABLE: PracticalBenchPreset = {
   title: "AMRD-04 · Verification of Lami's Theorem",
   subject: 'AMRD',
   benchType: 'mech_force_table',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_top',
   formulaNote:
     'P / sin α = Q / sin β = R / sin γ  |  Test 3 concurrent pulleys around universal ring & check half-plane instability',
   initialCh1V: 0,
@@ -156,7 +156,7 @@ export const AMRD_05_BELL_CRANK: PracticalBenchPreset = {
   title: 'AMRD-05 · Law of Moments with Bell Crank Lever',
   subject: 'AMRD',
   benchType: 'mech_bell_crank',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'ΣM_fulcrum = 0 ⇒ T_spring · L₂ sin(α) = ΣWᵢ · rᵢ  |  Hang slotted masses on notches & crank tension thumbscrew to level pointer',
   initialCh1V: 0,
@@ -192,7 +192,7 @@ export const AMRD_06_JIB_CRANE: PracticalBenchPreset = {
   title: 'AMRD-06 · Axial Forces in Jib Crane Members',
   subject: 'AMRD',
   benchType: 'mech_jib_crane',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'Triangle of Forces: C_jib / L_jib = T_tie / L_tie = W / H_post  |  Adjust tie-rod length & load W; compare compression & tension scales',
   initialCh1V: 0,
@@ -225,7 +225,7 @@ export const AMRD_07_BEAM_REACTIONS: PracticalBenchPreset = {
   title: 'AMRD-07 · Parallel Forces & Beam Support Reactions',
   subject: 'AMRD',
   benchType: 'mech_beam',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'R_A + R_B = ΣW, ΣM_A = 0  |  Slide hangers & supports along graduated beam (or enable UDL/UVL) to inspect live load-cells & SFD/BMD',
   initialCh1V: 0,
@@ -269,7 +269,7 @@ export const AMRD_08_FRICTION_PLANE: PracticalBenchPreset = {
   title: 'AMRD-08 · Inclined Plane Coefficient of Friction',
   subject: 'AMRD',
   benchType: 'mech_friction',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'Angle of Repose μₛ = tan θ_slip; Pulley Traction μₛ = (P − W sin θ) / (W cos θ)  |  Swap surfaces, crank incline or load pan until slip',
   initialCh1V: 0,
@@ -304,7 +304,7 @@ export const AMRD_09_RESTITUTION: PracticalBenchPreset = {
   title: 'AMRD-09 · Coefficient of Restitution Drop & Collision Rig',
   subject: 'AMRD',
   benchType: 'mech_restitution',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'e = √(h₂ / h₁) = (v₂ − v₁) / (u₁ − u₂)  |  Release sphere onto anvil, read bounce peak markers h₁..h₃, or run 1D direct sphere impact',
   initialCh1V: 0,
@@ -342,7 +342,7 @@ export const AMRD_10_ROBOT_DH: PracticalBenchPreset = {
   title: 'AMRD-10 · D-H Robot Arm Kinematics (FK & IK Workspace)',
   subject: 'AMRD',
   benchType: 'mech_robot_dh',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'T_0^n = Prod R_z(θᵢ)·T_z(dᵢ)·T_x(aᵢ)·R_x(αᵢ)  |  Edit D-H table, inspect RGB joint frames {Xᵢ,Yᵢ,Zᵢ}, & solve/animate IK reach',
   initialCh1V: 0,
@@ -385,7 +385,7 @@ export const AMRD_11_CODE_VECTOR: PracticalBenchPreset = {
   title: 'AMRD-11 · Algorithmic Coplanar Force Resultant Sandbox',
   subject: 'AMRD',
   benchType: 'mech_code_vector',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'Fxᵢ = Fᵢ·cos(θᵢ·π/180), R = √(ΣFx² + ΣFy²), θ_R = atan2(ΣFy, ΣFx)  |  Write & test vector expressions live against @techne/engine',
   initialCh1V: 0,
@@ -423,7 +423,7 @@ export const AMRD_12_CODE_BEAM: PracticalBenchPreset = {
   title: 'AMRD-12 · Algorithmic Beam Support Reactions Sandbox',
   subject: 'AMRD',
   benchType: 'mech_code_beam',
-  defaultCamera: 'overview',
+  defaultCamera: 'mech_rig',
   formulaNote:
     'R_B = [w₁(x₁−x_A) + w₂(x₂−x_A) + w·L(L/2−x_A)] / (x_B−x_A)  |  Verify user-entered reaction code against MNA/Statics solver & SFD/BMD',
   initialCh1V: 0,

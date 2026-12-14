@@ -49,9 +49,23 @@ export function MechanicsLabPanel() {
           })
         : null;
 
+    const isBalanced = isLami
+      ? Boolean(lami?.isBalanced)
+      : mechForceRig.variant === 'concurrent'
+        ? sys.resultantN <= 0.05
+        : sys.inEquilibrium;
+
     const patchForce = (idx: number, patch: Partial<(typeof mechForceRig.forces)[number]>) => {
       const next = mechForceRig.forces.map((f, i) => (i === idx ? { ...f, ...patch } : f));
       updateMechForceRig({ forces: next });
+    };
+
+    const nextUniqueId = () => {
+      const used = new Set(mechForceRig.forces.map((item) => item.id));
+      for (let k = 1; k <= 12; k++) {
+        if (!used.has(`F${k}`)) return `F${k}`;
+      }
+      return `F${Date.now()}`;
     };
 
     return (
@@ -66,16 +80,18 @@ export function MechanicsLabPanel() {
             style={{
               fontSize: 11,
               fontWeight: 700,
-              color: (isLami ? lami?.isBalanced : sys.inEquilibrium) ? '#22e56b' : '#f59e0b',
+              color: isBalanced ? '#22e56b' : '#f59e0b',
             }}
           >
             {isLami
               ? lami?.isBalanced
                 ? 'LAMI BALANCED'
-                : !lami?.canEquilibrateFromAngles
-                  ? 'HALF-PLANE IMPOSSIBLE'
-                  : `R=${sys.resultantN.toFixed(2)}N`
-              : sys.inEquilibrium
+                : !lami?.valid
+                  ? 'INVALID MAGNITUDE / ANGLE'
+                  : !lami?.canEquilibrateFromAngles
+                    ? 'HALF-PLANE IMPOSSIBLE'
+                    : `R=${sys.resultantN.toFixed(2)}N`
+              : isBalanced
                 ? 'EQUILIBRIUM (PIN FREE)'
                 : isNonConc && sys.resultantN < 1e-3
                   ? `MOMENT IMBALANCE ΣM=${sys.sumMomentOriginNm.toFixed(2)}N·m`
@@ -90,10 +106,12 @@ export function MechanicsLabPanel() {
         </div>
 
         {isLami && lami && (
-          <div className="mono" style={{ fontSize: 10, padding: '4px 8px', borderRadius: 4, background: '#070b11', border: '1px solid var(--rule-soft)', color: '#38bdf8' }} data-testid="mech-lami-ratios">
-            {lami.valid
+          <div className="mono" style={{ fontSize: 10, padding: '4px 8px', borderRadius: 4, background: '#070b11', border: '1px solid var(--rule-soft)', color: lami.canEquilibrateFromAngles ? '#38bdf8' : '#f87171' }} data-testid="mech-lami-ratios">
+            {lami.valid && lami.canEquilibrateFromAngles
               ? `P/sin(${lami.oppositeAnglesDeg[0].toFixed(0)}°)=${lami.lamiRatiosN[0].toFixed(2)} · Q/sin(${lami.oppositeAnglesDeg[1].toFixed(0)}°)=${lami.lamiRatiosN[1].toFixed(2)} · R/sin(${lami.oppositeAnglesDeg[2].toFixed(0)}°)=${lami.lamiRatiosN[2].toFixed(2)}`
-              : lami.reason}
+              : lami.valid
+                ? 'Half-plane (>180° empty sector) — forces cannot balance around ring'
+                : lami.reason}
           </div>
         )}
 
@@ -118,12 +136,12 @@ export function MechanicsLabPanel() {
                   </button>
                 )}
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: isNonConc ? '1fr 1fr 1fr' : '1fr 1fr', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: isNonConc ? '1fr 1fr 1fr 1fr' : '1fr 1fr', gap: 6 }}>
                 <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
                   Mag (N)
                   <input
                     type="range"
-                    min={0}
+                    min={isLami ? 0.5 : 0}
                     max={40}
                     step={0.5}
                     value={f.magnitudeN}
@@ -137,8 +155,8 @@ export function MechanicsLabPanel() {
                   <input
                     type="range"
                     min={0}
-                    max={359}
-                    step={1}
+                    max={360}
+                    step={0.5}
                     value={f.angleDeg}
                     data-testid={`mech-force-ang-${idx}`}
                     onChange={(e) => patchForce(idx, { angleDeg: Number(e.target.value) })}
@@ -146,19 +164,34 @@ export function MechanicsLabPanel() {
                   />
                 </label>
                 {isNonConc && (
-                  <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-                    x = {f.xM.toFixed(2)} m
-                    <input
-                      type="range"
-                      min={0}
-                      max={mechForceRig.barLengthM}
-                      step={0.05}
-                      value={f.xM}
-                      data-testid={`mech-force-x-${idx}`}
-                      onChange={(e) => patchForce(idx, { xM: Number(e.target.value) })}
-                      style={{ width: '100%' }}
-                    />
-                  </label>
+                  <>
+                    <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+                      x = {f.xM.toFixed(2)} m
+                      <input
+                        type="range"
+                        min={0}
+                        max={mechForceRig.barLengthM}
+                        step={0.05}
+                        value={f.xM}
+                        data-testid={`mech-force-x-${idx}`}
+                        onChange={(e) => patchForce(idx, { xM: Number(e.target.value) })}
+                        style={{ width: '100%' }}
+                      />
+                    </label>
+                    <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+                      y = {f.yM.toFixed(2)} m
+                      <input
+                        type="range"
+                        min={-0.25}
+                        max={0.25}
+                        step={0.05}
+                        value={f.yM}
+                        data-testid={`mech-force-y-${idx}`}
+                        onChange={(e) => patchForce(idx, { yM: Number(e.target.value) })}
+                        style={{ width: '100%' }}
+                      />
+                    </label>
+                  </>
                 )}
               </div>
             </div>
@@ -171,21 +204,22 @@ export function MechanicsLabPanel() {
               type="button"
               className="btn mono"
               style={{ fontSize: 10.5 }}
-              onClick={() =>
+              onClick={() => {
+                const newId = nextUniqueId();
                 updateMechForceRig({
                   forces: [
                     ...mechForceRig.forces,
                     {
-                      id: `F${mechForceRig.forces.length + 1}`,
-                      label: `F${mechForceRig.forces.length + 1}`,
+                      id: newId,
+                      label: newId,
                       magnitudeN: 8,
                       angleDeg: 45,
                       xM: 0.5,
                       yM: 0,
                     },
                   ],
-                })
-              }
+                });
+              }}
             >
               + Add Force
             </button>
@@ -775,35 +809,73 @@ export function MechanicsLabPanel() {
         <>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              m₁={mechRestitution.m1Kg}kg · u₁={mechRestitution.u1Mps.toFixed(1)} m/s
+              m₁ = {mechRestitution.m1Kg.toFixed(1)} kg
+              <input
+                type="range"
+                min={0.5}
+                max={5.0}
+                step={0.1}
+                value={mechRestitution.m1Kg}
+                data-testid="mech-rest-m1-slider"
+                onChange={(e) => updateMechRestitution({ m1Kg: Number(e.target.value) })}
+                style={{ width: '100%' }}
+              />
+            </label>
+            <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+              m₂ = {mechRestitution.m2Kg.toFixed(1)} kg
+              <input
+                type="range"
+                min={0.5}
+                max={5.0}
+                step={0.1}
+                value={mechRestitution.m2Kg}
+                data-testid="mech-rest-m2-slider"
+                onChange={(e) => updateMechRestitution({ m2Kg: Number(e.target.value) })}
+                style={{ width: '100%' }}
+              />
+            </label>
+            <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+              u₁ = {mechRestitution.u1Mps.toFixed(1)} m/s
               <input
                 type="range"
                 min={0.5}
                 max={5.0}
                 step={0.1}
                 value={mechRestitution.u1Mps}
+                data-testid="mech-rest-u1-slider"
                 onChange={(e) => updateMechRestitution({ u1Mps: Number(e.target.value) })}
                 style={{ width: '100%' }}
               />
             </label>
             <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              m₂={mechRestitution.m2Kg}kg · u₂={mechRestitution.u2Mps.toFixed(1)} m/s
+              u₂ = {mechRestitution.u2Mps.toFixed(1)} m/s
               <input
                 type="range"
                 min={-3.0}
                 max={2.0}
                 step={0.1}
                 value={mechRestitution.u2Mps}
+                data-testid="mech-rest-u2-slider"
                 onChange={(e) => updateMechRestitution({ u2Mps: Number(e.target.value) })}
                 style={{ width: '100%' }}
               />
             </label>
           </div>
-          <div className="mono" data-testid="mech-rest-readout" style={{ fontSize: 10.5, padding: '5px 8px', borderRadius: 4, background: '#090d14', border: '1px solid var(--rule-soft)', color: '#38bdf8' }}>
-            Post: v₁={col.v1Mps.toFixed(2)} m/s · v₂={col.v2Mps.toFixed(2)} m/s · ΔK={col.kineticEnergyLostJ.toFixed(2)} J
+          <div className="mono" data-testid="mech-rest-readout" style={{ fontSize: 10.5, padding: '5px 8px', borderRadius: 4, background: '#090d14', border: '1px solid var(--rule-soft)', color: col.valid ? '#38bdf8' : '#ef4444' }}>
+            {col.valid
+              ? `Post: v₁=${col.v1Mps.toFixed(2)} m/s · v₂=${col.v2Mps.toFixed(2)} m/s · ΔK=${col.kineticEnergyLostJ.toFixed(2)} J`
+              : col.reason}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-primary mono" data-testid="mech-capture-btn" onClick={recordObservation}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+            <button
+              type="button"
+              className="btn mono"
+              data-testid="mech-rest-collision-replay"
+              onClick={() => updateMechRestitution({ dropSeq: mechRestitution.dropSeq + 1 })}
+            >
+              Replay 1D Impact
+            </button>
+            <button type="button" className="btn btn-primary mono" disabled={!col.valid} data-testid="mech-capture-btn" onClick={recordObservation}>
               Capture Trial ({observations.length})
             </button>
           </div>

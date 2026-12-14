@@ -273,15 +273,12 @@ export function solveLamiTheorem(input: LamiInput): LamiResult {
     return invalid('Two or more forces are collinear; Lami non-collinear condition violated.');
   }
 
-  // Opposite angle to vector idx is the cyclic angle between the other two vectors around the origin.
-  const cyclicGapBetween = (aDeg: number, bDeg: number): number => {
-    const diff = Math.abs(wrapAngleDeg(aDeg) - wrapAngleDeg(bDeg));
-    return diff > 180 ? 360 - diff : diff;
-  };
-
-  const alpha = cyclicGapBetween(input.forces[1].angleDeg, input.forces[2].angleDeg);
-  const beta = cyclicGapBetween(input.forces[2].angleDeg, input.forces[0].angleDeg);
-  const gamma = cyclicGapBetween(input.forces[0].angleDeg, input.forces[1].angleDeg);
+  // Opposite angle to each ray is the exterior cyclic arc between the other two vectors (sums to 360 deg).
+  const oppositeAnglesDeg: [number, number, number] = [0, 0, 0];
+  oppositeAnglesDeg[indexed[0].idx] = g1;
+  oppositeAnglesDeg[indexed[1].idx] = g2;
+  oppositeAnglesDeg[indexed[2].idx] = g0;
+  const [alpha, beta, gamma] = oppositeAnglesDeg;
 
   const canEquilibrateFromAngles = maxGap < 180 - 1e-4;
   const sA = Math.sin(alpha * DEG_TO_RAD);
@@ -292,12 +289,12 @@ export function solveLamiTheorem(input: LamiInput): LamiResult {
     return invalid('Antiparallel or degenerate force angles produce sin(angle) = 0.');
   }
 
-  const r1 = input.forces[0].magnitudeN / sA;
-  const r2 = input.forces[1].magnitudeN / sB;
-  const r3 = input.forces[2].magnitudeN / sG;
-  const meanRatioN = (r1 + r2 + r3) / 3;
+  const r1 = canEquilibrateFromAngles ? input.forces[0].magnitudeN / sA : 0;
+  const r2 = canEquilibrateFromAngles ? input.forces[1].magnitudeN / sB : 0;
+  const r3 = canEquilibrateFromAngles ? input.forces[2].magnitudeN / sG : 0;
+  const meanRatioN = canEquilibrateFromAngles ? (r1 + r2 + r3) / 3 : 0;
   const maxDev = Math.max(Math.abs(r1 - meanRatioN), Math.abs(r2 - meanRatioN), Math.abs(r3 - meanRatioN));
-  const maxRelativeDeviation = meanRatioN > 1e-12 ? maxDev / meanRatioN : 1;
+  const maxRelativeDeviation = canEquilibrateFromAngles && meanRatioN > 1e-12 ? maxDev / meanRatioN : 1;
 
   const sys = solveCoplanarSystem(input.forces, { forceTolN });
   const isBalanced =

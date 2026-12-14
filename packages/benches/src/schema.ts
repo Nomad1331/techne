@@ -74,6 +74,8 @@ const VALID_CAMERAS = new Set<PracticalBenchPreset['defaultCamera']>([
   'optics',
   'dmm',
   'ac_bench',
+  'mech_rig',
+  'mech_top',
 ]);
 
 const VALID_DMM_MODES = new Set<DmmMode>([

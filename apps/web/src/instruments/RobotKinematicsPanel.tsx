@@ -76,7 +76,7 @@ export function RobotKinematicsPanel() {
       reachable: true,
       text: `IK Converged in ${ik.iterations} iters (err ${(ik.posErrorM * 1e6).toFixed(2)} µm)`,
     });
-    updateMechRobot({ rows: updatedRows });
+    updateMechRobot({ rows: updatedRows, animSeq: mechRobot.animSeq + 1 });
   };
 
   return (
@@ -226,9 +226,24 @@ export function RobotKinematicsPanel() {
       <div style={{ padding: '6px 8px', borderRadius: 4, border: '1px solid var(--rule-soft)', background: '#0b1018', display: 'flex', flexDirection: 'column', gap: 5 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} className="mono">
           <span style={{ fontSize: 10, fontWeight: 700, color: '#38bdf8' }}>INVERSE KINEMATICS TARGET (m)</span>
-          <button type="button" className="btn btn-primary mono" style={{ fontSize: 10, padding: '2px 8px' }} data-testid="robot-ik-solve-btn" onClick={runIK}>
-            Solve &amp; Move IK
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            {mechRobot.rows.length >= 6 && (
+              <label style={{ fontSize: 9.5, color: 'var(--ink-mute)', display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={mechRobot.ikTarget.useOrientation}
+                  onChange={(e) => {
+                    setIkStatusMsg(null);
+                    updateMechRobot({ ikTarget: { ...mechRobot.ikTarget, useOrientation: e.target.checked } });
+                  }}
+                />
+                6-DOF RPY
+              </label>
+            )}
+            <button type="button" className="btn btn-primary mono" style={{ fontSize: 10, padding: '2px 8px' }} data-testid="robot-ik-solve-btn" onClick={runIK}>
+              Solve &amp; Move IK
+            </button>
+          </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5 }} className="mono">
           {(['x', 'y', 'z'] as const).map((axis) => (
@@ -240,8 +255,11 @@ export function RobotKinematicsPanel() {
                 value={mechRobot.ikTarget[axis]}
                 data-testid={`robot-ik-${axis}`}
                 onChange={(e) => {
-                  const v = Number(e.target.value);
+                  const raw = e.target.value;
+                  if (raw === '' || raw === '-') return;
+                  const v = Number(raw);
                   if (Number.isFinite(v)) {
+                    setIkStatusMsg(null);
                     updateMechRobot({ ikTarget: { ...mechRobot.ikTarget, [axis]: v } });
                   }
                 }}
@@ -250,6 +268,34 @@ export function RobotKinematicsPanel() {
             </label>
           ))}
         </div>
+        {mechRobot.rows.length >= 6 && mechRobot.ikTarget.useOrientation && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5 }} className="mono">
+            {([
+              ['rollDeg', 'R°'],
+              ['pitchDeg', 'P°'],
+              ['yawDeg', 'Y°'],
+            ] as const).map(([key, lbl]) => (
+              <label key={key} style={{ fontSize: 9.5, color: 'var(--ink-mute)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                {lbl}:
+                <input
+                  type="number"
+                  step={5}
+                  value={mechRobot.ikTarget[key]}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '' || raw === '-') return;
+                    const v = Number(raw);
+                    if (Number.isFinite(v)) {
+                      setIkStatusMsg(null);
+                      updateMechRobot({ ikTarget: { ...mechRobot.ikTarget, [key]: v } });
+                    }
+                  }}
+                  style={{ width: '100%', background: '#0f172a', color: '#e2e8f0', border: '1px solid #334155', borderRadius: 3, padding: '2px 4px', fontSize: 10 }}
+                />
+              </label>
+            ))}
+          </div>
+        )}
         {ikStatusMsg && (
           <div
             className="mono"

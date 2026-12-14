@@ -302,6 +302,7 @@ export interface DirectCollisionInput {
 export interface DirectCollisionResult {
   valid: boolean;
   reason?: string;
+  approaching: boolean;
   v1Mps: number;
   v2Mps: number;
   momentumBeforeKgMps: number;
@@ -321,6 +322,7 @@ export function solveDirectCollision(input: DirectCollisionInput): DirectCollisi
   const invalid = (reason: string): DirectCollisionResult => ({
     valid: false,
     reason,
+    approaching: false,
     v1Mps: 0,
     v2Mps: 0,
     momentumBeforeKgMps: 0,
@@ -348,6 +350,23 @@ export function solveDirectCollision(input: DirectCollisionInput): DirectCollisi
   if (restitutionE < 0 || restitutionE > 1) {
     return invalid('restitutionE must lie in [0, 1].');
   }
+  const approachSpeed = u1Mps - u2Mps;
+  if (approachSpeed <= 1e-6) {
+    return {
+      valid: false,
+      reason: 'Left sphere u₁ must exceed right sphere u₂ (u₁ > u₂) for 1D head-on impact.',
+      approaching: false,
+      v1Mps: u1Mps,
+      v2Mps: u2Mps,
+      momentumBeforeKgMps: m1Kg * u1Mps + m2Kg * u2Mps,
+      momentumAfterKgMps: m1Kg * u1Mps + m2Kg * u2Mps,
+      kineticEnergyBeforeJ: 0.5 * m1Kg * u1Mps * u1Mps + 0.5 * m2Kg * u2Mps * u2Mps,
+      kineticEnergyAfterJ: 0.5 * m1Kg * u1Mps * u1Mps + 0.5 * m2Kg * u2Mps * u2Mps,
+      kineticEnergyLostJ: 0,
+      impulseNs: 0,
+      effectiveRestitution: null,
+    };
+  }
 
   const totalMass = m1Kg + m2Kg;
   const v1Mps = (m1Kg * u1Mps + m2Kg * u2Mps + m2Kg * restitutionE * (u2Mps - u1Mps)) / totalMass;
@@ -359,11 +378,11 @@ export function solveDirectCollision(input: DirectCollisionInput): DirectCollisi
   const kineticEnergyAfterJ = 0.5 * m1Kg * v1Mps * v1Mps + 0.5 * m2Kg * v2Mps * v2Mps;
   const kineticEnergyLostJ = Math.max(0, kineticEnergyBeforeJ - kineticEnergyAfterJ);
   const impulseNs = m2Kg * (v2Mps - u2Mps);
-  const approachSpeed = u1Mps - u2Mps;
-  const effectiveRestitution = Math.abs(approachSpeed) > 1e-12 ? (v2Mps - v1Mps) / approachSpeed : null;
+  const effectiveRestitution = (v2Mps - v1Mps) / approachSpeed;
 
   return {
     valid: true,
+    approaching: true,
     v1Mps,
     v2Mps,
     momentumBeforeKgMps,

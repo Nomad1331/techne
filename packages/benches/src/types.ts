@@ -293,7 +293,7 @@ export interface PracticalBenchPreset {
   title: string;
   subject: 'AP' | 'BEEE' | 'AMRD' | 'SANDBOX';
   benchType: BenchType;
-  defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench';
+  defaultCamera: 'overview' | 'breadboard' | 'psu' | 'optics' | 'dmm' | 'ac_bench' | 'mech_rig' | 'mech_top';
   formulaNote: string;
   initialCh1V: number;
   initialCh1PowerOn?: boolean;

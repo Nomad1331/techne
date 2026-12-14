@@ -93,6 +93,9 @@ describe('Brick 16 Mechanics Statics, Dynamics & Kinematics Kernel (AMRD-01..12)
     });
     expect(halfPlane.canEquilibrateFromAngles).toBe(false);
     expect(halfPlane.isBalanced).toBe(false);
+    expect(halfPlane.oppositeAnglesDeg).toEqual([60, 240, 60]);
+    expect(halfPlane.oppositeAnglesDeg.reduce((a, b) => a + b, 0)).toBeCloseTo(360, 6);
+    expect(halfPlane.lamiRatiosN).toEqual([0, 0, 0]);
 
     // KNOWN-BAD-RED: Collinear forces violate Lami preconditions
     const collinear = solveLamiTheorem({
@@ -353,6 +356,17 @@ describe('Brick 16 Mechanics Statics, Dynamics & Kinematics Kernel (AMRD-01..12)
     expect(col.momentumAfterKgMps).toBeCloseTo(col.momentumBeforeKgMps, 10);
     expect(col.effectiveRestitution).toBeCloseTo(0.6, 10);
     expect(col.kineticEnergyLostJ).toBeGreaterThan(0);
+
+    // KNOWN-BAD-RED: Non-approaching spheres (u1 <= u2) cannot undergo head-on impact
+    const nonApproaching = solveDirectCollision({
+      m1Kg: 1.5,
+      u1Mps: 1.0,
+      m2Kg: 1.0,
+      u2Mps: 2.5,
+      restitutionE: 0.88,
+    });
+    expect(nonApproaching.valid).toBe(false);
+    expect(nonApproaching.approaching).toBe(false);
   });
 
   it('solves AMRD-10 D-H Forward Kinematics, analytical 2R IK, SCARA & 6-DOF PUMA pose IK (< 1e-6 m) + antipodal & limit guards', () => {

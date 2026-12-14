@@ -5,6 +5,21 @@
 
 ---
 
+## [1.0.5] - 2026-12-14 20:39 IST (AMRD-01..12 Recursive Physics, 3D/2D Rig, Camera & Regression Overhaul)
+* **Fixed `AMRD-08` Pulley-Weight Kinematics & Base Clearance (`MechanicsBench.ts`, `MechanicsSchematicTwin.tsx`, `amrd3d.test.ts`):**
+  * Replaced broken `0.45x` pan drop (`panDrop = 0.72 + fricSlideS * 0.45`) and floor clamp (`Math.max(0.22, ...)`) — which caused the hanging pan and sliding block to move wrong/freeze together — with exact **1:1 inextensible rope length conservation** (`L_cord = 1.92`, `panDrop = L_cord - horizLen`) atop an elevated `oy = 1.36` hinge pedestal so the counterweight pan climbs `+Y` when the block slides `-X` down-ramp, drops `-Y` when pulled up-ramp, and clears `frBase` down to `0°` (`SLIPPING_UP`), plus scaled the `AMRD-08` 2D SVG up to `60°` without clipping the `"mg"` label.
+* **Overhauled `AMRD-01..06` Statics Rigs & Camera Framing (`SceneController.ts`, `BenchViewport.tsx`, `MechanicsStaticsRigs.ts`, `statics.ts`, `practicals.ts`):**
+  * Added `mech_rig` (`Rig View`) and pulled `mech_top` (`Dial View`, `[0, 6.25, 3.65]` -> `[0, 1.32, 0]`) so `AMRD-01`/`04` perimeter pulleys and masses remain uncropped; wired 3D pulley angular drag (`force-pulley-drag`) and non-concurrent collar drag (`nonconc-drag`) in `BenchViewport.tsx`.
+  * Fixed `solveLamiTheorem` exterior opposite cyclic angle wrapping (`[60, 240, 60]`), Force Table tripod grounding (`y = 0.07`), `1024x1024` dial ticks, and `0.073` pin clearance (`AMRD-01`/`04`); adjusted `AMRD-02` `rBoard = 0.68` and compact cord drops (`dropLen = dir.y > 0.25 ? 0.12 : 0.24`) so Red `F5` pan bottom (`+0.137`) cleanly clears Green `F3` wheel top (`+0.070`) and Purple `F4` stays clear above the frame bottom; fixed `AMRD-03` centered bar moment (`halfL`), raised `ncScreen` (`y = 3.15`) above `ncTopBar`, and brought `H2` arrow in front (`z = 0.13`); counter-rotated `AMRD-05` hangers plumb (`rotation.z = tiltRad`) and shifted `spPillar`/`bcSpringCarriage` right for `120° + L2 = 0.40 m` clearance; raised `AMRD-06` depressed-boom `oy`/`hookWorldY` above `jibBase`.
+* **Fixed `AMRD-07`, `AMRD-09`, `AMRD-10`, `AMRD-11` & `AMRD-12` (`dynamics.ts`, `MechanicsBench.ts`, `MechanicsRobotBench.ts`, `MechanicsSchematicTwin.tsx`, `labStore.tsx`, `App.tsx`, `ObservationDeck.tsx`, panels):**
+  * Differentiated `AMRD-07` pin/roller beam supports, added front-visible cantilever `beamWallMomentArc` (`z = 0.355`), enabled `appliedMomentNm`, wired `AMRD-12` 3D & sign-aware 2D mismatch vectors + `recordObservation` parity check, and guarded invalid recordings (`AMRD-06/07/09`).
+  * Rejected non-approaching (`u1 <= u2`) collision inputs in `solveDirectCollision`, upgraded `AMRD-09` tower to exact piecewise parabolic rebound (`h_k = h_1 * e^(2k)`) and separated `0.34` sphere track collision, and added mode-aware `ObservationDeck` axes.
+  * Grounded `AMRD-10` planar `basePlinth`, excluded vertical `dM` from horizontal XY `reachRing`, centered `robotScreen` (`(0, 2.22, -1.55)`) with live `drawRobotScreen` updates during `Animate FK` sweeps, added 6-DOF RPY inputs, and upgraded `AMRD-11` `1024x720` polar plot + mismatch vector.
+* **Verified Clean (post-edit + 2 Blind `pro` Verifier Rounds):**
+  * `npm run typecheck` (`0` errors across `@techne/engine`, `@techne/benches`, `@techne/web`), `npm test` (`76/76` passed: `51` `@techne/engine` incl. `mechanics.test.ts` 8 tests, `10` `@techne/benches`, `15` `@techne/web` incl. new `amrd3d.test.ts` 4 tests), `npm run build` (`9.49s`), `npm run build:offline` (`9.65s`, `3,599.52 kB`), `npm run verify:docs` (`DOC PARITY OK`), `npm run verify:e2e` (`ok: true`, `0` console/page errors), and `npm run verify:offline` (`3599523` bytes, `0` external requests, `0` console/page errors).
+
+---
+
 ## [1.0.4] - 2026-12-14 16:33 IST (RLC Decade Knobs, Grounded 3-Phase Shelf & Lamp Cage, Clockwise MECO DMM Modes & PHY 8240D AMPS/CC)
 * **Fixed `BEEE-05` Series RLC Decade Box Knobs (`ACPowerBench.ts`):**
   * Replaced sideways `dial.rotation.x = -Math.PI / 2` + Euler-coupled `rotation.y` (`makeDecadeBox` / `syncRlc`) — which tilted the Capacitance knob and sank the Inductance knob into the cyan cap — with an upright coaxial `+Y` dial assembly (`dialHolder`, `collarRing`, `knobCyl`, `knobPtr`) rotating purely around `rotation.y`, plus adjusted top binding posts (`z + 0.26`, normal `(0, 1, 0.05)`).

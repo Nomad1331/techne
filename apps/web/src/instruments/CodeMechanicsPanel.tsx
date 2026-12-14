@@ -118,38 +118,51 @@ export function CodeMechanicsPanel() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '44px 1fr 1fr', gap: 6, color: 'var(--ink-mute)', fontSize: 9.5 }} className="mono">
+            <span>Vec</span>
+            <span>Magnitude (N)</span>
+            <span>Angle (°)</span>
+          </div>
           {mechCodeVector.forces.map((f, idx) => (
-            <div key={f.id} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 1fr', gap: 6, alignItems: 'center' }} className="mono">
+            <div key={f.id} style={{ display: 'grid', gridTemplateColumns: '44px 1fr 1fr', gap: 6, alignItems: 'center' }} className="mono">
               <span style={{ fontSize: 10, color: '#cbd5e1' }}>{f.label}</span>
-              <input
-                type="range"
-                min={2}
-                max={35}
-                step={1}
-                value={f.magnitudeN}
-                data-testid={`code-vec-mag-${idx}`}
-                onChange={(e) =>
-                  updateMechCodeVector({
-                    forces: mechCodeVector.forces.map((item, i) =>
-                      i === idx ? { ...item, magnitudeN: Number(e.target.value) } : item,
-                    ),
-                  })
-                }
-              />
-              <input
-                type="range"
-                min={0}
-                max={359}
-                step={5}
-                value={f.angleDeg}
-                onChange={(e) =>
-                  updateMechCodeVector({
-                    forces: mechCodeVector.forces.map((item, i) =>
-                      i === idx ? { ...item, angleDeg: Number(e.target.value) } : item,
-                    ),
-                  })
-                }
-              />
+              <label style={{ fontSize: 9, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <input
+                  type="range"
+                  min={2}
+                  max={35}
+                  step={1}
+                  value={f.magnitudeN}
+                  data-testid={`code-vec-mag-${idx}`}
+                  onChange={(e) =>
+                    updateMechCodeVector({
+                      forces: mechCodeVector.forces.map((item, i) =>
+                        i === idx ? { ...item, magnitudeN: Number(e.target.value) } : item,
+                      ),
+                    })
+                  }
+                  style={{ width: '100%' }}
+                />
+                <span style={{ minWidth: 26 }}>{f.magnitudeN}N</span>
+              </label>
+              <label style={{ fontSize: 9, color: '#f59e0b', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={360}
+                  step={1}
+                  value={f.angleDeg}
+                  onChange={(e) =>
+                    updateMechCodeVector({
+                      forces: mechCodeVector.forces.map((item, i) =>
+                        i === idx ? { ...item, angleDeg: Number(e.target.value) } : item,
+                      ),
+                    })
+                  }
+                  style={{ width: '100%' }}
+                />
+                <span style={{ minWidth: 28 }}>{f.angleDeg}°</span>
+              </label>
             </div>
           ))}
         </div>
@@ -243,7 +256,19 @@ export function CodeMechanicsPanel() {
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }} className="mono">
         <label style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-          Load x₁ = {mechCodeBeam.x1M.toFixed(1)} m (w₁={mechCodeBeam.w1N}N)
+          w₁ = {mechCodeBeam.w1N} N
+          <input
+            type="range"
+            min={10}
+            max={120}
+            step={5}
+            value={mechCodeBeam.w1N}
+            onChange={(e) => updateMechCodeBeam({ w1N: Number(e.target.value) })}
+            style={{ width: '100%' }}
+          />
+        </label>
+        <label style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+          x₁ = {mechCodeBeam.x1M.toFixed(1)} m
           <input
             type="range"
             min={0.5}
@@ -256,6 +281,54 @@ export function CodeMechanicsPanel() {
           />
         </label>
         <label style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+          w₂ = {mechCodeBeam.w2N} N
+          <input
+            type="range"
+            min={0}
+            max={120}
+            step={5}
+            value={mechCodeBeam.w2N}
+            onChange={(e) => updateMechCodeBeam({ w2N: Number(e.target.value) })}
+            style={{ width: '100%' }}
+          />
+        </label>
+        <label style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+          x₂ = {mechCodeBeam.x2M.toFixed(1)} m
+          <input
+            type="range"
+            min={0.5}
+            max={5.5}
+            step={0.5}
+            value={mechCodeBeam.x2M}
+            onChange={(e) => updateMechCodeBeam({ x2M: Number(e.target.value) })}
+            style={{ width: '100%' }}
+          />
+        </label>
+        <label style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+          Support x_A = {mechCodeBeam.supportAXM.toFixed(1)} m
+          <input
+            type="range"
+            min={0}
+            max={Math.min(2.5, mechCodeBeam.supportBXM - 0.5)}
+            step={0.5}
+            value={mechCodeBeam.supportAXM}
+            onChange={(e) => updateMechCodeBeam({ supportAXM: Number(e.target.value) })}
+            style={{ width: '100%' }}
+          />
+        </label>
+        <label style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+          Support x_B = {mechCodeBeam.supportBXM.toFixed(1)} m
+          <input
+            type="range"
+            min={Math.max(3.0, mechCodeBeam.supportAXM + 0.5)}
+            max={mechCodeBeam.lengthM}
+            step={0.5}
+            value={mechCodeBeam.supportBXM}
+            onChange={(e) => updateMechCodeBeam({ supportBXM: Number(e.target.value) })}
+            style={{ width: '100%' }}
+          />
+        </label>
+        <label style={{ fontSize: 9.5, color: 'var(--ink-mute)', gridColumn: '1 / span 2' }}>
           UDL w = {mechCodeBeam.udlNpm} N/m
           <input
             type="range"

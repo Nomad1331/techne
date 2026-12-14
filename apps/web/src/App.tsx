@@ -1,4 +1,15 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+} from 'react';
+import {
+  solveBeamReactions,
+  solveDirectCollision,
+  solveJibCrane,
+  type BeamLoadInput,
+} from '@techne/engine';
 import {
   AlertTriangle,
   Check,
@@ -118,6 +129,49 @@ function WorkbenchInner() {
   const [importDraftJson, setImportDraftJson] = useState<string>(SAMPLE_COMMUNITY_EXPERIMENT_JSON);
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [copiedShare, setCopiedShare] = useState<boolean>(false);
+
+  const recordDisabled = useMemo(() => {
+    if (spec.benchType === 'mech_jib_crane') return !solveJibCrane(mechJibCrane).valid;
+    if (spec.benchType === 'mech_beam') {
+      const isCant = mechBeam.supportStyle === 'cantilever';
+      const supports = isCant
+        ? [{ id: 'W', kind: 'fixed' as const, xM: 0 }]
+        : [
+            { id: 'A', kind: 'hinge' as const, xM: mechBeam.supportAXM },
+            { id: 'B', kind: 'roller' as const, xM: mechBeam.supportBXM },
+          ];
+      const loads: BeamLoadInput[] = mechBeam.pointLoads.map((p) => ({
+        id: p.id,
+        kind: 'point',
+        magnitudeN: p.magnitudeN,
+        xM: p.xM,
+        angleDeg: p.angleDeg,
+      }));
+      if (mechBeam.udlEnabled) {
+        loads.push({
+          kind: 'distributed',
+          startXM: mechBeam.udlStartM,
+          endXM: mechBeam.udlEndM,
+          startIntensityNpm: mechBeam.udlStartNpm,
+          endIntensityNpm: mechBeam.udlEndNpm,
+        });
+      }
+      if (Math.abs(mechBeam.appliedMomentNm) > 1e-6) {
+        loads.push({ kind: 'moment', momentNm: mechBeam.appliedMomentNm, xM: mechBeam.appliedMomentXM });
+      }
+      return !solveBeamReactions(mechBeam.lengthM, supports, loads).valid;
+    }
+    if (spec.benchType === 'mech_restitution' && mechRestitution.mode === 'collision') {
+      return !solveDirectCollision({
+        m1Kg: mechRestitution.m1Kg,
+        u1Mps: mechRestitution.u1Mps,
+        m2Kg: mechRestitution.m2Kg,
+        u2Mps: mechRestitution.u2Mps,
+        restitutionE: mechRestitution.restitutionE,
+      }).valid;
+    }
+    return false;
+  }, [spec.benchType, mechJibCrane, mechBeam, mechRestitution]);
 
   const handleOpenImportModal = () => {
     setImportErrors([]);
@@ -526,6 +580,8 @@ function WorkbenchInner() {
                 type="button"
                 className="btn btn-primary"
                 onClick={recordObservation}
+                disabled={recordDisabled}
+                style={{ opacity: recordDisabled ? 0.45 : 1 }}
                 data-testid="record-reading-btn"
               >
                 Record Reading ({observations.length})

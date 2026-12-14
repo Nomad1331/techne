@@ -66,10 +66,13 @@ export function BenchViewport() {
             spec.benchType === 'sensor_hall' ||
             spec.benchType === 'sensor_ultrasonic' ||
             spec.benchType === 'em_sem' ||
-            spec.benchType === 'em_tem' ||
-            spec.benchType.startsWith('mech_')
+            spec.benchType === 'em_tem'
           ? ['overview']
-          : ['overview', 'ac_bench'];
+          : spec.benchType === 'mech_force_table'
+            ? ['mech_top', 'mech_rig', 'overview']
+            : spec.benchType.startsWith('mech_')
+              ? ['mech_rig', 'overview']
+              : ['overview', 'ac_bench'];
 
   useEffect(() => {
     const container = hostRef.current;
@@ -209,6 +212,8 @@ export function BenchViewport() {
     } | null = null;
     let planckKnobDrag: { startY: number; startVolts: number } | null = null;
     let variacDrag: { startY: number; startVolts: number } | null = null;
+    let pulleyDrag: { index: number; variant: 'table' | 'board' } | null = null;
+    let nonConcDrag: { index: number } | null = null;
 
     let wireDragStart: TerminalRef | null = null;
     let lastHoverLabel: string | null = null;
@@ -316,7 +321,8 @@ export function BenchViewport() {
               lastHoverLabel = label;
               labRef.current.setHoveredId(label);
             }
-            return 'pointer';
+            const act = mcHits[0].object.userData.mechAction as MechPickAction | undefined;
+            return act?.kind === 'force-pulley-drag' || act?.kind === 'nonconc-drag' ? 'grab' : 'pointer';
           }
         }
 
@@ -601,6 +607,14 @@ export function BenchViewport() {
           if (mcHits.length > 0) {
             const act = mcHits[0].object.userData.mechAction as MechPickAction | undefined;
             if (act) {
+              if (act.kind === 'force-pulley-drag') {
+                pulleyDrag = { index: act.index, variant: act.variant };
+                return true;
+              }
+              if (act.kind === 'nonconc-drag') {
+                nonConcDrag = { index: act.index };
+                return true;
+              }
               if (act.kind === 'force-select') {
                 const f = curr.mechForceRig.forces[act.index];
                 if (f) {
@@ -838,6 +852,45 @@ export function BenchViewport() {
       },
 
       onPointerDrag: (raycaster, _ndc, event) => {
+        if (pulleyDrag) {
+          const hit = new THREE.Vector3();
+          if (pulleyDrag.variant === 'table') {
+            const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.44);
+            if (raycaster.ray.intersectPlane(plane, hit)) {
+              const deg = Number((((Math.atan2(-hit.z, hit.x) * 180) / Math.PI + 360) % 360).toFixed(1));
+              const next = labRef.current.mechForceRig.forces.map((item, i) =>
+                i === pulleyDrag!.index ? { ...item, angleDeg: Math.round(deg * 2) / 2 } : item,
+              );
+              labRef.current.updateMechForceRig({ forces: next });
+            }
+          } else {
+            const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.08);
+            if (raycaster.ray.intersectPlane(plane, hit)) {
+              const deg = Number(
+                (((Math.atan2(hit.y - 1.54, hit.x + 0.74) * 180) / Math.PI + 360) % 360).toFixed(1),
+              );
+              const next = labRef.current.mechForceRig.forces.map((item, i) =>
+                i === pulleyDrag!.index ? { ...item, angleDeg: Math.round(deg * 2) / 2 } : item,
+              );
+              labRef.current.updateMechForceRig({ forces: next });
+            }
+          }
+          return true;
+        }
+        if (nonConcDrag) {
+          const hit = new THREE.Vector3();
+          const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -0.05);
+          if (raycaster.ray.intersectPlane(plane, hit)) {
+            const barL = Math.max(0.5, labRef.current.mechForceRig.barLengthM);
+            const rawX = ((hit.x / 3.1) + 0.5) * barL;
+            const snapped = Number((Math.round(clamp(rawX, 0, barL) / 0.02) * 0.02).toFixed(2));
+            const next = labRef.current.mechForceRig.forces.map((item, i) =>
+              i === nonConcDrag!.index ? { ...item, xM: snapped } : item,
+            );
+            labRef.current.updateMechForceRig({ forces: next });
+          }
+          return true;
+        }
         if (variacDrag) {
           const dy = variacDrag.startY - event.clientY;
           const next = Math.round(clamp(variacDrag.startVolts + (dy / 160) * 340, 100, 440) / 5) * 5;
@@ -898,6 +951,8 @@ export function BenchViewport() {
         knobDrag = null;
         planckKnobDrag = null;
         variacDrag = null;
+        pulleyDrag = null;
+        nonConcDrag = null;
         wireDragStart = null;
       },
 
