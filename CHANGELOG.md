@@ -5,6 +5,21 @@
 
 ---
 
+## [1.0.4] - 2026-12-14 16:33 IST (RLC Decade Knobs, Grounded 3-Phase Shelf & Lamp Cage, Clockwise MECO DMM Modes & PHY 8240D AMPS/CC)
+* **Fixed `BEEE-05` Series RLC Decade Box Knobs (`ACPowerBench.ts`):**
+  * Replaced sideways `dial.rotation.x = -Math.PI / 2` + Euler-coupled `rotation.y` (`makeDecadeBox` / `syncRlc`) — which tilted the Capacitance knob and sank the Inductance knob into the cyan cap — with an upright coaxial `+Y` dial assembly (`dialHolder`, `collarRing`, `knobCyl`, `knobPtr`) rotating purely around `rotation.y`, plus adjusted top binding posts (`z + 0.26`, normal `(0, 1, 0.05)`).
+* **Grounded `BEEE-06` 3-Phase Workbench Shelf & Structural Lamp Cage (`ACPowerBench.ts`):**
+  * Repositioned and narrowed the rear blue bench shelf (`shelfW=7.4, shelfD=1.38, shelfX=0.15, shelfY=2.52, shelfZ=-1.62`) on 4 tubular steel legs, footpads, side struts, and rear brace resting on `y=0`, enclosed `benchSummaryCanvas` in `sumHousing`, and replaced the wireframe cube in `threePhaseGroup` with square structural frame bars, wooden mounting strips, and `18` ceramic E27 lamp sockets.
+* **Fixed `MECO DMM 603+` Clockwise Dial Easing & Mode Accuracy (`instruments3d.ts`, `DigitalMultimeter.tsx`, `BenchViewport.tsx`, `devices.ts`, `solver_core.ts`, `labStore.tsx`):**
+  * Reordered `DMM_MODE_ORDER` strictly clockwise (`['OFF', 'AC_VOLTS', 'DC_UA', 'DC_MA', 'DC_10A', 'DIODE', 'OHMS', 'DC_VOLTS']` across `0° -> 42° -> 64° -> 104° -> 124° -> 202° -> 244° -> 314° -> 360°`), synced `makeMecoDmmFaceplateTexture()` ticks (`84°:'20m'`, `104°:'200m'`, `124°:'10A'`, `146°:'200m~'`, `164°:'20m~'`) and `DigitalMultimeter.tsx` `DMM_DIAL_MODES`, and added unwrapped shortest-CW angle easing (`update(dt)` via `BenchViewport.tsx:onUpdate`).
+  * Fixed `DIODE` open/reverse compliance (`> 3.2 V` -> `Number.POSITIVE_INFINITY` / `O.L V` in `solver_core.ts`) and reverse-bias NR convergence in `devices.ts` (`limitJunctionVoltage` now steps directly past `vOld <= -3.0` while preserving `limitZenerVoltage` clamping).
+  * Added AC-coupled True-RMS `AC_VOLTS` calculation (`sqrt(mean((v(t) - mean)^2))` from `solvedTransient` samples, `0.000 V` on constant DC, verified `> 1.0 Vrms` on `BEEE-10` in `labStore.tsx`).
+* **Upgraded `PHY 8240D` `VOLTS / AMPS` Readout & `I-LIMIT` (`PhysitechPHY8240D.tsx`, `instruments3d.ts`, `BenchViewport.tsx`):**
+  * Updated `AMPS` 7-segment display precision (`amps >= 10 ? toFixed(2) : toFixed(3)`) so milliamp circuits such as `BEEE-02` (`4.2 mA`) display `0.004 A` instead of `0.00`, and lowered `I-LIMIT` (`currentLimitA`) from `0.05..1.5 A` (`50 mA` step) to `0.01..1.5 A` (`10 mA` step) with `VOLTS ▲ / AMPS ▼` display-selector clarify tooltip for Constant-Current (`CC`) mode.
+* **Verified Clean (post-edit):** `npm run typecheck` (`0` errors across `@techne/engine`, `@techne/benches`, `@techne/web`), `npm test` (`72/72` Vitest tests across `engine`, `benches`, and `web`), `npm run build`, `npm run build:offline`, `npm run verify:docs`, `npm run verify:e2e`, and `npm run verify:offline`.
+
+---
+
 ## [1.0.3] - 2026-12-14 15:15 IST (Solid Multi-Part CAD Exploded DC Machines, PBD Collision-Based Wire Physics & Upright Zener Regulator Setup)
 * **True Multi-Part Solid Exploded Views (`BEEE-08` — `MachinesBench.ts`, `e2e_showcase.mjs`):**
   * Replaced zero-thickness partial cylinder sheets with extruded solid thick-walled split yokes (`makeThickArcShell` for Cobalt-Teal TEFC DC Motor, `makeThickOctagonSplit` for Emerald Octagonal DC Shunt Generator) with machined split flanges, eyebolt, solid terminal bosses, and CAD guide dowels visible during explosion.

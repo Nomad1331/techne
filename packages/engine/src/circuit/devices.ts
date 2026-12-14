@@ -78,7 +78,7 @@ export function limitJunctionVoltage(
     return vt * Math.log(Math.max(1e-12, vNew / vt));
   }
   if (vNew < -5 && vNew - vOld < -5) {
-    return vOld - 2.0;
+    return vOld <= -3.0 ? vNew : Math.max(-3.5, vNew);
   }
   return vNew;
 }

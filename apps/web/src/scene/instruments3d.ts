@@ -16,22 +16,22 @@ export type InstrumentControlAction =
 
 const DMM_MODE_ORDER: DmmMode[] = [
   'OFF',
-  'DC_VOLTS',
   'AC_VOLTS',
   'DC_UA',
   'DC_MA',
   'DC_10A',
-  'OHMS',
   'DIODE',
+  'OHMS',
+  'DC_VOLTS',
 ];
 
 /** Exact clockwise angle (degrees from 12 o'clock OFF) matching the MECO DMM 603+ faceplate ring. */
-const DMM_DIAL_DEG: Record<DmmMode, number> = {
+export const DMM_DIAL_DEG: Record<DmmMode, number> = {
   OFF: 0,
-  AC_VOLTS: 30,
+  AC_VOLTS: 42,
   DC_UA: 64,
-  DC_MA: 84,
-  DC_10A: 104,
+  DC_MA: 104,
+  DC_10A: 124,
   DIODE: 202,
   OHMS: 244,
   DC_VOLTS: 314,
@@ -397,11 +397,11 @@ function makeMecoDmmFaceplateTexture(): THREE.CanvasTexture {
     { deg: 20, label: '750', bold: true },
     { deg: 42, label: '200', bold: true },
     { deg: 64, label: '200μ' },
-    { deg: 84, label: '2m' },
-    { deg: 104, label: '20m/20' },
-    { deg: 124, label: '200m' },
-    { deg: 146, label: '200m' },
-    { deg: 164, label: '20m/20' },
+    { deg: 84, label: '20m' },
+    { deg: 104, label: '200m' },
+    { deg: 124, label: '10A', color: '#b91c1c', bold: true },
+    { deg: 146, label: '200m~' },
+    { deg: 164, label: '20m~' },
     { deg: 184, label: 'hFE', bold: true },
     { deg: 202, label: '▶| )))', bold: true },
     { deg: 222, label: '2K' },
@@ -763,6 +763,9 @@ export class HardwareInstruments3D {
   private readonly dmmLcdTex: THREE.CanvasTexture;
   private readonly dmmDialGroup: THREE.Group;
   private dmmBacklit = false;
+  private dmmDialDegCurrent = 0;
+  private dmmDialDegTarget = 0;
+  private dmmDialInit = false;
 
   private readonly fgenCroCrtCanvas: HTMLCanvasElement;
   private readonly fgenCroCrtTex: THREE.CanvasTexture;
@@ -920,7 +923,11 @@ export class HardwareInstruments3D {
 
       const dispSwitch = makeChromeToggle();
       dispSwitch.position.set(mapX(x0Px + 48), mapY(332), zFront);
-      tagAction(dispSwitch, { kind: 'psu-display', ch }, `${ch.toUpperCase()} VOLTS / AMPS Toggle`);
+      tagAction(
+        dispSwitch,
+        { kind: 'psu-display', ch },
+        `${ch.toUpperCase()} Meter Switch VOLTS <-> AMPS (Display only; dial CURRENT LIMIT for CC mode)`,
+      );
       this.interactiveObjects.push(dispSwitch);
       psuRoot.add(dispSwitch);
 
@@ -1235,11 +1242,11 @@ export class HardwareInstruments3D {
     const maxCoarseV = hvUnlocked || psu.ch1.coarseV > 30 || psu.ch2.coarseV > 30 ? 250 : 30;
     this.knobs.ch1.coarseV.rotation.z = knobAngle(psu.ch1.coarseV, 0, maxCoarseV);
     this.knobs.ch1.fineV.rotation.z = knobAngle(psu.ch1.fineV, 0, 1);
-    this.knobs.ch1.currentLimitA.rotation.z = knobAngle(psu.ch1.currentLimitA, 0.05, 1.5);
+    this.knobs.ch1.currentLimitA.rotation.z = knobAngle(psu.ch1.currentLimitA, 0.01, 1.5);
 
     this.knobs.ch2.coarseV.rotation.z = knobAngle(psu.ch2.coarseV, 0, maxCoarseV);
     this.knobs.ch2.fineV.rotation.z = knobAngle(psu.ch2.fineV, 0, 1);
-    this.knobs.ch2.currentLimitA.rotation.z = knobAngle(psu.ch2.currentLimitA, 0.05, 1.5);
+    this.knobs.ch2.currentLimitA.rotation.z = knobAngle(psu.ch2.currentLimitA, 0.01, 1.5);
 
     this.mainPowerToggle.rotation.x = psu.ch1.powerOn || psu.ch2.powerOn ? -0.45 : 0.45;
     this.ch1DispToggle.rotation.x = psu.ch1.displayMode === 'VOLTS' ? -0.45 : 0.45;
@@ -1251,16 +1258,29 @@ export class HardwareInstruments3D {
     const ch2Fuse = psu.ch2.fuseBlown || Boolean(ch2State?.fuseBlown);
     this.fuseLampMat.emissiveIntensity = ch1Fuse || ch2Fuse ? 1.8 : 0.08;
 
-    const dialDeg = DMM_DIAL_DEG[dmm.mode] ?? 0;
-    this.dmmDialGroup.rotation.y = (-dialDeg * Math.PI) / 180;
+    const baseDeg = DMM_DIAL_DEG[dmm.mode] ?? 0;
+    if (!this.dmmDialInit) {
+      this.dmmDialDegCurrent = baseDeg;
+      this.dmmDialDegTarget = baseDeg;
+      this.dmmDialGroup.rotation.y = (-baseDeg * Math.PI) / 180;
+      this.dmmDialInit = true;
+    } else {
+      const modCur = ((this.dmmDialDegCurrent % 360) + 360) % 360;
+      let delta = baseDeg - modCur;
+      if (delta <= -180) delta += 360;
+      else if (delta > 180) delta -= 360;
+      this.dmmDialDegTarget = this.dmmDialDegCurrent + delta;
+    }
 
+    const fmtPsuAmps = (a: number) =>
+      a >= 10 ? Math.min(99.9, a).toFixed(2).padStart(4, '0') : a.toFixed(3);
     const ch1Text =
       psu.ch1.displayMode === 'AMPS'
-        ? Math.min(99.9, Math.abs(ch1State?.outputCurrentA ?? 0)).toFixed(2)
+        ? fmtPsuAmps(Math.abs(ch1State?.outputCurrentA ?? 0))
         : (ch1State ? Math.abs(ch1State.terminalVoltageV) : psu.ch1.coarseV + psu.ch1.fineV).toFixed(1).padStart(4, '0');
     const ch2Text =
       psu.ch2.displayMode === 'AMPS'
-        ? Math.min(99.9, Math.abs(ch2State?.outputCurrentA ?? 0)).toFixed(2)
+        ? fmtPsuAmps(Math.abs(ch2State?.outputCurrentA ?? 0))
         : (ch2State ? Math.abs(ch2State.terminalVoltageV) : psu.ch2.coarseV + psu.ch2.fineV).toFixed(1).padStart(4, '0');
 
     const formatDmm3d = (r: DmmReading | null): string => {
@@ -1434,6 +1454,17 @@ export class HardwareInstruments3D {
     if (!anchor) return null;
     anchor.updateWorldMatrix(true, false);
     return anchor.getWorldPosition(target);
+  }
+
+  update(dt: number) {
+    const diff = this.dmmDialDegTarget - this.dmmDialDegCurrent;
+    if (Math.abs(diff) > 0.05) {
+      this.dmmDialDegCurrent += diff * Math.min(1, dt * 16);
+      this.dmmDialGroup.rotation.y = (-this.dmmDialDegCurrent * Math.PI) / 180;
+    } else if (Math.abs(diff) > 0) {
+      this.dmmDialDegCurrent = this.dmmDialDegTarget;
+      this.dmmDialGroup.rotation.y = (-this.dmmDialDegCurrent * Math.PI) / 180;
+    }
   }
 
   dispose() {

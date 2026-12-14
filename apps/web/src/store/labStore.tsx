@@ -440,7 +440,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
   );
   const spec = Object.hasOwn(specs, experimentId) ? specs[experimentId] : EXPERIMENTS['AP-07'];
 
-  const solved = useMemo<SolvedLabState>(() => {
+  const solvedDc = useMemo<SolvedLabState>(() => {
     const t0 = performance.now();
     if (
       spec.benchType === 'ac_rlc' ||
@@ -454,7 +454,8 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
       spec.benchType === 'sensor_hall' ||
       spec.benchType === 'sensor_ultrasonic' ||
       spec.benchType === 'em_sem' ||
-      spec.benchType === 'em_tem'
+      spec.benchType === 'em_tem' ||
+      spec.benchType.startsWith('mech_')
     ) {
       const emptyNetlist = compileBreadboardNetlist({ components: [], wires: [] }, benchRegistry);
       const solution: NonlinearDCSolution = {
@@ -505,12 +506,42 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
     if (!active) return null;
     const freq = Math.max(100, fgen.frequencyHz);
     const period = 1 / freq;
-    return solveTransient(solved.netlist, {
+    return solveTransient(solvedDc.netlist, {
       dtS: period / 40,
       durationS: period * 3,
       initializeFromDC: true,
     });
-  }, [spec.hasFgenCro, wires, fgen.frequencyHz, solved.netlist]);
+  }, [spec.hasFgenCro, wires, fgen.frequencyHz, solvedDc.netlist]);
+
+  // Compute AC-coupled True-RMS DMM readout when dial is in V~ (AC_VOLTS)
+  const solved = useMemo<SolvedLabState>(() => {
+    if (dmm.mode !== 'AC_VOLTS' || !solvedDc.dmmReading || solvedDc.dmmReading.fuseBlown) {
+      return solvedDc;
+    }
+    let acRms = 0;
+    if (solvedTransient && solvedTransient.samples.length > 1) {
+      const posTerm = dmm.socket === '10A' ? 'DMM:10A' : 'DMM:VOmA';
+      const posNet = solvedDc.netlist.terminalToNet[posTerm];
+      const comNet = solvedDc.netlist.terminalToNet['DMM:COM'];
+      if (posNet && comNet) {
+        const diffs = solvedTransient.samples.map(
+          (s) => (s.nodeVoltages[posNet] ?? 0) - (s.nodeVoltages[comNet] ?? 0),
+        );
+        const mean = diffs.reduce((acc, v) => acc + v, 0) / diffs.length;
+        const meanSq = diffs.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / diffs.length;
+        const rms = Math.sqrt(meanSq);
+        if (rms > 1e-4) acRms = Number(rms.toFixed(4));
+      }
+    }
+    return {
+      ...solvedDc,
+      dmmReading: {
+        ...solvedDc.dmmReading,
+        value: acRms,
+        unit: 'V',
+      },
+    };
+  }, [solvedDc, solvedTransient, dmm.mode, dmm.socket]);
 
   const solvedAcRlc = useMemo<ACPhasorSolution | null>(() => {
     if (spec.benchType !== 'ac_rlc') return null;

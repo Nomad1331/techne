@@ -176,10 +176,18 @@ export function computeDmmReading(
       const rMeasured = iExt > 1e-12 ? dv / iExt : Number.POSITIVE_INFINITY;
       const isOpenProbe = !islandHasExternalPower && (iExt <= 1e-6 || rMeasured > 5e6);
       const overloadWarning = islandHasExternalPower && (dv < -0.1 || Math.abs(dv) > 0.25);
+      const value =
+        dmm.mode === 'DIODE'
+          ? isOpenProbe || (!islandHasExternalPower && (dv > 3.2 || dv < -3.2))
+            ? Number.POSITIVE_INFINITY
+            : dv
+          : isOpenProbe
+            ? Number.POSITIVE_INFINITY
+            : rMeasured;
       return {
         componentId: dmm.id,
         mode: dmm.mode,
-        value: dmm.mode === 'DIODE' ? dv : isOpenProbe ? Number.POSITIVE_INFINITY : rMeasured,
+        value,
         unit: dmm.mode === 'DIODE' ? 'V' : 'Ohm',
         fuseBlown: false,
         overloadWarning,

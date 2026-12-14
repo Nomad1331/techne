@@ -448,27 +448,49 @@ export class ACPowerBench3D {
       face.position.set(x, 0.52, z + d * 0.5 + 0.01);
       this.rlcGroup.add(face);
 
-      const dial = makeFlutedKnob(accentColor, 0.16, 0.12);
-      dial.rotation.x = -Math.PI / 2;
-      dial.position.set(x, h + 0.1, z - 0.18);
-      tagPick(dial, { kind: 'rlc-dial', element }, `${element} Decade Selector (Click to step)`);
-      this.interactiveObjects.push(dial);
-      this.rlcGroup.add(dial);
+      const dialHolder = new THREE.Group();
+      dialHolder.position.set(x, h + 0.1, z - 0.18);
+      const collarRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.25, 0.018, 24),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45 }),
+      );
+      collarRing.position.y = 0.009;
+      dialHolder.add(collarRing);
+
+      const dial = new THREE.Group();
+      dial.position.y = 0.018;
+      const knobCyl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.17, 0.13, 18),
+        new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.4, metalness: 0.16 }),
+      );
+      knobCyl.position.y = 0.065;
+      knobCyl.castShadow = true;
+      dial.add(knobCyl);
+      const knobPtr = new THREE.Mesh(
+        new THREE.BoxGeometry(0.026, 0.025, 0.15),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2 }),
+      );
+      knobPtr.position.set(0, 0.135, -0.065);
+      dial.add(knobPtr);
+      dialHolder.add(dial);
+      tagPick(dialHolder, { kind: 'rlc-dial', element }, `${element} Decade Selector (Click to step)`);
+      this.interactiveObjects.push(dialHolder);
+      this.rlcGroup.add(dialHolder);
 
       addRlcPost(
         this.rlcGroup,
-        new THREE.Vector3(x - 0.34, h + 0.1, z + 0.36),
+        new THREE.Vector3(x - 0.34, h + 0.1, z + 0.26),
         -Math.PI / 2,
-        new THREE.Vector3(0, 1, 0.25),
+        new THREE.Vector3(0, 1, 0.05),
         0xf59e0b,
         inTerm,
         `${element} Decade IN`,
       );
       addRlcPost(
         this.rlcGroup,
-        new THREE.Vector3(x + 0.34, h + 0.1, z + 0.36),
+        new THREE.Vector3(x + 0.34, h + 0.1, z + 0.26),
         -Math.PI / 2,
-        new THREE.Vector3(0, 1, 0.25),
+        new THREE.Vector3(0, 1, 0.05),
         0x38bdf8,
         outTerm,
         `${element} Decade OUT`,
@@ -803,27 +825,55 @@ export class ACPowerBench3D {
       allowTopPass: true,
     });
 
-    // 2c. Right Adjacent Wire-Mesh Lamp Load Cage (3 phases x 6 incandescent globes!)
+    // 2c. Right Adjacent Structural Steel Wire Lamp Load Cage (3 phases x 6 lamps on ceramic strips!)
     const cageX = 3.65;
     const cageZ = 0.15;
-    const cageFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(1.72, 2.2, 1.55),
-      new THREE.MeshStandardMaterial({ color: 0x374151, wireframe: true }),
-    );
-    cageFrame.position.set(cageX, 1.12, cageZ);
-    this.threePhaseGroup.add(cageFrame);
+    const cageW = 1.72;
+    const cageH = 2.2;
+    const cageD = 1.54;
+    const steelBarMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.4 });
 
+    for (const cxOff of [-cageW * 0.5, cageW * 0.5]) {
+      for (const czOff of [-cageD * 0.5, cageD * 0.5]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.055, cageH, 0.055), steelBarMat);
+        post.position.set(cageX + cxOff, cageH * 0.5 + 0.08, cageZ + czOff);
+        this.threePhaseGroup.add(post);
+      }
+    }
+    for (const cy of [0.16, 2.28]) {
+      for (const czOff of [-cageD * 0.5, cageD * 0.5]) {
+        const xBar = new THREE.Mesh(new THREE.BoxGeometry(cageW + 0.05, 0.05, 0.05), steelBarMat);
+        xBar.position.set(cageX, cy, cageZ + czOff);
+        this.threePhaseGroup.add(xBar);
+      }
+      for (const cxOff of [-cageW * 0.5, cageW * 0.5]) {
+        const zBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, cageD + 0.05), steelBarMat);
+        zBar.position.set(cageX + cxOff, cy, cageZ);
+        this.threePhaseGroup.add(zBar);
+      }
+    }
     const cageBase = new THREE.Mesh(
-      new THREE.BoxGeometry(1.74, 0.16, 1.58),
+      new THREE.BoxGeometry(cageW + 0.06, 0.16, cageD + 0.06),
       new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 }),
     );
     cageBase.position.set(cageX, 0.08, cageZ);
     this.threePhaseGroup.add(cageBase);
 
+    const railWoodMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.5 });
+    const socketMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35 });
     for (let row = 0; row < 3; row++) {
-      const rowY = 0.56 + (2 - row) * 0.62;
+      const rowY = 0.58 + (2 - row) * 0.62;
+      const rowZ = cageZ + (row % 2 === 0 ? 0.16 : -0.16);
+      const busStrip = new THREE.Mesh(new THREE.BoxGeometry(cageW - 0.12, 0.055, 0.16), railWoodMat);
+      busStrip.position.set(cageX, rowY - 0.13, rowZ);
+      this.threePhaseGroup.add(busStrip);
+
       for (let b = 0; b < 6; b++) {
         const colX = cageX - 0.62 + b * 0.25;
+        const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.09, 10), socketMat);
+        holder.position.set(colX, rowY - 0.08, rowZ);
+        this.threePhaseGroup.add(holder);
+
         const bMat = new THREE.MeshStandardMaterial({
           color: 0xfef3c7,
           emissive: 0xf59e0b,
@@ -832,28 +882,56 @@ export class ACPowerBench3D {
           transparent: true,
           opacity: 0.9,
         });
-        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), bMat);
-        globe.position.set(colX, rowY, cageZ + (row % 2 === 0 ? 0.16 : -0.16));
+        const globe = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), bMat);
+        globe.position.set(colX, rowY + 0.015, rowZ);
         this.threePhaseGroup.add(globe);
         this.bulbCageMats[row].push(bMat);
       }
     }
 
-    // 2d. Rear Elevated Lab Bench Shelf with Benchtop Analog V / A Meter Boxes & Probe Selector
+    // 2d. Grounded Heavy Steel Lab Riser Bench with Blue Deck & Solid Benchtop Meters
+    const shelfW = 7.4;
+    const shelfD = 1.38;
+    const shelfX = 0.15;
+    const shelfY = 2.52;
+    const shelfZ = -1.62;
     const shelfTable = new THREE.Mesh(
-      new THREE.BoxGeometry(8.8, 0.14, 1.5),
+      new THREE.BoxGeometry(shelfW, 0.14, shelfD),
       new THREE.MeshStandardMaterial({ color: 0x1e40af, roughness: 0.42 }),
     );
-    shelfTable.position.set(0.0, 2.55, -2.05);
+    shelfTable.position.set(shelfX, shelfY, shelfZ);
+    shelfTable.castShadow = true;
     shelfTable.receiveShadow = true;
     this.threePhaseGroup.add(shelfTable);
 
-    // 2 Portable Bakelite Analog Meter Boxes sitting atop rear shelf
+    // 4 Welded Powder-Coated Tubular Steel Legs anchored onto benchtop y=0 + rear stretcher beam
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.55, roughness: 0.42 });
+    const legH = shelfY - 0.07;
+    for (const lx of [shelfX - shelfW * 0.5 + 0.22, shelfX + shelfW * 0.5 - 0.22]) {
+      for (const lz of [shelfZ - shelfD * 0.5 + 0.18, shelfZ + shelfD * 0.5 - 0.18]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, legH, 0.12), frameMat);
+        leg.position.set(lx, legH * 0.5, lz);
+        leg.castShadow = true;
+        this.threePhaseGroup.add(leg);
+
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.22), frameMat);
+        pad.position.set(lx, 0.02, lz);
+        this.threePhaseGroup.add(pad);
+      }
+      const sideStrut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, shelfD - 0.32), frameMat);
+      sideStrut.position.set(lx, 1.3, shelfZ);
+      this.threePhaseGroup.add(sideStrut);
+    }
+    const rearBrace = new THREE.Mesh(new THREE.BoxGeometry(shelfW - 0.44, 0.1, 0.08), frameMat);
+    rearBrace.position.set(shelfX, 1.45, shelfZ - shelfD * 0.5 + 0.18);
+    this.threePhaseGroup.add(rearBrace);
+
+    // 2 Portable Bakelite Analog Meter Boxes sitting atop shelf
     const makePortableMeterBox = (x: number, title: string, _canvas: HTMLCanvasElement, tex: THREE.CanvasTexture) => {
       const g = new THREE.Group();
-      g.position.set(x, 2.62, -1.95);
+      g.position.set(x, shelfY + 0.07, shelfZ + 0.06);
       const caseBox = new THREE.Mesh(
-        new THREE.BoxGeometry(1.35, 0.54, 1.05),
+        new THREE.BoxGeometry(1.35, 0.54, 1.02),
         new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 }),
       );
       caseBox.position.y = 0.27;
@@ -878,29 +956,39 @@ export class ACPowerBench3D {
     this.portableVoltCanvas.height = 176;
     this.portableVoltTex = new THREE.CanvasTexture(this.portableVoltCanvas);
     this.portableVoltTex.colorSpace = THREE.SRGBColorSpace;
-    makePortableMeterBox(-1.4, 'ME Bench Voltmeter', this.portableVoltCanvas, this.portableVoltTex);
+    makePortableMeterBox(-1.45, 'ME Bench Voltmeter', this.portableVoltCanvas, this.portableVoltTex);
 
     this.portableAmpCanvas = document.createElement('canvas');
     this.portableAmpCanvas.width = 240;
     this.portableAmpCanvas.height = 176;
     this.portableAmpTex = new THREE.CanvasTexture(this.portableAmpCanvas);
     this.portableAmpTex.colorSpace = THREE.SRGBColorSpace;
-    makePortableMeterBox(0.25, 'ME Bench Ammeter', this.portableAmpCanvas, this.portableAmpTex);
+    makePortableMeterBox(0.15, 'ME Bench Ammeter', this.portableAmpCanvas, this.portableAmpTex);
 
-    // Live Verification Ratio Banner Screen beside portable meters
+    // Solid Console Stand for Verification Probe Ratio Readout seated directly on blue shelf
     this.benchSummaryCanvas = document.createElement('canvas');
     this.benchSummaryCanvas.width = 360;
     this.benchSummaryCanvas.height = 148;
     this.benchSummaryTex = new THREE.CanvasTexture(this.benchSummaryCanvas);
     this.benchSummaryTex.colorSpace = THREE.SRGBColorSpace;
-    const sumBox = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.5, 1.02),
+    const sumHousing = new THREE.Group();
+    sumHousing.position.set(2.25, shelfY + 0.07, shelfZ + 0.08);
+    const sumChassis = new THREE.Mesh(
+      new THREE.BoxGeometry(2.58, 1.08, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 }),
+    );
+    sumChassis.position.y = 0.54;
+    sumChassis.castShadow = true;
+    sumHousing.add(sumChassis);
+    const sumScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.44, 0.96),
       new THREE.MeshBasicMaterial({ map: this.benchSummaryTex }),
     );
-    sumBox.position.set(2.35, 3.16, -1.9);
-    tagPick(sumBox, { kind: '3p-probe-toggle' }, 'Toggle Benchtop Probe: LINE (VL/IL) <-> PHASE (Vph/Iph)');
-    this.interactiveObjects.push(sumBox);
-    this.threePhaseGroup.add(sumBox);
+    sumScreen.position.set(0, 0.54, 0.185);
+    sumHousing.add(sumScreen);
+    tagPick(sumHousing, { kind: '3p-probe-toggle' }, 'Toggle Benchtop Probe: LINE (VL/IL) <-> PHASE (Vph/Iph)');
+    this.interactiveObjects.push(sumHousing);
+    this.threePhaseGroup.add(sumHousing);
   }
 
   setBenchMode(benchType: string) {

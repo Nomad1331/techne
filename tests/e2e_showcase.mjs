@@ -177,6 +177,15 @@ async function run() {
       await page.waitForTimeout(200);
     }
 
+    // Verify VOLTS <-> AMPS display toggle reads live mA precision (~0.004 A) instead of 0.00 A
+    await page.getByTestId('psu-ch1-display-toggle').click();
+    await page.waitForTimeout(80);
+    const ch1AmpsLed = await page.getByTestId('psu-ch1-led').innerText();
+    if (!ch1AmpsLed.includes('0.004')) {
+      throw new Error(`Expected CH1 AMPS toggle to display ~0.004 A live current, got ${ch1AmpsLed}`);
+    }
+    await page.getByTestId('psu-ch1-display-toggle').click();
+
     // Verify HV Unlock goes beyond 30V cleanly
     await page.getByTestId('psu-hv-toggle').click();
     await page.getByTestId('psu-ch1-coarse').focus();
@@ -295,6 +304,15 @@ async function run() {
 
     await page.getByTestId('fgen-preset-linear').click();
     await page.waitForTimeout(250);
+    // Verify True-RMS AC_VOLTS on modulated CE collector output (> 1.0 Vrms AC component)
+    await page.getByTestId('dmm-mode-AC_VOLTS').click();
+    await page.waitForTimeout(100);
+    const b10AcV = parseMeasurement(await page.getByTestId('readout-dmm').innerText());
+    if (b10AcV.unit !== 'V' || !(b10AcV.val > 1.0 && b10AcV.val < 3.0)) {
+      throw new Error(`Expected BEEE-10 AC_VOLTS RMS > 1.0V on sine signal, got ${JSON.stringify(b10AcV)}`);
+    }
+    await page.getByTestId('dmm-mode-DC_VOLTS').click();
+    await page.waitForTimeout(100);
     const badgeLinear = await page.getByTestId('cro-clipping-badge').innerText();
     if (!badgeLinear.includes('CLASS-A LINEAR')) {
       throw new Error(`Expected BEEE-10 15mV to run in CLASS-A LINEAR, got "${badgeLinear}"`);

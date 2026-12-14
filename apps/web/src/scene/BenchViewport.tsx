@@ -861,7 +861,7 @@ export function BenchViewport() {
             next = Number((Math.round(clamp(startVal + dy / 120, 0, 1) / 0.05) * 0.05).toFixed(2));
           } else {
             next = Number(
-              (Math.round(clamp(startVal + (dy / 120) * 1.45, 0.05, 1.5) / 0.05) * 0.05).toFixed(2),
+              (Math.round(clamp(startVal + (dy / 120) * 1.49, 0.01, 1.5) / 0.01) * 0.01).toFixed(2),
             );
           }
           labRef.current.updatePsuChannel(ch, { [param]: next });
@@ -902,6 +902,7 @@ export function BenchViewport() {
       },
 
       onUpdate: (dt) => {
+        hw3d.update(dt);
         machines3d.update(dt);
         sensors3d.update(dt);
         mech3d.update(dt, labRef.current.mechFriction.inclineDeg);

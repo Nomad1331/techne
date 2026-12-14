@@ -11,7 +11,7 @@ function formatLedDigits(
   if (cfg.fuseBlown || solved?.fuseBlown) return 'FUS';
   if (cfg.displayMode === 'AMPS') {
     const amps = Math.abs(solved?.outputCurrentA ?? 0);
-    return Math.min(99.9, amps).toFixed(2).padStart(4, '0');
+    return amps >= 10 ? Math.min(99.9, amps).toFixed(2).padStart(4, '0') : amps.toFixed(3);
   }
   const volts = solved ? Math.abs(solved.terminalVoltageV) : Math.abs(cfg.coarseV + cfg.fineV);
   return Math.min(999.9, volts).toFixed(1).padStart(4, '0');
@@ -136,6 +136,7 @@ function ChannelBay({
           <button
             type="button"
             className="btn"
+            title="Meter Display Switch: toggles LED readout between Output Voltage (V) and Live Output Current (A). To limit current as a CC source, turn I-LIMIT below V/R."
             style={{ padding: '3px 7px', fontSize: 10, fontFamily: 'var(--mono)' }}
             data-testid={`psu-${ch}-display-toggle`}
             onClick={() =>
@@ -187,9 +188,9 @@ function ChannelBay({
         <RotaryKnob
           label="I-LIMIT"
           value={cfg.currentLimitA}
-          min={0.05}
+          min={0.01}
           max={1.5}
-          step={0.05}
+          step={0.01}
           unit="A"
           colorScheme="cream"
           disabled={!cfg.powerOn}
@@ -197,6 +198,14 @@ function ChannelBay({
           onChange={(currentLimitA) => updatePsuChannel(ch, { currentLimitA })}
         />
       </div>
+
+      {cfg.powerOn && cfg.displayMode === 'AMPS' && (
+        <div className="mono" style={{ fontSize: 9.5, color: isCc ? '#fbbf24' : 'var(--ink-mute)', lineHeight: 1.35 }}>
+          {isCc
+            ? `CC Regulating at I-LIMIT ${(cfg.currentLimitA * 1000).toFixed(0)} mA (Voltage clamped to ${(solved?.terminalVoltageV ?? 0).toFixed(2)}V)`
+            : `Meter: Live Current (${((solved?.outputCurrentA ?? 0) * 1000).toFixed(2)} mA) · Lower I-LIMIT for CC mode`}
+        </div>
+      )}
 
       {/* Output Banana Binding Posts & Fuse Reset */}
       <div

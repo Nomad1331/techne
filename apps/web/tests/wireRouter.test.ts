@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { DMM_DIAL_DEG, cycleDmmMode } from '../src/scene/instruments3d.js';
 import {
   findCurveCollisions,
   findWireToWireCollisions,
@@ -510,5 +511,21 @@ describe('routeBenchWire 3D obstacle avoidance', () => {
       { id: 'crossB', curve: crossB, radius: 0.021 },
     ]);
     expect(knownBadHits.length).toBeGreaterThan(0);
+  });
+
+  it('PASS: MECO DMM 603+ dial rotation steps strictly monotonically clockwise across all 8 modes', () => {
+    let cur = cycleDmmMode('DC_VOLTS');
+    expect(cur).toBe('OFF');
+    let prevDeg = DMM_DIAL_DEG[cur];
+    const seen = [cur];
+    for (let i = 0; i < 7; i++) {
+      cur = cycleDmmMode(cur);
+      const deg = DMM_DIAL_DEG[cur];
+      expect(deg, `Mode ${cur} (${deg}°) jumped counter-clockwise from ${prevDeg}°`).toBeGreaterThan(prevDeg);
+      prevDeg = deg;
+      seen.push(cur);
+    }
+    expect(seen).toHaveLength(8);
+    expect(cycleDmmMode(cur)).toBe('OFF');
   });
 });

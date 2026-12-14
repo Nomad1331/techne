@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileBreadboardNetlist } from '../src/circuit/breadboard.js';
 import { solveDC } from '../src/circuit/mna_dc.js';
+import { solveNonlinearDC } from '../src/circuit/nonlinear.js';
 import type { BreadboardCircuitInput } from '../src/circuit/types.js';
 
 describe('Brick 03 — DC MNA Solver, Island Referencing & Hardware Abuse Guards', () => {
@@ -293,5 +294,48 @@ describe('Brick 03 — DC MNA Solver, Island Referencing & Hardware Abuse Guards
     expect(backDriven.converged).toBe(true);
     expect(backDriven.supplyStates['psu1'].mode).toBe('CC');
     expect(backDriven.kclMaxResidualA).toBeLessThan(1e-9);
+  });
+
+  it('PASS: DMM DIODE mode reports O.L when open/reverse-biased, ~0.6V on forward PN, and 10mA RPS CC works', () => {
+    const openDiode = solveNonlinearDC(
+      compileBreadboardNetlist({
+        components: [{ id: 'dmm', kind: 'dmm', pins: ['NET:A', 'NET:B'], mode: 'DIODE', socket: 'VOmA' }],
+      }),
+    );
+    expect(openDiode.dmmReadings['dmm'].value).toBe(Number.POSITIVE_INFINITY);
+
+    const fwdDiode = solveNonlinearDC(
+      compileBreadboardNetlist({
+        components: [
+          { id: 'dmm', kind: 'dmm', pins: ['NET:A', 'NET:B'], mode: 'DIODE', socket: 'VOmA' },
+          { id: 'd1', kind: 'diode', pins: ['NET:A', 'NET:B'] },
+        ],
+      }),
+    );
+    expect(fwdDiode.dmmReadings['dmm'].value).toBeGreaterThan(0.45);
+    expect(fwdDiode.dmmReadings['dmm'].value).toBeLessThan(0.85);
+
+    const revDiode = solveNonlinearDC(
+      compileBreadboardNetlist({
+        components: [
+          { id: 'dmm', kind: 'dmm', pins: ['NET:A', 'NET:B'], mode: 'DIODE', socket: 'VOmA' },
+          { id: 'd1', kind: 'diode', pins: ['NET:B', 'NET:A'] },
+        ],
+      }),
+    );
+    expect(revDiode.dmmReadings['dmm'].value).toBe(Number.POSITIVE_INFINITY);
+
+    // Low 10 mA RPS I-LIMIT entering CC mode cleanly on 330 Ohm load (10V -> clamped at 3.3V, 10mA)
+    const lowCc = solveNonlinearDC(
+      compileBreadboardNetlist({
+        components: [
+          { id: 'psu1', kind: 'dc_voltage_source', pins: ['NET:P', 'NET:N'], voltageV: 10, currentLimitA: 0.01 },
+          { id: 'r1', kind: 'resistor', pins: ['NET:P', 'NET:N'], resistanceOhms: 330 },
+        ],
+      }),
+    );
+    expect(lowCc.supplyStates['psu1'].mode).toBe('CC');
+    expect(Math.abs(lowCc.supplyStates['psu1'].outputCurrentA - 0.01)).toBeLessThan(1e-4);
+    expect(Math.abs(lowCc.supplyStates['psu1'].terminalVoltageV - 3.3)).toBeLessThan(0.05);
   });
 });

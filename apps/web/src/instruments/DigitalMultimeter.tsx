@@ -3,13 +3,13 @@ import { useLab } from '../store/labStore.js';
 
 const DMM_DIAL_MODES: Array<{ mode: DmmMode; short: string; label: string }> = [
   { mode: 'OFF', short: 'OFF', label: 'Power Off' },
+  { mode: 'AC_VOLTS', short: 'V~', label: 'AC Volts (RMS AC-coupled)' },
+  { mode: 'DC_UA', short: 'μA', label: 'DC Microamps (200μ–mA)' },
+  { mode: 'DC_MA', short: 'mA', label: 'DC Milliamps (2m–200m)' },
+  { mode: 'DC_10A', short: '10A', label: 'DC 10A High Current (Use 20A/10A Jack)' },
+  { mode: 'DIODE', short: '->|', label: 'Diode Forward Drop (O.L > 3.2V)' },
+  { mode: 'OHMS', short: 'Ω', label: 'Resistance (Power Off)' },
   { mode: 'DC_VOLTS', short: 'V⎓', label: 'DC Volts' },
-  { mode: 'AC_VOLTS', short: 'V~', label: 'AC Volts' },
-  { mode: 'DC_UA', short: 'μA', label: 'DC Microamps' },
-  { mode: 'DC_MA', short: 'mA', label: 'DC Milliamps' },
-  { mode: 'DC_10A', short: '10A', label: 'DC 10A High Current' },
-  { mode: 'OHMS', short: 'Ω', label: 'Resistance' },
-  { mode: 'DIODE', short: '->|', label: 'Diode / Continuity' },
 ];
 
 export function DigitalMultimeter() {
