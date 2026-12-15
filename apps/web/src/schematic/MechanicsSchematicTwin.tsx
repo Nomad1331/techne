@@ -226,44 +226,53 @@ export function MechanicsSchematicTwin() {
       const r = (f.angleDeg * Math.PI) / 180;
       return acc + ((f.xM - halfL) * f.magnitudeN * Math.sin(r) - f.yM * f.magnitudeN * Math.cos(r));
     }, 0);
-    const tiltDeg = sys.inEquilibrium ? 0 : Math.max(-10, Math.min(10, -sumMc * 1.8));
+    const tiltDeg = sys.inEquilibrium ? 0 : Math.max(-10, Math.min(10, -sumMc * 2.2));
+    // Render Rectangular Perforated Hanging Plate (img3)
+    const pX = 140;
+    const pY = 58;
+    const pW = 150;
+    const pH = 60;
     return (
       <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
         <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
-          <g transform={`rotate(${tiltDeg} 215 89)`}>
-            <rect x={45} y={84} width={340} height={10} rx={2} fill="#334155" stroke="#94a3b8" strokeWidth={1.3} />
-            {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-              <line key={t} x1={45 + t * 340} y1={84} x2={45 + t * 340} y2={88} stroke="#cbd5e1" strokeWidth={1} />
+          {/* Corner board pulleys */}
+          <circle cx={42} cy={20} r={8} fill="none" stroke="#38bdf8" strokeWidth={1.6} />
+          <circle cx={388} cy={20} r={8} fill="none" stroke="#f59e0b" strokeWidth={1.6} />
+          <g transform={`rotate(${tiltDeg} 215 88)`}>
+            <rect x={pX} y={pY} width={pW} height={pH} rx={2} fill="#1e293b" stroke="#94a3b8" strokeWidth={1.6} />
+            {[
+              [pX + 12, pY + 10],
+              [pX + pW - 12, pY + 10],
+              [pX + pW * 0.5, pY + pH - 10],
+              [pX + pW * 0.25, pY + pH - 10],
+              [pX + pW * 0.75, pY + pH - 10],
+            ].map(([hx, hy], k) => (
+              <circle key={k} cx={hx} cy={hy} r={2.5} fill="#0f172a" stroke="#d97706" strokeWidth={1} />
             ))}
-            <circle cx={45} cy={89} r={3} fill="#f59e0b" />
-            <text x={38} y={80} fill="#f59e0b" fontSize={8} fontFamily="IBM Plex Mono, monospace">O</text>
             {mechForceRig.forces.map((f, i) => {
               if (f.magnitudeN <= 1e-4) return null;
-              const x = 45 + (f.xM / Math.max(0.5, mechForceRig.barLengthM)) * 340;
-              const y = 89 - f.yM * 80;
+              const x = pX + (f.xM / Math.max(0.4, mechForceRig.barLengthM)) * pW;
+              const y = pY + pH * 0.5 - (f.yM / 0.2) * (pH * 0.34);
               const rad = (f.angleDeg * Math.PI) / 180;
-              const dx = Math.cos(rad) * Math.min(44, Math.max(18, f.magnitudeN * 1.5));
-              const dy = -Math.sin(rad) * Math.min(44, Math.max(18, f.magnitudeN * 1.5));
+              const dx = Math.cos(rad) * Math.min(42, Math.max(18, f.magnitudeN * 1.8));
+              const dy = -Math.sin(rad) * Math.min(42, Math.max(18, f.magnitudeN * 1.8));
               const col = FORCE_PALETTE[i % FORCE_PALETTE.length];
-              const lblY = dy > 6 ? y + dy + 10 : dy < -6 ? y + dy - 5 : y - 10;
-              const lblX = Math.abs(dy) <= 6 ? x + dx * 0.7 : x + dx;
               return (
                 <g key={f.id}>
-                  {Math.abs(f.yM) > 1e-3 && <line x1={x} y1={89} x2={x} y2={y} stroke="#64748b" strokeWidth={1.5} />}
-                  <ArrowLine x1={x} y1={y} x2={x + dx} y2={y + dy} color={col} width={2.2} />
-                  <text x={lblX} y={lblY} textAnchor="middle" fill={col} fontSize={8} fontFamily="IBM Plex Mono, monospace">
-                    {f.label}
+                  <ArrowLine x1={x} y1={y} x2={x + dx} y2={y + dy} color={col} width={2} />
+                  <text x={x + dx} y={dy >= 0 ? y + dy + 11 : y + dy - 5} textAnchor="middle" fill={col} fontSize={7.8} fontFamily="IBM Plex Mono, monospace">
+                    {f.id}
                   </text>
                 </g>
               );
             })}
           </g>
-          <text x={215} y={168} textAnchor="middle" fill={sys.inEquilibrium ? '#22e56b' : '#f59e0b'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
+          <text x={215} y={170} textAnchor="middle" fill={sys.inEquilibrium ? '#22e56b' : '#f59e0b'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
             ΣFx={sys.sumFxN.toFixed(2)}N · ΣFy={sys.sumFyN.toFixed(2)}N · ΣM_O={sys.sumMomentOriginNm.toFixed(2)}N·m
           </text>
         </svg>
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>
-          <span>Non-Concurrent Rigid Body FBD</span>
+          <span>Perforated Hanging Plate FBD</span>
           <span>{sys.inEquilibrium ? 'BALANCED' : 'UNBALANCED'}</span>
         </div>
       </div>
@@ -277,28 +286,28 @@ export function MechanicsSchematicTwin() {
       springTensionN: mechBellCrank.springTensionN,
       leverAngleDeg: mechBellCrank.leverAngleDeg,
     });
-    const pivX = 210;
+    const pivX = 195;
     const pivY = 104;
-    // Rotate arms in SVG coords (SVG +angle is clockwise; negative tilt dips left end down)
-    const tiltSvgRad = (res.tiltDeg * Math.PI) / 180;
-    const springArmAngRad = tiltSvgRad + ((mechBellCrank.leverAngleDeg - 90) * Math.PI) / 180;
+    // Match img1: Horizontal arm extends RIGHT (+X), spring pulls LEFT (-X); negative tilt drops right arm down (+SVG y)
+    const tiltSvgRad = (-res.tiltDeg * Math.PI) / 180;
+    const springArmAngRad = tiltSvgRad - ((mechBellCrank.leverAngleDeg - 90) * Math.PI) / 180;
     const spPxLen = Math.max(36, Math.min(82, mechBellCrank.springArmLengthM * 200));
-    const hTipX = pivX - 135 * Math.cos(tiltSvgRad);
-    const hTipY = pivY - 135 * Math.sin(tiltSvgRad);
+    const hTipX = pivX + 140 * Math.cos(tiltSvgRad);
+    const hTipY = pivY + 140 * Math.sin(tiltSvgRad);
     const spHookX = pivX + spPxLen * Math.sin(springArmAngRad);
     const spHookY = pivY - spPxLen * Math.cos(springArmAngRad);
 
     return (
       <div style={{ border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#06080c', overflow: 'hidden' }} data-testid="schematic-svg-container">
         <svg viewBox="0 0 430 182" width="100%" height="182" style={{ display: 'block', background: '#070a0f' }} data-testid="schematic-svg">
-          <line x1={hTipX} y1={hTipY} x2={pivX} y2={pivY} stroke="#cbd5e1" strokeWidth={5} />
+          <line x1={pivX} y1={pivY} x2={hTipX} y2={hTipY} stroke="#cbd5e1" strokeWidth={5} />
           <line x1={pivX} y1={pivY} x2={spHookX} y2={spHookY} stroke="#cbd5e1" strokeWidth={5} />
           {/* Downward weight vectors remain STRICTLY vertical under gravity */}
           {mechBellCrank.loads.map((ld, idx) => {
             if (ld.weightN <= 1e-4) return null;
-            const rPx = Math.max(12, Math.min(130, ld.distanceM * 320));
-            const ax = pivX - rPx * Math.cos(tiltSvgRad);
-            const ay = pivY - rPx * Math.sin(tiltSvgRad);
+            const rPx = Math.max(14, Math.min(132, ld.distanceM * 320));
+            const ax = pivX + rPx * Math.cos(tiltSvgRad);
+            const ay = pivY + rPx * Math.sin(tiltSvgRad);
             const arrowLen = 22 + (idx % 2) * 8;
             return (
               <g key={ld.id}>
@@ -307,9 +316,9 @@ export function MechanicsSchematicTwin() {
               </g>
             );
           })}
-          {/* Horizontal spring pull remains strictly horizontal */}
-          <ArrowLine x1={spHookX + 4} y1={spHookY} x2={spHookX + 76} y2={spHookY} color="#22e56b" width={2.2} />
-          <text x={spHookX + 84} y={spHookY + 3} fill="#22e56b" fontSize={9} fontFamily="IBM Plex Mono, monospace">T={mechBellCrank.springTensionN.toFixed(1)}N</text>
+          {/* Horizontal spring pull pulls LEFT from vertical arm toward handwheel */}
+          <ArrowLine x1={spHookX - 4} y1={spHookY} x2={spHookX - 76} y2={spHookY} color="#22e56b" width={2.2} />
+          <text x={spHookX - 84} y={spHookY + 3} textAnchor="end" fill="#22e56b" fontSize={9} fontFamily="IBM Plex Mono, monospace">T={mechBellCrank.springTensionN.toFixed(1)}N</text>
           <circle cx={pivX} cy={pivY} r={5} fill="#d97706" />
           <text x={215} y={173} textAnchor="middle" fill={res.isBalanced ? '#22e56b' : '#f59e0b'} fontSize={9.5} fontFamily="IBM Plex Mono, monospace">
             M_load={res.loadMomentNm.toFixed(2)}N·m vs M_spring={res.springMomentNm.toFixed(2)}N·m (Tilt {res.tiltDeg.toFixed(1)}°)
@@ -564,7 +573,7 @@ export function MechanicsSchematicTwin() {
     const sol = solveBeamReactions(activeBeam.lengthM, supports, loads, 45);
     const x0 = 42;
     const x1 = 392;
-    const mapX = (xm: number) => x0 + (xm / Math.max(1, activeBeam.lengthM)) * (x1 - x0);
+    const mapX = (xm: number) => x0 + (xm / Math.max(0.5, activeBeam.lengthM)) * (x1 - x0);
     const sfdBaseY = 98;
     const bmdBaseY = 140;
     const vMax = Math.max(10, sol.maxAbsShearN);
@@ -655,7 +664,7 @@ export function MechanicsSchematicTwin() {
           {sol.diagram.length > 1 && <polyline fill="none" stroke="#a855f7" strokeWidth={1.8} points={bmdPts} />}
 
           <text x={215} y={174} textAnchor="middle" fill="#cbd5e1" fontSize={9} fontFamily="IBM Plex Mono, monospace">
-            V_max={sol.maxAbsShearN.toFixed(1)}N · M_max={sol.maxAbsMomentNm.toFixed(1)}N·m
+            V_max={sol.maxAbsShearN.toFixed(1)}N · M_max={sol.maxAbsMomentNm.toFixed(2)}N·m {activeBeam.lengthM <= 1.25 ? '· (-50..0..+50cm)' : ''}
           </text>
         </svg>
         <div className="mono" style={{ padding: '4px 9px', borderTop: '1px solid var(--rule-soft)', background: '#080b10', display: 'flex', justifyContent: 'space-between', fontSize: 10, color: 'var(--ink-mute)' }}>

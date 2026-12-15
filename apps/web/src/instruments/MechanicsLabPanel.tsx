@@ -72,7 +72,7 @@ export function MechanicsLabPanel() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="mech-force-panel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, color: '#cbd5e1' }}>
-            {spec.shortCode} · {isLami ? 'LAMI FORCE TABLE' : isNonConc ? 'NON-CONCURRENT BAR' : mechForceRig.variant === 'polygon' ? 'POLYGON FORCE BOARD' : '360° FORCE TABLE'}
+            {spec.shortCode} · {isLami ? 'LAMI WALL BOARD' : isNonConc ? 'PERFORATED WALL PLATE' : mechForceRig.variant === 'polygon' ? '360° POLYGON TABLE' : '360° FORCE TABLE'}
           </span>
           <span
             className="mono"
@@ -304,34 +304,60 @@ export function MechanicsLabPanel() {
           </label>
         </div>
 
-        {mechBellCrank.loads.map((ld, idx) => (
-          <div key={ld.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, padding: '4px 6px', border: '1px solid var(--rule-soft)', borderRadius: 4 }}>
-            <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              {ld.id}: {ld.weightN.toFixed(0)} N
-              <input
-                type="range"
-                min={5}
-                max={40}
-                step={1}
-                value={ld.weightN}
-                onChange={(e) => patchLoad(idx, { weightN: Number(e.target.value) })}
-                style={{ width: '100%' }}
-              />
-            </label>
-            <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              Notch r = {ld.distanceM.toFixed(2)} m
-              <input
-                type="range"
-                min={0.05}
-                max={0.4}
-                step={0.01}
-                value={ld.distanceM}
-                onChange={(e) => patchLoad(idx, { distanceM: Number(e.target.value) })}
-                style={{ width: '100%' }}
-              />
-            </label>
-          </div>
-        ))}
+        {mechBellCrank.loads.map((ld, idx) => {
+          const grams = Math.round(((ld.weightN / 9.81) * 1000) / 50) * 50;
+          return (
+            <div key={ld.id} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '5px 7px', border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#0b1018' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+                  {ld.id}: {ld.weightN.toFixed(1)} N (~{grams}g)
+                  <input
+                    type="range"
+                    min={0.5}
+                    max={40}
+                    step={0.5}
+                    value={ld.weightN}
+                    onChange={(e) => patchLoad(idx, { weightN: Number(e.target.value) })}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+                  Notch r = {(ld.distanceM * 100).toFixed(0)} cm ({ld.distanceM.toFixed(2)}m)
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={0.4}
+                    step={0.01}
+                    value={ld.distanceM}
+                    onChange={(e) => patchLoad(idx, { distanceM: Number(e.target.value) })}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+              </div>
+              <div style={{ display: 'flex', gap: 4 }} className="mono">
+                {[0.5, 1.0, 2.0].map((dN, k) => (
+                  <button
+                    key={dN}
+                    type="button"
+                    className="btn mono"
+                    style={{ fontSize: 9, padding: '1px 5px' }}
+                    onClick={() => patchLoad(idx, { weightN: Math.min(40, Number((ld.weightN + dN).toFixed(1))) })}
+                  >
+                    +{[50, 100, 200][k]}g
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="btn mono"
+                  style={{ fontSize: 9, padding: '1px 5px' }}
+                  onClick={() => patchLoad(idx, { weightN: Math.max(0.5, Number((ld.weightN - 1.0).toFixed(1))) })}
+                >
+                  -100g
+                </button>
+              </div>
+            </div>
+          );
+        })}
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="mono" style={{ fontSize: 10, color: 'var(--ink-mute)' }}>
@@ -462,11 +488,26 @@ export function MechanicsLabPanel() {
       });
     };
 
+    const isCmScale = mechBeam.lengthM <= 1.25;
+    const fmtPos = (xM: number) => {
+      if (!isCmScale) return `${xM.toFixed(1)} m`;
+      const cm = Math.round((xM - mechBeam.lengthM * 0.5) * 100);
+      return `${cm >= 0 ? `+${cm}` : cm} cm (${xM.toFixed(2)}m)`;
+    };
+    const supAMax = isCmScale ? Number((mechBeam.lengthM * 0.45).toFixed(2)) : 2.5;
+    const supBMin = isCmScale ? Number((mechBeam.lengthM * 0.55).toFixed(2)) : 3.0;
+    const supStep = isCmScale ? 0.05 : 0.5;
+    const loadMaxN = isCmScale ? 25 : 120;
+    const loadStepN = isCmScale ? 0.5 : 5;
+    const loadXMin = isCmScale ? 0 : 0.5;
+    const loadXMax = isCmScale ? mechBeam.lengthM : 5.5;
+    const loadXStep = isCmScale ? 0.01 : 0.5;
+
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }} data-testid="mech-beam-panel">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span className="mono" style={{ fontSize: 11.5, fontWeight: 700, color: '#cbd5e1' }}>
-            AMRD-07 · BEAM SUPPORT REACTIONS
+            {isCmScale ? 'AMRD-07 · 100cm BEAM BALANCES' : 'AMRD-07 · BEAM SUPPORT REACTIONS'}
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
             <button
@@ -503,31 +544,31 @@ export function MechanicsLabPanel() {
           {!sol.valid
             ? sol.reason
             : isCant
-              ? `Wall: R_y=${sol.supports[0].ryN.toFixed(1)} N · M_wall=${sol.supports[0].momentNm.toFixed(1)} N·m`
-              : `R_A=${sol.supports[0].ryN.toFixed(1)} N · R_B=${sol.supports[1].ryN.toFixed(1)} N · M_max=${sol.maxAbsMomentNm.toFixed(1)} N·m`}
+              ? `Wall: R_y=${sol.supports[0].ryN.toFixed(1)} N · M_wall=${sol.supports[0].momentNm.toFixed(2)} N·m`
+              : `R_A=${sol.supports[0].ryN.toFixed(1)} N · R_B=${sol.supports[1].ryN.toFixed(1)} N · M_max=${sol.maxAbsMomentNm.toFixed(2)} N·m`}
         </div>
 
         {!isCant && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              Support A = {mechBeam.supportAXM.toFixed(1)} m
+              Dial A = {fmtPos(mechBeam.supportAXM)}
               <input
                 type="range"
                 min={0}
-                max={2.5}
-                step={0.5}
+                max={supAMax}
+                step={supStep}
                 value={mechBeam.supportAXM}
                 onChange={(e) => updateMechBeam({ supportAXM: Number(e.target.value) })}
                 style={{ width: '100%' }}
               />
             </label>
             <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              Support B = {mechBeam.supportBXM.toFixed(1)} m
+              Dial B = {fmtPos(mechBeam.supportBXM)}
               <input
                 type="range"
-                min={3.0}
-                max={6.0}
-                step={0.5}
+                min={supBMin}
+                max={mechBeam.lengthM}
+                step={supStep}
                 value={mechBeam.supportBXM}
                 onChange={(e) => updateMechBeam({ supportBXM: Number(e.target.value) })}
                 style={{ width: '100%' }}
@@ -536,35 +577,63 @@ export function MechanicsLabPanel() {
           </div>
         )}
 
-        {mechBeam.pointLoads.map((p, idx) => (
-          <div key={p.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-            <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              {p.id} Force = {p.magnitudeN} N
-              <input
-                type="range"
-                min={0}
-                max={120}
-                step={5}
-                value={p.magnitudeN}
-                onChange={(e) => patchLoad(idx, { magnitudeN: Number(e.target.value) })}
-                style={{ width: '100%' }}
-              />
-            </label>
-            <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
-              Pos x = {p.xM.toFixed(1)} m
-              <input
-                type="range"
-                min={0.5}
-                max={5.5}
-                step={0.5}
-                value={p.xM}
-                data-testid={`mech-beam-x-${idx}`}
-                onChange={(e) => patchLoad(idx, { xM: Number(e.target.value) })}
-                style={{ width: '100%' }}
-              />
-            </label>
-          </div>
-        ))}
+        {mechBeam.pointLoads.map((p, idx) => {
+          const grams = Math.round(((p.magnitudeN / 9.81) * 1000) / 50) * 50;
+          return (
+            <div key={p.id} style={{ display: 'flex', flexDirection: 'column', gap: 3, padding: '4px 6px', border: '1px solid var(--rule-soft)', borderRadius: 4, background: '#0b1018' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+                  {p.id} = {p.magnitudeN.toFixed(1)} N (~{grams}g)
+                  <input
+                    type="range"
+                    min={0}
+                    max={loadMaxN}
+                    step={loadStepN}
+                    value={p.magnitudeN}
+                    onChange={(e) => patchLoad(idx, { magnitudeN: Number(e.target.value) })}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+                <label className="mono" style={{ fontSize: 9.5, color: 'var(--ink-mute)' }}>
+                  Pos = {fmtPos(p.xM)}
+                  <input
+                    type="range"
+                    min={loadXMin}
+                    max={loadXMax}
+                    step={loadXStep}
+                    value={p.xM}
+                    data-testid={`mech-beam-x-${idx}`}
+                    onChange={(e) => patchLoad(idx, { xM: Number(e.target.value) })}
+                    style={{ width: '100%' }}
+                  />
+                </label>
+              </div>
+              {isCmScale && (
+                <div style={{ display: 'flex', gap: 4 }} className="mono">
+                  {[0.5, 1.0, 2.0].map((dN, k) => (
+                    <button
+                      key={dN}
+                      type="button"
+                      className="btn mono"
+                      style={{ fontSize: 9, padding: '1px 5px' }}
+                      onClick={() => patchLoad(idx, { magnitudeN: Math.min(loadMaxN, Number((p.magnitudeN + dN).toFixed(1))) })}
+                    >
+                      +{[50, 100, 200][k]}g
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="btn mono"
+                    style={{ fontSize: 9, padding: '1px 5px' }}
+                    onClick={() => patchLoad(idx, { magnitudeN: Math.max(0, Number((p.magnitudeN - 1.0).toFixed(1))) })}
+                  >
+                    -100g
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })}
 
         {mechBeam.udlEnabled && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
@@ -573,8 +642,8 @@ export function MechanicsLabPanel() {
               <input
                 type="range"
                 min={0}
-                max={80}
-                step={5}
+                max={isCmScale ? 40 : 80}
+                step={isCmScale ? 2 : 5}
                 value={mechBeam.udlStartNpm}
                 onChange={(e) => updateMechBeam({ udlStartNpm: Number(e.target.value) })}
                 style={{ width: '100%' }}
@@ -585,8 +654,8 @@ export function MechanicsLabPanel() {
               <input
                 type="range"
                 min={0}
-                max={80}
-                step={5}
+                max={isCmScale ? 40 : 80}
+                step={isCmScale ? 2 : 5}
                 value={mechBeam.udlEndNpm}
                 onChange={(e) => updateMechBeam({ udlEndNpm: Number(e.target.value) })}
                 style={{ width: '100%' }}

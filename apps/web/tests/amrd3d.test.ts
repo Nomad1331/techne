@@ -1,15 +1,19 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
+  AMRD_01_FORCE_TABLE,
   AMRD_02_POLYGON_BOARD,
   AMRD_03_NONCONCURRENT_BAR,
+  AMRD_04_LAMI_TABLE,
   AMRD_05_BELL_CRANK,
   AMRD_06_JIB_CRANE,
+  AMRD_07_BEAM_REACTIONS,
   AMRD_08_FRICTION_PLANE,
   AMRD_09_RESTITUTION,
   AMRD_10_ROBOT_DH,
 } from '@techne/benches';
 import { ROBOT_DH_PRESETS } from '@techne/engine';
+import { decomposeSlottedMassGrams } from '../src/benches/slottedWeights3d.js';
 
 beforeAll(() => {
   const noop = () => {};
@@ -71,36 +75,72 @@ describe('AMRD 3D Kinematics, Rope Coupling & Structural Fidelity (AMRD-03..10)'
     bench.dispose();
   });
 
-  it('keeps AMRD-05 bell crank slotted hangers plumb vertical under gravity & AMRD-03 left-heavy beam dip direction accurate', async () => {
+  it('keeps AMRD-01 & AMRD-02 on circular Force Table, AMRD-03 & AMRD-04 on Hanging Wall Board, AMRD-05 plumb & +X lever, AMRD-07 clock dials, and silver 50g/100g/200g slotted weights', async () => {
     const { MechanicsStaticsRigs } = await import('../src/benches/MechanicsStaticsRigs.js');
+    const { MechanicsBench3D } = await import('../src/benches/MechanicsBench.js');
     const rigs = new MechanicsStaticsRigs();
+    const bench = new MechanicsBench3D();
 
-    // Under-tensioned Bell Crank tilts CCW-down (-7 deg): world Z rotation of hanging weights must remain ~0 rad
+    // 1. AMRD-01 & AMRD-02 both map to circular Force Table with slotted silver plates
+    expect(AMRD_01_FORCE_TABLE.benchType).toBe('mech_force_table');
+    expect(AMRD_02_POLYGON_BOARD.benchType).toBe('mech_force_table');
+    bench.setBenchMode('mech_force_table');
+    expect(bench.statics.forceTableGroup.visible).toBe(true);
+    expect(bench.statics.wallBoardGroup.visible).toBe(false);
+
+    rigs.syncForceTable(AMRD_02_POLYGON_BOARD.initialMechForceRig!);
+    const f3Angle = rigs['ftPulleys'][2].armPivot.rotation.y;
+    const f5Angle = rigs['ftPulleys'][4].armPivot.rotation.y;
+    const f3Tip = new THREE.Vector3(Math.cos(f3Angle) * 1.82, 0, -Math.sin(f3Angle) * 1.82);
+    const f5Tip = new THREE.Vector3(Math.cos(f5Angle) * 1.82, 0, -Math.sin(f5Angle) * 1.82);
+    expect(f3Tip.distanceTo(f5Tip)).toBeGreaterThan(0.8);
+    expect(decomposeSlottedMassGrams(400)).toEqual([200, 100, 50]); // 50g hanger + 200+100+50 = 400g
+
+    // 2. AMRD-03 & AMRD-04 both share Hanging Wall Board (top-left/top-right corner pulleys + bottom-center free weight)
+    expect(AMRD_04_LAMI_TABLE.benchType).toBe('mech_force_board');
+    expect(AMRD_03_NONCONCURRENT_BAR.benchType).toBe('mech_nonconcurrent');
+    bench.setBenchMode('mech_force_board');
+    expect(bench.statics.wallBoardGroup.visible).toBe(true);
+    rigs.syncWallBoard(AMRD_04_LAMI_TABLE.initialMechForceRig!);
+    expect(rigs['wbLeftPulleyGroup'].position.x).toBeLessThan(-1.65);
+    expect(rigs['wbRightPulleyGroup'].position.x).toBeGreaterThan(1.65);
+    expect(rigs['wbPlateHangers'][0].weightRig.group.position.y).toBeLessThan(0.56);
+
+    bench.setBenchMode('mech_nonconcurrent');
+    expect(bench.statics.wallBoardGroup.visible).toBe(true);
+    const ncCfg = structuredClone(AMRD_03_NONCONCURRENT_BAR.initialMechForceRig!);
+    ncCfg.forces[2].magnitudeN = 20; // Increase left plate weight (xM=0.25 < 0.5) -> plate dips left (+Z CCW)
+    rigs.syncWallBoard(ncCfg);
+    expect(rigs['wbPlatePivot'].rotation.z).toBeGreaterThan(0.05);
+
+    // 3. AMRD-05 img1 replica: horizontal right arm (+X), left spring tension, plumb vertical slotted silver weights, and spring rod tracking collar on tilt
     const bcCfg = AMRD_05_BELL_CRANK.initialMechBellCrank!;
-    rigs.syncBellCrank({ ...bcCfg, springTensionN: 10 });
-    rigs.bellCrankGroup.updateMatrixWorld(true);
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
-    for (const wg of rigs['bcWeightGroups'].slice(0, bcCfg.loads.length)) {
-      wg.group.getWorldQuaternion(q);
-      e.setFromQuaternion(q);
-      expect(Math.abs(e.z)).toBeLessThan(1e-4);
+    const collarWorld = new THREE.Vector3();
+    for (const tension of [10, 35]) {
+      rigs.syncBellCrank({ ...bcCfg, springTensionN: tension });
+      rigs.bellCrankGroup.updateMatrixWorld(true);
+      rigs['bcVertCollar'].getWorldPosition(collarWorld);
+      const rodLen = Math.abs(collarWorld.x - (-1.06));
+      expect(Math.abs(rigs['bcSpringRod'].position.y - collarWorld.y)).toBeLessThan(1e-3);
+      expect(Math.abs(rigs['bcSpringRod'].scale.y - rodLen)).toBeLessThan(1e-3);
+      expect(Math.abs(rigs['bcSpringRod'].position.x - (collarWorld.x + -1.06) * 0.5)).toBeLessThan(1e-3);
+      for (const wg of rigs['bcWeightGroups'].slice(0, bcCfg.loads.length)) {
+        wg.group.getWorldQuaternion(q);
+        e.setFromQuaternion(q);
+        expect(Math.abs(e.z)).toBeLessThan(1e-4);
+      }
     }
+    expect(rigs['bcWeightGroups'][0].group.position.x).toBeGreaterThan(0.2);
 
-    // AMRD-03: Adding weight on LEFT (xM=0.3 < 0.5) drops LEFT end (+Z CCW tilt in right-handed coords)
-    const ncCfg = structuredClone(AMRD_03_NONCONCURRENT_BAR.initialMechForceRig!);
-    ncCfg.forces[2].magnitudeN = 30; // W1 at x=0.3m increased from 15N to 30N
-    rigs.syncNonConcurrent(ncCfg);
-    expect(rigs['ncBeamPivot'].rotation.z).toBeGreaterThan(0.05);
-
-    // AMRD-02: Red F5 (143.13 deg) hanging pan bottom must cleanly clear Green F3 (180 deg) pulley wheel top, and F4 (270 deg) must clear frame bottom
-    const fbCfg = structuredClone(AMRD_02_POLYGON_BOARD.initialMechForceRig!);
-    rigs.syncForceBoard(fbCfg);
-    const f3WheelTop = rigs['fbPulleys'][2].wheelMesh.position.y + 0.07;
-    const f5PanBottom = rigs['fbPulleys'][4].hangerGroup.position.y - 0.011;
-    const f4PanWorldBottom = rigs['fbPulleys'][3].armPivot.position.y + rigs['fbPulleys'][3].hangerGroup.position.y - 0.011;
-    expect(f5PanBottom).toBeGreaterThan(f3WheelTop + 0.02);
-    expect(f4PanWorldBottom).toBeGreaterThan(0.4);
+    // 4. AMRD-07 img2 replica: 100cm (-50..+50cm) beam + rotating clock balance needles + slotted weights
+    expect(AMRD_07_BEAM_REACTIONS.initialMechBeam!.lengthM).toBe(1.0);
+    bench.setBenchMode('mech_beam');
+    bench.syncBeam(AMRD_07_BEAM_REACTIONS.initialMechBeam!);
+    expect(bench['beamNeedleA'].rotation.z).toBeLessThan(-0.5);
+    expect(bench['beamNeedleB'].rotation.z).toBeLessThan(bench['beamNeedleA'].rotation.z);
+    bench.dispose();
   });
 
   it('prevents AMRD-06 Jib Crane mast piercing & depressed boom bench collision, and verifies AMRD-09 bounce apex accuracy', async () => {
@@ -112,7 +152,7 @@ describe('AMRD 3D Kinematics, Rope Coupling & Structural Fidelity (AMRD-03..10)'
     const jcCfg = { ...AMRD_06_JIB_CRANE.initialMechJibCrane!, postHeightM: 0.8, jibLengthM: 1.6, tieLengthM: 2.2 };
     rigs.syncJibCrane(jcCfg);
     expect(rigs['jibPostMesh'].scale.y).toBeLessThan(1.5);
-    expect(rigs['jibLoadGroup'].position.y).toBeGreaterThan(0.17);
+    expect(rigs['jibWeightRig'].group.position.y + rigs['jibWeightRig'].panY).toBeGreaterThan(0.17);
 
     // AMRD-09 exact analytical first rebound apex h2 = h1 * e^2 = 1.2 * 0.88^2 = 0.92928 m
     const bench = new MechanicsBench3D();

@@ -1377,7 +1377,7 @@ export function LabProvider({ children }: { children: React.ReactNode }) {
           psuCh1V: mechForceRig.forces[0]?.magnitudeN ?? 0,
           dmmValue: Number(lami.meanRatioN.toFixed(2)),
           dmmUnit: 'N',
-          wavelengthLabel: `${lami.isBalanced ? 'Balanced' : 'Unbalanced'} (Δ=${(lami.maxRelativeDeviation * 100).toFixed(1)}%)`,
+          wavelengthLabel: `${lami.isBalanced ? 'Lami Balanced' : 'Unbalanced'} (Δ=${(lami.maxRelativeDeviation * 100).toFixed(1)}%)`,
         });
       } else if (mechForceRig.variant === 'nonconcurrent') {
         recordTrial({

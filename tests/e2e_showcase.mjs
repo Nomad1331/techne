@@ -1016,27 +1016,27 @@ async function run() {
       throw new Error(`Expected tie=2.6m (exceeds H+L_jib=2.5m) to trigger INVALID TRIANGLE, got "${jibInvalid}" disabled=${jibDisabled}`);
     }
 
-    // AMRD-07 Parallel Force Beam + UDL + Cantilever
+    // AMRD-07 100cm Parallel Force Beam + UDL + Cantilever
     await page.getByTestId('experiment-select').selectOption('AMRD-07');
     await page.waitForSelector('[data-testid="mech-beam-panel"]');
     await page.waitForTimeout(150);
     const beamInit = await page.getByTestId('mech-beam-readout').innerText();
-    if (!beamInit.includes('R_A=46.0 N') || !beamInit.includes('R_B=54.0 N')) {
-      throw new Error(`Expected AMRD-07 initial reactions R_A=46.0 R_B=54.0, got "${beamInit}"`);
+    if (!beamInit.includes('R_A=4.6 N') || !beamInit.includes('R_B=5.4 N')) {
+      throw new Error(`Expected AMRD-07 initial reactions R_A=4.6 R_B=5.4, got "${beamInit}"`);
     }
     await page.getByTestId('mech-beam-udl-toggle').click();
     await page.waitForTimeout(120);
     const beamUdl = await page.getByTestId('mech-beam-readout').innerText();
-    if (!beamUdl.includes('R_A=86.0 N')) {
-      throw new Error(`Expected UDL (20 N/m * 4m = +80N total => +40 each) to bump R_A=86.0, got "${beamUdl}"`);
+    if (!beamUdl.includes('R_A=8.6 N')) {
+      throw new Error(`Expected UDL (10 N/m * 0.8m = +8.0N total => +4.0 each) to bump R_A=8.6, got "${beamUdl}"`);
     }
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/v10_amrd07_beam.png` });
     }
     await page.getByTestId('mech-beam-cantilever').click();
     const beamCant = await page.getByTestId('mech-beam-readout').innerText();
-    if (!beamCant.includes('Wall: R_y=180.0 N')) {
-      throw new Error(`Expected Cantilever Wall R_y=180.0 N, got "${beamCant}"`);
+    if (!beamCant.includes('Wall: R_y=18.0 N')) {
+      throw new Error(`Expected Cantilever Wall R_y=18.0 N, got "${beamCant}"`);
     }
 
     // AMRD-08 Friction Plane

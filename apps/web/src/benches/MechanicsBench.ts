@@ -22,6 +22,7 @@ import type {
 } from '../data/experiments.js';
 import { MechanicsRobotBench } from './MechanicsRobotBench.js';
 import { MechanicsStaticsRigs, tagMechPick } from './MechanicsStaticsRigs.js';
+import { createSlottedWeightRig, updateSlottedWeightRig, type SlottedWeightRig } from './slottedWeights3d.js';
 
 export type { MechPickAction } from './MechanicsStaticsRigs.js';
 
@@ -59,13 +60,18 @@ export class MechanicsBench3D {
   private readonly darkIronMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65, metalness: 0.45 });
   private readonly steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.72 });
   private readonly brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.8 });
+  private readonly hardwoodMat = new THREE.MeshStandardMaterial({ color: 0x854d1e, roughness: 0.52, metalness: 0.08 });
+  private readonly laminateMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.42, metalness: 0.06 });
+  private readonly aluminumMat = new THREE.MeshStandardMaterial({ color: 0xd0d7e0, roughness: 0.32, metalness: 0.78 });
   private readonly cordMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
 
-  // AMRD-07 Beam refs
+  // AMRD-07 / AMRD-12 Beam & Clock-Dial Compression Scale refs
   private readonly beamSupportA: THREE.Group;
   private readonly beamSupportB: THREE.Group;
   private readonly beamSpringColA: THREE.Mesh;
   private readonly beamSpringColB: THREE.Mesh;
+  private readonly beamNeedleA: THREE.Group;
+  private readonly beamNeedleB: THREE.Group;
   private readonly beamDialCanvasA: HTMLCanvasElement;
   private readonly beamDialTexA: THREE.CanvasTexture;
   private readonly beamDialCanvasB: HTMLCanvasElement;
@@ -74,7 +80,7 @@ export class MechanicsBench3D {
   private readonly beamWallMomentArc: THREE.Mesh;
   private readonly beamBarMesh: THREE.Mesh;
   private readonly beamRulerTex: THREE.CanvasTexture;
-  private readonly beamHangers: Array<{ group: THREE.Group; collar: THREE.Mesh; pan: THREE.Mesh; hook: THREE.Mesh; discs: THREE.Mesh }> = [];
+  private readonly beamHangers: Array<{ group: THREE.Group; collar: THREE.Group; hook: THREE.Mesh; weightRig: SlottedWeightRig }> = [];
   private readonly beamDistBlocks: THREE.Mesh[] = [];
   private readonly beamEngineArrowA: { shaft: THREE.Mesh; head: THREE.Mesh };
   private readonly beamEngineArrowB: { shaft: THREE.Mesh; head: THREE.Mesh };
@@ -94,7 +100,7 @@ export class MechanicsBench3D {
   private readonly fricCordHoriz: THREE.Mesh;
   private readonly fricCordVert: THREE.Mesh;
   private readonly fricPanGroup = new THREE.Group();
-  private readonly fricPanDiscs: THREE.Mesh;
+  private readonly fricPanWeightRig: SlottedWeightRig;
   private readonly fricCanvas: HTMLCanvasElement;
   private readonly fricTex: THREE.CanvasTexture;
   private fricSlideS = 0.0; // -0.85..+0.85 normalized position along ramp
@@ -131,8 +137,7 @@ export class MechanicsBench3D {
     this.group.visible = false;
     this.group.add(
       this.statics.forceTableGroup,
-      this.statics.forceBoardGroup,
-      this.statics.nonConcGroup,
+      this.statics.wallBoardGroup,
       this.statics.bellCrankGroup,
       this.statics.jibCraneGroup,
       this.robotBench.robotGroup,
@@ -143,59 +148,100 @@ export class MechanicsBench3D {
     );
     this.interactiveObjects.push(...this.statics.interactiveObjects);
 
-    // ── 1. AMRD-07 Parallel Force Beam Apparatus ─────────────────────────
+    // ── 1. AMRD-07 & AMRD-12 Simply Supported 100cm Beam Apparatus (img2) ─
     this.beamGroup.visible = false;
-    const beamTrack = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.14, 1.3), this.darkIronMat);
+    const beamTrack = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.12, 1.18), this.darkIronMat);
     beamTrack.position.set(0, 0.08, 0);
-    this.beamGroup.add(beamTrack);
+    const beamTopDeck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.03, 0.98), this.laminateMat);
+    beamTopDeck.position.set(0, 0.15, 0);
+    const beamPlaqueCanvas = document.createElement('canvas');
+    beamPlaqueCanvas.width = 480;
+    beamPlaqueCanvas.height = 48;
+    const bpCtx = beamPlaqueCanvas.getContext('2d')!;
+    bpCtx.fillStyle = '#0f172a';
+    bpCtx.fillRect(0, 0, 480, 48);
+    bpCtx.strokeStyle = '#94a3b8';
+    bpCtx.lineWidth = 3;
+    bpCtx.strokeRect(2, 2, 476, 44);
+    bpCtx.fillStyle = '#f8fafc';
+    bpCtx.font = 'bold 21px "IBM Plex Mono", monospace';
+    bpCtx.textAlign = 'center';
+    bpCtx.textBaseline = 'middle';
+    bpCtx.fillText('SIMPLY SUPPORTED BEAM APPARATUS', 240, 24);
+    const beamPlaqueTex = new THREE.CanvasTexture(beamPlaqueCanvas);
+    beamPlaqueTex.colorSpace = THREE.SRGBColorSpace;
+    const beamPlaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.65, 0.105),
+      new THREE.MeshBasicMaterial({ map: beamPlaqueTex }),
+    );
+    beamPlaque.position.set(0, 0.085, 0.596);
+    this.beamGroup.add(beamTrack, beamTopDeck, beamPlaque);
 
-    const makeLoadCellGauge = (kind: 'hinge' | 'roller') => {
+    const pedPts = [
+      new THREE.Vector2(0.25, 0.165),
+      new THREE.Vector2(0.23, 0.21),
+      new THREE.Vector2(0.16, 0.24),
+      new THREE.Vector2(0.11, 0.30),
+      new THREE.Vector2(0.14, 0.34),
+      new THREE.Vector2(0.0, 0.34),
+    ];
+    const makeClockBalanceSupport = (which: 'A' | 'B') => {
       const g = new THREE.Group();
-      const baseFoot = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.34), this.darkIronMat);
-      baseFoot.position.set(0, 0.22, 0);
-      const springCol = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.72, 14), this.steelMat);
-      springCol.position.set(0, 0.65, 0);
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.26), this.darkIronMat);
-      collar.position.set(0, 1.08, 0);
+      const flaredBase = new THREE.Mesh(new THREE.LatheGeometry(pedPts, 24), this.aluminumMat);
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.08), this.aluminumMat);
+      wingL.position.set(-0.22, 0.28, 0);
+      const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.08), this.aluminumMat);
+      wingR.position.set(0.22, 0.28, 0);
+
+      // Vertical analog clock compression balance drum centered at y = 0.65
+      const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.13, 32), this.steelMat);
+      casing.rotation.x = Math.PI / 2;
+      casing.position.set(0, 0.65, 0);
+      const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.024, 12, 32), this.aluminumMat);
+      bezel.position.set(0, 0.65, 0.068);
 
       const dialCanvas = document.createElement('canvas');
-      dialCanvas.width = 160;
-      dialCanvas.height = 96;
+      dialCanvas.width = 512;
+      dialCanvas.height = 512;
       const dialTex = new THREE.CanvasTexture(dialCanvas);
       dialTex.colorSpace = THREE.SRGBColorSpace;
+      dialTex.anisotropy = 4;
       const dialFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.32, 0.19),
+        new THREE.CircleGeometry(0.304, 40),
         new THREE.MeshBasicMaterial({ map: dialTex }),
       );
-      dialFace.position.set(0, 0.68, 0.145);
+      dialFace.position.set(0, 0.65, 0.070);
 
-      if (kind === 'hinge') {
-        const triBase = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.12, 4), this.brassMat);
-        triBase.rotation.y = Math.PI / 4;
-        triBase.position.set(0, 1.19, 0);
-        const hingePin = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.24, 12), this.darkIronMat);
-        hingePin.rotation.x = Math.PI / 2;
-        hingePin.position.set(0, 1.24, 0);
-        g.add(triBase, hingePin);
-      } else {
-        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.24), this.darkIronMat);
-        plate.position.set(0, 1.16, 0);
-        const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.24, 16), this.brassMat);
-        roller.rotation.x = Math.PI / 2;
-        roller.position.set(0, 1.225, 0);
-        g.add(plate, roller);
-      }
-      g.add(baseFoot, springCol, collar, dialFace);
-      return { g, springCol, dialCanvas, dialTex };
+      // Rotating black clock pointer needle + brass spindle
+      const needlePivot = new THREE.Group();
+      needlePivot.position.set(0, 0.65, 0.078);
+      const needleBlade = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.23, 0.01), this.darkIronMat);
+      needleBlade.position.set(0, 0.085, 0);
+      const centerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.025, 14), this.brassMat);
+      centerCap.rotation.x = Math.PI / 2;
+      needlePivot.add(needleBlade, centerCap);
+
+      // Upper plunger stem supporting wooden beam knife-edge cradle
+      const springCol = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.34, 14), this.aluminumMat);
+      springCol.position.set(0, 1.09, 0);
+      const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.28), this.darkIronMat);
+      saddle.position.set(0, 1.24, 0);
+
+      g.add(flaredBase, wingL, wingR, casing, bezel, dialFace, needlePivot, springCol, saddle);
+      tagMechPick(g, { kind: 'beam-support-drag', which }, `Drag Left/Right Clock Balance Support ${which}`);
+      this.interactiveObjects.push(g);
+      return { g, springCol, needlePivot, dialCanvas, dialTex };
     };
-    const supA = makeLoadCellGauge('hinge');
-    const supB = makeLoadCellGauge('roller');
+    const supA = makeClockBalanceSupport('A');
+    const supB = makeClockBalanceSupport('B');
     this.beamSupportA = supA.g;
     this.beamSpringColA = supA.springCol;
+    this.beamNeedleA = supA.needlePivot;
     this.beamDialCanvasA = supA.dialCanvas;
     this.beamDialTexA = supA.dialTex;
     this.beamSupportB = supB.g;
     this.beamSpringColB = supB.springCol;
+    this.beamNeedleB = supB.needlePivot;
     this.beamDialCanvasB = supB.dialCanvas;
     this.beamDialTexB = supB.dialTex;
 
@@ -218,19 +264,28 @@ export class MechanicsBench3D {
     this.beamWallMomentArc.add(momentArcHead);
     this.beamWallGroup.add(wallMast, clampJawTop, clampJawBot, this.beamWallMomentArc);
 
-    this.beamBarMesh = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.26), this.steelMat);
-    this.beamBarMesh.position.set(0, 1.33, 0);
+    const beamSteelSpine = new THREE.Mesh(new THREE.BoxGeometry(4.62, 0.035, 0.24), this.darkIronMat);
+    beamSteelSpine.position.set(0, 1.275, 0);
+    this.beamBarMesh = new THREE.Mesh(new THREE.BoxGeometry(4.62, 0.095, 0.22), this.hardwoodMat);
+    this.beamBarMesh.position.set(0, 1.34, 0);
+    // Top square notches along the 100cm wooden beam (every 5 cm across -50..0..+50)
+    for (let k = -10; k <= 10; k++) {
+      const notch = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.02, 0.23), this.darkIronMat);
+      notch.position.set(k * 0.22, 1.385, 0);
+      this.beamGroup.add(notch);
+    }
+
     const rulerCanvas = document.createElement('canvas');
     rulerCanvas.width = 768;
     rulerCanvas.height = 64;
     this.beamRulerTex = new THREE.CanvasTexture(rulerCanvas);
     this.beamRulerTex.colorSpace = THREE.SRGBColorSpace;
     const beamScaleStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.56, 0.115),
+      new THREE.PlaneGeometry(4.56, 0.088),
       new THREE.MeshBasicMaterial({ map: this.beamRulerTex }),
     );
-    beamScaleStrip.position.set(0, 1.33, 0.132);
-    tagMechPick(this.beamBarMesh, { kind: 'beam-udl-toggle' }, 'Click Beam to Toggle Distributed UDL Load');
+    beamScaleStrip.position.set(0, 1.34, 0.114);
+    tagMechPick(this.beamBarMesh, { kind: 'beam-udl-toggle' }, 'Click Wooden Beam to Toggle Distributed UDL Load');
     this.interactiveObjects.push(this.beamBarMesh);
 
     const makeArrowPair = (color: number) => {
@@ -247,23 +302,35 @@ export class MechanicsBench3D {
     this.beamCodeArrowA = makeArrowPair(0xef4444);
     this.beamCodeArrowB = makeArrowPair(0xef4444);
 
-    this.beamGroup.add(this.beamSupportA, this.beamSupportB, this.beamWallGroup, this.beamBarMesh, beamScaleStrip);
+    this.beamGroup.add(this.beamSupportA, this.beamSupportB, this.beamWallGroup, beamSteelSpine, this.beamBarMesh, beamScaleStrip);
 
+    // Draggable black steel rectangular stirrup frames + slotted silver 50g/100g/200g weights
     for (let i = 0; i < 4; i++) {
       const hg = new THREE.Group();
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.15, 0.29), this.darkIronMat);
-      const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.44, 8), this.brassMat);
-      hook.position.set(0, -0.28, 0);
-      const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 18), this.darkIronMat);
-      pan.position.set(0, -0.5, 0);
-      const discs = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.12, 0.24, 18),
-        new THREE.MeshStandardMaterial({ color: i === 0 ? 0x38bdf8 : 0xf59e0b, roughness: 0.35, metalness: 0.65 }),
-      );
-      discs.position.set(0, -0.37, 0);
-      hg.add(collar, hook, pan, discs);
+      const collar = new THREE.Group();
+      const cTop = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.27), this.darkIronMat);
+      cTop.position.set(0, 0.072, 0);
+      const cFront = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.19, 0.028), this.darkIronMat);
+      cFront.position.set(0, -0.015, 0.125);
+      const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.19, 0.028), this.darkIronMat);
+      cBack.position.set(0, -0.015, -0.125);
+      const cBot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 0.27), this.darkIronMat);
+      cBot.position.set(0, -0.105, 0);
+      collar.add(cTop, cFront, cBack, cBot);
+
+      const hook = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 8), this.steelMat);
+      hook.position.set(0, -0.145, 0);
+
+      const weightRig = createSlottedWeightRig({ radius: 0.092, stemLen: 0.28, accentColor: i === 0 ? 0x38bdf8 : 0xf59e0b });
+      weightRig.group.position.set(0, -0.18, 0);
+
+      tagMechPick(collar, { kind: 'beam-load-drag', index: i }, `Drag Stirrup W${i + 1} along 100cm Beam`);
+      tagMechPick(weightRig.group, { kind: 'beam-load-drag', index: i }, `Drag Slotted Weight W${i + 1} along Beam`);
+      this.interactiveObjects.push(collar, weightRig.group);
+
+      hg.add(collar, hook, weightRig.group);
       this.beamGroup.add(hg);
-      this.beamHangers.push({ group: hg, collar, pan, hook, discs });
+      this.beamHangers.push({ group: hg, collar, hook, weightRig });
     }
 
     // 10 distributed UDL/UVL segmented load blocks seated flush atop beam top (y = 1.39)
@@ -381,13 +448,9 @@ export class MechanicsBench3D {
     this.fricCordVert = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 8), this.cordMat);
     const panBail = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 8), this.steelMat);
     panBail.position.set(0, 0.11, 0);
-    const panDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.032, 18), this.steelMat);
-    this.fricPanDiscs = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.12, 0.16, 18),
-      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4, metalness: 0.6 }),
-    );
-    this.fricPanDiscs.position.set(0, 0.09, 0);
-    this.fricPanGroup.add(panBail, panDisk, this.fricPanDiscs);
+    this.fricPanWeightRig = createSlottedWeightRig({ radius: 0.108, stemLen: 0.22, accentColor: 0xf59e0b });
+    this.fricPanWeightRig.group.position.set(0, 0.225, 0);
+    this.fricPanGroup.add(panBail, this.fricPanWeightRig.group);
 
     this.fricCanvas = document.createElement('canvas');
     this.fricCanvas.width = 480;
@@ -534,6 +597,8 @@ export class MechanicsBench3D {
 
   dispose() {
     this.group.traverse((obj) => {
+      const disposeRig = obj.userData.disposeSlottedRig as (() => void) | undefined;
+      if (disposeRig) disposeRig();
       if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
         obj.geometry.dispose();
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -549,8 +614,7 @@ export class MechanicsBench3D {
 
   setBenchMode(benchType: string) {
     this.statics.forceTableGroup.visible = benchType === 'mech_force_table';
-    this.statics.forceBoardGroup.visible = benchType === 'mech_force_board';
-    this.statics.nonConcGroup.visible = benchType === 'mech_nonconcurrent';
+    this.statics.wallBoardGroup.visible = benchType === 'mech_force_board' || benchType === 'mech_nonconcurrent';
     this.statics.bellCrankGroup.visible = benchType === 'mech_bell_crank';
     this.statics.jibCraneGroup.visible = benchType === 'mech_jib_crane';
     this.robotBench.robotGroup.visible = benchType === 'mech_robot_dh';
@@ -561,8 +625,7 @@ export class MechanicsBench3D {
 
     this.group.visible =
       this.statics.forceTableGroup.visible ||
-      this.statics.forceBoardGroup.visible ||
-      this.statics.nonConcGroup.visible ||
+      this.statics.wallBoardGroup.visible ||
       this.statics.bellCrankGroup.visible ||
       this.statics.jibCraneGroup.visible ||
       this.robotBench.robotGroup.visible ||
@@ -604,12 +667,10 @@ export class MechanicsBench3D {
   }
 
   syncForceRig(cfg: MechForceRigConfig) {
-    if (cfg.variant === 'concurrent' || cfg.variant === 'lami') {
+    if (cfg.variant === 'concurrent' || cfg.variant === 'polygon') {
       this.statics.syncForceTable(cfg);
-    } else if (cfg.variant === 'polygon') {
-      this.statics.syncForceBoard(cfg);
-    } else if (cfg.variant === 'nonconcurrent') {
-      this.statics.syncNonConcurrent(cfg);
+    } else if (cfg.variant === 'nonconcurrent' || cfg.variant === 'lami') {
+      this.statics.syncWallBoard(cfg);
     }
   }
 
@@ -627,28 +688,40 @@ export class MechanicsBench3D {
     this.beamSupportB.visible = !isCant;
     this.beamWallGroup.visible = isCant;
 
-    const toSceneX = (xM: number) => ((xM / Math.max(1, cfg.lengthM)) - 0.5) * 4.4;
+    const toSceneX = (xM: number) => ((xM / Math.max(0.5, cfg.lengthM)) - 0.5) * 4.4;
     if (!isCant) {
       this.beamSupportA.position.set(toSceneX(cfg.supportAXM), 0, 0);
       this.beamSupportB.position.set(toSceneX(cfg.supportBXM), 0, 0);
     }
 
-    // Redraw graduated 0..L beam scale face
+    // Redraw graduated beam scale face (-50..0..+50 cm on 1m apparatus, or 0..L m on AMRD-12)
     const rCtx = (this.beamRulerTex.image as HTMLCanvasElement).getContext('2d')!;
-    rCtx.fillStyle = '#cbd5e1';
+    const isCmScale = cfg.lengthM <= 1.25;
+    rCtx.fillStyle = isCmScale ? '#fde68a' : '#cbd5e1';
     rCtx.fillRect(0, 0, 768, 64);
     rCtx.strokeStyle = '#0f172a';
     rCtx.fillStyle = '#0f172a';
-    rCtx.font = 'bold 18px "IBM Plex Mono", monospace';
+    rCtx.font = 'bold 17px "IBM Plex Mono", monospace';
     rCtx.textAlign = 'center';
-    const steps = Math.max(4, Math.round(cfg.lengthM));
-    for (let i = 0; i <= steps * 2; i++) {
-      const mVal = (i / (steps * 2)) * cfg.lengthM;
-      const px = 16 + (i / (steps * 2)) * 736;
-      const major = i % 2 === 0;
-      rCtx.lineWidth = major ? 3 : 1.5;
-      rCtx.beginPath(); rCtx.moveTo(px, 0); rCtx.lineTo(px, major ? 26 : 16); rCtx.stroke();
-      if (major) rCtx.fillText(`${mVal.toFixed(0)}m`, px, 50);
+    if (isCmScale) {
+      const halfCm = Math.round((cfg.lengthM * 100) / 2);
+      for (let k = -halfCm; k <= halfCm; k += 5) {
+        const px = 16 + ((k + halfCm) / (halfCm * 2)) * 736;
+        const major = k % 10 === 0;
+        rCtx.lineWidth = major ? 3 : 1.5;
+        rCtx.beginPath(); rCtx.moveTo(px, 0); rCtx.lineTo(px, major ? 26 : 16); rCtx.stroke();
+        if (major) rCtx.fillText(`${Math.abs(k)}`, px, 50);
+      }
+    } else {
+      const steps = Math.max(4, Math.round(cfg.lengthM));
+      for (let i = 0; i <= steps * 2; i++) {
+        const mVal = (i / (steps * 2)) * cfg.lengthM;
+        const px = 16 + (i / (steps * 2)) * 736;
+        const major = i % 2 === 0;
+        rCtx.lineWidth = major ? 3 : 1.5;
+        rCtx.beginPath(); rCtx.moveTo(px, 0); rCtx.lineTo(px, major ? 26 : 16); rCtx.stroke();
+        if (major) rCtx.fillText(`${mVal.toFixed(0)}m`, px, 50);
+      }
     }
     this.beamRulerTex.needsUpdate = true;
 
@@ -680,29 +753,71 @@ export class MechanicsBench3D {
 
     const sol = solveBeamReactions(cfg.lengthM, supports, loads);
 
-    const drawLoadCell = (canvas: HTMLCanvasElement, tex: THREE.CanvasTexture, springCol: THREE.Mesh, label: string, valN: number) => {
-      const comp = Math.max(0.84, Math.min(1.02, 1.0 - valN * 0.0008));
+    const maxDialN = isCmScale ? 25 : 250;
+    const drawClockDial = (
+      canvas: HTMLCanvasElement,
+      tex: THREE.CanvasTexture,
+      springCol: THREE.Mesh,
+      needle: THREE.Group,
+      label: string,
+      valN: number,
+    ) => {
+      const comp = Math.max(0.84, Math.min(1.02, 1.0 - (valN / maxDialN) * 0.14));
       springCol.scale.set(1, comp, 1);
+      const frac = Math.max(-0.08, Math.min(1.05, valN / maxDialN));
+      needle.rotation.z = -frac * Math.PI * 1.7;
+
       const dCtx = canvas.getContext('2d')!;
-      dCtx.fillStyle = '#071018';
-      dCtx.fillRect(0, 0, 160, 96);
-      dCtx.strokeStyle = '#38bdf8';
+      const cx = 256;
+      const cy = 256;
+      dCtx.clearRect(0, 0, 512, 512);
+      dCtx.fillStyle = '#f8f5ec';
+      dCtx.beginPath();
+      dCtx.arc(cx, cy, 250, 0, Math.PI * 2);
+      dCtx.fill();
+
+      // Concentric N graduation arc starting at 12 o'clock sweeping CW 306 deg
+      dCtx.strokeStyle = '#334155';
       dCtx.lineWidth = 3;
-      dCtx.strokeRect(2, 2, 156, 92);
-      dCtx.fillStyle = '#94a3b8';
-      dCtx.font = 'bold 18px "IBM Plex Mono", monospace';
-      dCtx.fillText(label, 12, 28);
-      dCtx.fillStyle = '#22e56b';
-      dCtx.font = 'bold 28px "IBM Plex Mono", monospace';
-      dCtx.fillText(`${valN.toFixed(1)}N`, 12, 70, 136);
+      dCtx.beginPath();
+      dCtx.arc(cx, cy, 224, -Math.PI / 2, -Math.PI / 2 + Math.PI * 1.7);
+      dCtx.stroke();
+
+      const tickSteps = 25;
+      for (let t = 0; t <= tickSteps; t++) {
+        const ang = -Math.PI / 2 + (t / tickSteps) * Math.PI * 1.7;
+        const major = t % 5 === 0;
+        const rIn = major ? 184 : 204;
+        dCtx.strokeStyle = '#0f172a';
+        dCtx.lineWidth = major ? 5 : 2.5;
+        dCtx.beginPath();
+        dCtx.moveTo(cx + Math.cos(ang) * rIn, cy + Math.sin(ang) * rIn);
+        dCtx.lineTo(cx + Math.cos(ang) * 224, cy + Math.sin(ang) * 224);
+        dCtx.stroke();
+        if (major) {
+          const val = (t / tickSteps) * maxDialN;
+          dCtx.fillStyle = '#0f172a';
+          dCtx.font = 'bold 34px "IBM Plex Mono", monospace';
+          dCtx.textAlign = 'center';
+          dCtx.textBaseline = 'middle';
+          dCtx.fillText(`${val.toFixed(0)}`, cx + Math.cos(ang) * 144, cy + Math.sin(ang) * 144);
+        }
+      }
+      dCtx.fillStyle = '#475569';
+      dCtx.font = 'bold 22px "IBM Plex Mono", monospace';
+      dCtx.textAlign = 'center';
+      dCtx.fillText(`${label} (N)`, cx, cy + 88);
+      dCtx.fillStyle = '#047857';
+      dCtx.font = 'bold 34px "IBM Plex Mono", monospace';
+      dCtx.fillText(`${valN.toFixed(2)} N`, cx, cy + 132);
       tex.needsUpdate = true;
     };
 
     const raTrue = !isCant && sol.valid ? sol.supports[0]?.ryN ?? 0 : 0;
     const rbTrue = !isCant && sol.valid ? sol.supports[1]?.ryN ?? 0 : 0;
     if (!isCant) {
-      drawLoadCell(this.beamDialCanvasA, this.beamDialTexA, this.beamSpringColA, 'CELL A', raTrue);
-      drawLoadCell(this.beamDialCanvasB, this.beamDialTexB, this.beamSpringColB, 'CELL B', rbTrue);
+      drawClockDial(this.beamDialCanvasA, this.beamDialTexA, this.beamSpringColA, this.beamNeedleA, 'DIAL A', raTrue);
+      drawClockDial(this.beamDialCanvasB, this.beamDialTexB, this.beamSpringColB, this.beamNeedleB, 'DIAL B', rbTrue);
     } else if (sol.valid) {
       this.beamWallMomentArc.visible = Math.abs(sol.supports[0]?.momentNm ?? 0) > 1e-3;
     }
@@ -714,14 +829,8 @@ export class MechanicsBench3D {
       if (!p) continue;
       h.group.position.set(toSceneX(p.xM), 1.33, 0);
       const hasMass = p.magnitudeN > 1e-4;
-      h.discs.visible = hasMass;
-      h.pan.visible = hasMass;
       h.hook.visible = hasMass;
-      if (hasMass) {
-        const s = Math.max(0.18, Math.min(1.6, p.magnitudeN / 55));
-        h.discs.scale.set(1, s, 1);
-        h.discs.position.y = -0.48 + 0.12 * s;
-      }
+      updateSlottedWeightRig(h.weightRig, p.magnitudeN, { hideWhenZero: true });
     }
 
     for (let i = 0; i < this.beamDistBlocks.length; i++) {
@@ -869,11 +978,8 @@ export class MechanicsBench3D {
     this.fricJackScrew.scale.set(1, jLen, 1);
     this.fricJackScrew.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), jDir.normalize());
 
-    // Block size & pan mass discs
-    const panScale = Math.max(0.15, Math.min(1.6, cfg.panMassKg / 1.2));
-    this.fricPanDiscs.visible = cfg.panMassKg > 1e-4;
-    this.fricPanDiscs.scale.set(1, panScale, 1);
-    this.fricPanDiscs.position.y = 0.08 * panScale + 0.018;
+    // Update slotted silver weight discs on friction pan (isKg = true)
+    updateSlottedWeightRig(this.fricPanWeightRig, cfg.panMassKg, { isKg: true, hideWhenZero: true });
 
     const fKey = `${cfg.surfaceId}|${cfg.inclineDeg.toFixed(2)}|${cfg.blockMassKg}|${cfg.panMassKg}|${cfg.muStatic}|${cfg.muKinetic}`;
     if (fKey !== this.lastFrictionKey) {
